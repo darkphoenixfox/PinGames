@@ -17,36 +17,37 @@ const ACTIONS: Array[StringName] = [
 	&"back",   # D-260: cancel / go back in menus (a pad's Circle); never quits
 ]
 
-## Director-specified defaults (D-019; flippers moved off Shift in D-075). Godot joypad indices use SDL layout:
-## joy:0 = Cross/A, joy:1 = Circle/B, joy:2 = Square/X, joy:9 = L1, joy:10 = R1,
-## axis:4 = L2, axis:5 = R2.
+## One gamepad layout for every screen layout (D-560; it was two: D-019 and
+## D-256). Godot joypad indices use the SDL layout: joy:0 = Cross/A, joy:1 =
+## Circle/B, joy:3 = Triangle/Y, joy:4 = Share/Back, joy:6 = Start/Options,
+## joy:9 = L1, joy:10 = R1, joy:13 / joy:14 = D-pad left / right, axis:0 = the
+## left stick. The right trigger is read directly where a game wants it analog
+## (Turbo Run's accelerator, D-252).
 const DEFAULT_BINDINGS := {
-	"flip_l": ["key:Left", "joy:9"],            # L1  (left arrow, D-077)
-	"flip_r": ["key:Right", "joy:10"],          # R1  (right arrow, D-077)
-	"magna_l": ["key:Ctrl@left", "axis:4+"],    # L2
-	"magna_r": ["key:Ctrl@right", "axis:5+"],   # R2
-	"launch": ["key:Space", "joy:0"],           # Cross
-	"start": ["key:Enter", "key:Kp Enter", "joy:1"],  # Circle
-	"coin": ["key:5"],
-	"exit": ["key:Backspace", "joy:2"],         # Square
-	"back": ["key:Escape"],                     # D-260
+	"flip_l": ["key:Left", "joy:13", "axis:0-"],   # D-pad or stick left
+	"flip_r": ["key:Right", "joy:14", "axis:0+"],  # D-pad or stick right
+	"magna_l": ["key:Ctrl@left", "joy:9"],         # L1
+	"magna_r": ["key:Ctrl@right", "joy:10"],       # R1
+	"launch": ["key:Space", "joy:0"],              # Cross
+	"start": ["key:Enter", "key:Kp Enter", "joy:6"],  # Start / Options
+	"coin": ["key:5", "joy:4"],                    # Share / Back
+	"exit": ["key:Backspace", "joy:3"],            # Triangle (on a single screen it asks first, D-260)
+	"back": ["key:Escape", "joy:1"],               # Circle: cancels, never quits (D-260)
 }
 
-## D-256: the single-screen version's gamepad (director): D-pad and left stick
-## move in menus (the flipper actions; in the race the stick steers analog,
-## D-252), Cross accepts, Circle goes back, Start quits (D-257); L1 brakes and R1
-## shifts (the magna actions); R2 is the analog accelerator (read directly).
-## Replaces the pad bindings (keys stay) when the layout is "single".
+## The pad's part of the defaults. On the single-screen layout the pad is
+## always this (D-256: pad remaps saved for a cabinet's button board don't
+## apply there), and it is each player's pad in 2-player games (D-284).
 const SINGLE_PAD := {
 	"flip_l": ["joy:13", "axis:0-"],
 	"flip_r": ["joy:14", "axis:0+"],
 	"magna_l": ["joy:9"],
 	"magna_r": ["joy:10"],
 	"launch": ["joy:0"],
-	"start": [],
-	"coin": [],
-	"exit": ["joy:6"],            # D-260: Start (asks before quitting)
-	"back": ["joy:1"],            # D-260: Circle cancels, never quits
+	"start": ["joy:6"],
+	"coin": ["joy:4"],
+	"exit": ["joy:3"],
+	"back": ["joy:1"],
 }
 
 ## D-284: local 2-player (single-screen landscape only). Player 2 has its own

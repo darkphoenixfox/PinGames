@@ -18,6 +18,7 @@ const FocusPause = preload("res://shell/focus_pause.gd")
 
 const COMBO_SECONDS := 3.0
 const EXIT_HOLD_SECONDS := 5.0
+const START_MENU_SECONDS := 3.0   # D-561: START held this long in a game opens its menu (QUIT GAME?)
 
 var mode: Node
 var direct_game := ""
@@ -135,7 +136,19 @@ func _on_released(action: StringName) -> void:
 		mode.on_action(action, false)
 
 
+var _start_menu_done := false   # one menu per hold
+
+
 func _process(_delta: float) -> void:
+	# D-561: in a game a tap of START belongs to the game (Redline Zero's roll);
+	# held for START_MENU_SECONDS (without EXIT: that is the operator combo) it
+	# opens the game's menu, on every layout.
+	var held := CabinetInput.held_time(&"start")
+	if held <= 0.0:
+		_start_menu_done = false
+	elif held >= START_MENU_SECONDS and not _start_menu_done and mode is GameMode and not CabinetInput.is_down(&"exit"):
+		_start_menu_done = true
+		(mode as GameMode).open_menu()
 	if mode == null or not mode.allows_operator_combo():
 		return
 	var combo := CabinetInput.held_time(&"start") >= COMBO_SECONDS \

@@ -33,6 +33,8 @@ func _initialize() -> void:
 	test_racer_police_rams()
 	test_racer_police_backup()
 	test_racer_roadblock()
+	test_shmup_sim()
+	test_shmup_field()
 	test_music_files()
 	test_setup_wizard()
 	test_window_places()
@@ -87,6 +89,11 @@ func test_bindings() -> void:
 			elif ev is InputEventJoypadButton:
 				(ev as InputEventJoypadButton).pressed = true
 			check(Bindings.from_event(ev) == b, "binding round trip %s -> %s" % [b, Bindings.from_event(ev)])
+	# D-560: one pad layout for every screen layout.
+	var single_pad: Dictionary = load("res://core/cabinet_input.gd").SINGLE_PAD
+	for action in defaults:
+		var pad: Array = (defaults[action] as Array).filter(func(x): return Bindings.kind(str(x)) == "joy")
+		check(pad == single_pad.get(action, []), "the single-screen pad is the default pad: %s" % action)
 	check(Bindings.kind("axis:4+") == "joy" and Bindings.kind("key:A") == "key", "binding kind")
 	check(Bindings.describe("key:Shift@left") == "L SHIFT", "binding describe")
 	var weak := InputEventJoypadMotion.new()
@@ -3134,3 +3141,373 @@ func test_racer_sim() -> void:
 	m.step(dt, false, false)
 	check(not m.shift_request, "a shifter press on the grid is dropped")
 
+
+## Redline Zero (D-545): the pure simulation, played by its own autopilot.
+func test_shmup_sim() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	# Every stage script is in time order, ends with its boss, and names known waves.
+	for st in Sim.STAGES:
+		var last := -1.0
+		var ordered := true
+		for w in st.waves:
+			ordered = ordered and float(w[0]) >= last
+			last = float(w[0])
+		check(ordered and str(st.waves[-1][1]) == "boss", "stage %s: waves in order, boss last" % st.scenery)
+	check(Sim.BOSSES.size() == Sim.STAGES.size(), "a boss for every stage")
+	# Take-off, then play on autopilot with nothing able to hurt it, up to stage 2.
+	var sim = Sim.new()
+	sim.setup(3, "normal")
+	check(sim.state == Sim.State.TAKEOFF and sim.alt == 0.0 and sim.shield == 3.0 and sim.shield_cap == 3, "starts on the deck with a full shield")
+	sim.god = true
+	var spawned := {}
+	var fired := false
+	var bullets := 0
+	var cleared := false
+	var landed := ""
+	var in_field := true
+	for i in int(240.0 / dt):
+		var d: int = sim.auto_dir()
+		sim.step(dt, d < 0, d > 0, false)
+		in_field = in_field and absf(sim.player_x) <= Sim.PLAYER_REACH + 0.001
+		for e in sim.events:
+			match e[0]:
+				"enemy_spawn": spawned[e[2]] = true
+				"fire": fired = true
+				"enemy_fire": bullets += 1
+				"boss_dead": cleared = true
+				"landed": landed = e[1]
+		if sim.stage == 2:
+			break
+	check(in_field, "the jet stays inside its reach")
+	check(fired and sim.score > 5000, "auto-fire scores (%d)" % sim.score)
+	for k in ["fighter", "heli", "bomber", "gunboat", "battleship"]:
+		check(spawned.has(k), "stage 1 brings a %s" % k)
+	check(bullets > 20, "enemies fire back (%d bullets)" % bullets)
+	check(cleared and landed != "" and sim.stage == 2, "boss down, landed (%s), on to stage 2 (stage %d)" % [landed, sim.stage])
+	check(landed == "perfect" or landed == "good", "the autopilot lines up with the deck (%s)" % landed)
+	# Power-ups: each does its job; a second one of a kind is points.
+	var p = Sim.new()
+	p.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		p.step(dt, false, false)
+	check(p.state == Sim.State.PLAY and p.alt == 1.0, "airborne after take-off")
+	p._wave_i = 9999
+	p.shots.clear()
+	p._fire_t = 0.0
+	p.step(dt, false, false)
+	var w1: int = p.shots.size()
+	p.give("P")
+	check(p.weapon == 2, "P raises the gun a level")
+	p.shots.clear()
+	p._fire_t = 0.0
+	p.step(dt, false, false)
+	check(w1 == 1 and p.shots.size() == 2, "one line of shots to begin with, two at the next level (%d, then %d)" % [w1, p.shots.size()])
+	for i in 6:
+		p.give("P")
+	check(p.weapon == Sim.MAX_WEAPON and p.score >= 2000, "the gun stops at its top level; extra P scores")
+	# D-594: the top level lasts 10 s, then it is the level below.
+	for i in int((Sim.TOP_WEAPON_TIME - 0.5) / dt):
+		p.step(dt, false, false)
+	var still_top: bool = p.weapon == Sim.MAX_WEAPON
+	for i in int(1.0 / dt):
+		p.step(dt, false, false)
+	check(still_top and p.weapon == Sim.MAX_WEAPON - 1, "the top level runs out after %d s" % int(Sim.TOP_WEAPON_TIME))
+	p.give("P")
+	check(p.weapon == Sim.MAX_WEAPON and is_equal_approx(p.weapon_t, Sim.TOP_WEAPON_TIME), "and a P brings it back")
+	p.give("S")
+	p.give("K")
+	p.give("B")
+	check(p.shield == 3.0 and p.score >= 4000 and p.sidekicks and p.bombs == Sim.START_BOMBS + 1, "wingmen and a bomb; S with a full shield scores")
+	# A capsule falling onto the jet is caught.
+	p.spawn_pickup("B", Vector2(p.player_x, Sim.PLAYER_Y - 1.5))
+	p.pickups[-1].vel = Vector2(0.0, 2.0)
+	for i in 90:
+		p.step(dt, false, false)
+	check(p.bombs == Sim.START_BOMBS + 2, "a falling capsule is caught (%d bombs)" % p.bombs)
+	# Medals chain up, and a missed one breaks the chain.
+	var s0: int = p.score
+	p.give("M")
+	p.give("M")
+	check(p.score - s0 == int(Sim.MEDAL_VALUES[0]) + int(Sim.MEDAL_VALUES[1]) and p.medal_chain == 2, "medals chain")
+	p.spawn_pickup("M", Vector2(-3.5 if p.player_x > 0.0 else 3.5, Sim.HALF_H))
+	for i in 30:
+		p.step(dt, false, false)
+	check(p.medal_chain == 0, "a missed medal breaks the chain")
+	# The shield (D-563): a hit takes part of a level, which comes back; a level emptied is lost.
+	p.safe_t = 0.0
+	p._bullet(Vector2(p.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
+	for i in 10:
+		p.step(dt, false, false)
+	check(p.alive and is_equal_approx(p.shield, 3.0 - Sim.DMG_BULLET) and p.shield_cap == 3, "a bullet takes part of a shield level (%.2f)" % p.shield)
+	check(p.weapon == Sim.MAX_WEAPON and p.sidekicks, "and nothing else")
+	for i in int((Sim.SHIELD_REGEN_DELAY + Sim.DMG_BULLET / Sim.SHIELD_REGEN + 0.5) / dt):
+		p.step(dt, false, false)
+	check(p.shield == 3.0, "the shield comes back slowly")
+	p.safe_t = 0.0
+	p._player_hit(Sim.DMG_CRASH)
+	check(Sim.DMG_CRASH > Sim.DMG_SHELL and Sim.DMG_SHELL > Sim.DMG_BULLET, "a crash costs more than a shell, a shell more than a bullet")
+	check(is_equal_approx(p.shield, 3.0 - Sim.DMG_CRASH) and p.shield_cap == 2, "a crash empties a level: that level is lost")
+	for i in int(20.0 / dt):
+		p.step(dt, false, false)
+	check(p.shield == 2.0, "it only recovers up to the levels it still has (%.2f)" % p.shield)
+	p.give("S")
+	check(p.shield == 3.0 and p.shield_cap == 3, "an S capsule gives a level back")
+	p.safe_t = 0.0
+	p._player_hit(1.0)
+	p.safe_t = 0.0
+	p._player_hit(1.0)
+	check(p.alive and p.shield == 1.0 and p.shield_cap == 1 and p.shield >= Sim.SHIELD_LOW, "two levels gone, one left")
+	p.safe_t = 0.0
+	p._player_hit(0.5)
+	check(p.alive and p.shield < Sim.SHIELD_LOW, "under a quarter of the whole bar the jet is in trouble")
+	p.safe_t = 0.0
+	p.lives = 1
+	p._player_hit(0.5)
+	check(not p.alive and p.shield == 0.0, "with all three levels gone the jet is lost")
+	for i in int((Sim.RESPAWN_DELAY + 0.3) / dt):
+		p.step(dt, false, false)
+	check(p.state == Sim.State.OVER, "and with no spare jets the game is over")
+	# Fighters go where they point and turn onto the jet (D-580).
+	var dg = Sim.new()
+	dg.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		dg.step(dt, false, false)
+	dg._wave_i = 9999
+	dg.god = true
+	var hunter: Dictionary = dg._spawn("fighter", Vector2(-5.0, -Sim.HALF_H + 1.5), "hunt", {"speed": 4.6, "side": 1.0, "phase": 1})
+	var straight := true
+	var closest := 99.0
+	var max_turn := 0.0
+	for i in 240:
+		var before: Vector2 = hunter.pos
+		dg.step(dt, false, false)
+		if not dg.enemies.has(hunter):
+			break
+		var moved: Vector2 = hunter.pos - before
+		if moved.length() > 0.001:
+			straight = straight and absf(wrapf(moved.angle() - float(hunter.heading), -PI, PI)) < 0.01
+		closest = minf(closest, (hunter.pos as Vector2).distance_to(Vector2(dg.player_x, Sim.PLAYER_Y)))
+		max_turn = maxf(max_turn, absf(float(hunter.turn)))
+	check(straight, "a hunter always moves the way it points")
+	check(closest < 4.0 and int(hunter.phase) == 2, "it turns onto the jet, closes in (%.1f) and breaks away" % closest)
+	check(max_turn <= Sim.BREAK_TURN + 0.01 and max_turn > Sim.HUNT_TURN, "it turns no harder than a fighter can; hardest in the break")
+	var cork: Dictionary = dg._spawn("fighter", Vector2(2.0, -Sim.HALF_H + 1.0), "cork", {"speed": 5.2, "side": 1.0})
+	var turned := 0.0
+	for i in 200:
+		var h0 := float(cork.heading)
+		dg.step(dt, false, false)
+		turned += absf(wrapf(float(cork.heading) - h0, -PI, PI))
+	check(turned > TAU * 0.95, "a corkscrew flies a full hard turn (%.1f rad)" % turned)
+	# Diving in from above (D-583): out of the fight until it is down.
+	var diver: Dictionary = dg._spawn("fighter", Vector2(0.0, -5.0), "hunt", {"speed": 4.6, "phase": 1, "entering": true, "dive": Sim.DIVE_TIME})
+	dg.god = false
+	dg.safe_t = 0.0
+	dg.bullets.clear()
+	var h_before := float(diver.heading)
+	var total := 0.0
+	for i in int(Sim.DIVE_TIME / dt) - 2:
+		var h0 := float(diver.heading)
+		dg.step(dt, false, false)
+		total += absf(wrapf(float(diver.heading) - h0, -PI, PI))
+	check(dg.enemies.has(diver) and diver.entering and not dg._targetable(diver) and dg.bullets.is_empty(), "a diving fighter is out of reach and holds its fire")
+	check(total > TAU * 0.9, "it corkscrews down (%.1f rad)" % total)
+	for i in 6:
+		dg.step(dt, false, false)
+	check(not diver.entering, "and then it is in the fight")
+	# Wingmen are shot down one at a time (D-573).
+	var w = Sim.new()
+	w.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		w.step(dt, false, false)
+	w._wave_i = 9999
+	w.give("K")
+	w._bullet(Vector2(w.player_x - Sim.SIDEKICK_X, Sim.PLAYER_Y + Sim.SIDEKICK_Y - 0.4), Vector2(0, 5.0))
+	for i in 12:
+		w.step(dt, false, false)
+	check(not w.kicks[0] and w.kicks[1] and w.shield == 3.0 and w.bullets.is_empty(), "a bullet shoots down the left wingman only")
+	w.give("K")
+	check(w.kicks[0] and w.kicks[1], "a K capsule brings the lost wingman back")
+	# Bombs: holding both flippers for BOMB_HOLD drops one; it clears bullets and hurts everything.
+	var b = Sim.new()
+	b.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		b.step(dt, false, false)
+	b._wave_i = 9999
+	var tank: Dictionary = b._spawn("tank", Vector2(3.5, -3), "ground")
+	b._bullet(Vector2(3.0, -6.0), Vector2(0, 1.0))
+	var x0: float = b.player_x
+	for i in int(Sim.BOMB_HOLD / dt) - 5:
+		b.step(dt, true, true)
+	check(b.bombs == Sim.START_BOMBS and b.bomb_hold > 0.0, "the bomb charges while both flippers are held")
+	b.step(dt, false, false)
+	check(b.bombs == Sim.START_BOMBS and b.bomb_hold == 0.0, "letting go early cancels it at no cost")
+	for i in int(Sim.BOMB_HOLD / dt) + 3:
+		b.step(dt, true, true)
+	check(b.bombs == Sim.START_BOMBS - 1 and b.bullets.is_empty() and not b.enemies.has(tank), "the bomb drops, clears bullets and destroys a tank")
+	check(absf(b.player_x - x0) < 0.01, "the jet holds still while both flippers are held")
+	for i in 30:
+		b.step(dt, true, true)
+	check(b.bombs == Sim.START_BOMBS - 1, "one hold, one bomb")
+	b.bomb_t = 0.0
+	b.step(dt, false, false, true)
+	check(b.bombs == Sim.START_BOMBS - 2, "a magna save drops a bomb at once")
+	b.bomb_t = 0.0
+	b.step(dt, false, false, true)
+	check(b.bombs == 0, "no bombs left: nothing drops")
+	# Landing: lined up is PERFECT, off the deck is waved off; then the next stage.
+	for want in ["perfect", "miss"]:
+		var l = Sim.new()
+		l.setup(3)
+		for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+			l.step(dt, false, false)
+		l.debug_clear()
+		check(l.state == Sim.State.CLEAR, "the end of the boss clears the stage")
+		var got := ""
+		for i in int((Sim.CLEAR_TIME + Sim.LANDING_TIME + 1.0) / dt):
+			var d := 0
+			if l.state == Sim.State.LANDING:
+				var tx: float = l.carrier_x if want == "perfect" else (-4.0 if l.carrier_x > 0.0 else 4.0)
+				d = 0 if absf(tx - l.player_x) < 0.1 else (1 if tx > l.player_x else -1)
+			l.step(dt, d < 0, d > 0)
+			for e in l.events:
+				if e[0] == "landed":
+					got = e[1]
+		check(got == want and l.alt == 0.0, "landing %s (got %s)" % [want, got])
+		check(int(l.tally.landing_bonus) == int(Sim.LAND_BONUS[want]), "landing bonus for %s" % want)
+		for i in int((Sim.LANDED_TIME + 0.5) / dt):
+			l.step(dt, false, false)
+		check(l.stage == 2 and l.state == Sim.State.TAKEOFF, "the next stage starts from the deck")
+	# Game over when the last jet is lost; the stages loop and get tougher.
+	var o = Sim.new()
+	o.setup(1, "normal")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		o.step(dt, false, false)
+	o.safe_t = 0.0
+	check(o.lives == Sim.LIVES, "three jets a game (D-590)")
+	o._player_hit(99.0)
+	for i in int((Sim.RESPAWN_DELAY + 0.3) / dt):
+		o.step(dt, false, false)
+	check(o.alive and o.lives == Sim.LIVES - 1 and o.shield_cap == Sim.SHIELD_LEVELS and is_equal_approx(o.shield, float(Sim.SHIELD_LEVELS)), "the next jet comes with a whole shield")
+	o.lives = 1
+	o.safe_t = 0.0
+	o._player_hit(99.0)
+	for i in int((Sim.RESPAWN_DELAY + 0.3) / dt):
+		o.step(dt, false, false)
+	check(o.state == Sim.State.OVER and o.lives == 0, "the last jet lost ends the game")
+	var e2 = Sim.new()
+	e2.setup(3, "easy")
+	var h2 = Sim.new()
+	h2.setup(3, "hard")
+	check(float(Sim.DIFFICULTIES.easy.damage) < 1.0 and float(Sim.DIFFICULTIES.hard.damage) > 1.0 and h2._bullet_speed() > e2._bullet_speed(), "easy has a stronger shield and slower bullets than hard")
+	var lp = Sim.new()
+	lp.setup(3, "normal", Sim.STAGES.size() + 1)
+	check(lp.loop() == 1 and lp.stage_def().scenery == Sim.STAGES[0].scenery and lp._rate() > 1.0, "after the last stage the first returns, tougher")
+
+
+## Redline Zero (D-551 to D-554): the wide field and its panning view, landing
+## zones that stay put, stage speeds and homing missiles.
+func test_shmup_field() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	check(is_equal_approx(Sim.HALF_W, Sim.VIEW_HALF * 1.5), "the field is a quarter of the view wider on each side")
+	var s = Sim.new()
+	s.setup(3)
+	check(s.zone == "carrier" and s.speed == 0.0, "the first take-off is from a carrier, standing still")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	check(s.carrier_y > Sim.PLAYER_Y + 3.0 and is_equal_approx(s.carrier_y, Sim.PLAYER_Y + s.scroll), "the carrier stays where it is: it falls behind as far as the jet has flown")
+	s._wave_i = 9999
+	for i in 40:
+		s.step(dt, false, false)
+	check(absf(s.view_x) < 0.01, "the view holds still while the jet is near its middle")
+	for i in 180:
+		s.step(dt, false, true)
+	var room: float = Sim.HALF_W - Sim.VIEW_HALF
+	check(is_equal_approx(s.player_x, Sim.PLAYER_REACH) and absf(s.view_x - room) < 0.05, "at the field's edge the view has panned all the way (%.2f)" % s.view_x)
+	check(absf(s.player_x - s.view_x) < Sim.VIEW_HALF, "the jet is still on screen there")
+	# Out of the slice on screen, nothing fires.
+	var far: Dictionary = s._spawn("tank", Vector2(-Sim.HALF_W + 1.0, -4.0), "ground")
+	far.fire = 0.0
+	s.speed = 0.0
+	s._speed_target = 0.0
+	s.step(dt, false, false)
+	check(s.bullets.is_empty(), "an enemy off the side of the screen holds its fire")
+	s.enemies.clear()
+	# Stage speeds: the cruise follows the script, with an event for the afterburner.
+	var cruise := float(Sim.STAGES[0].speed)
+	s._speed_target = cruise
+	s._wave("speed", cruise + 1.0, {})
+	var flagged := false
+	for e in s.events:
+		flagged = flagged or e[0] == "speed_change"
+	for i in 120:
+		s.step(dt, false, false)
+	check(flagged and is_equal_approx(s.speed, cruise + 1.0), "a speed wave changes the cruise and says so (%.2f)" % s.speed)
+	# Homing missiles turn onto a target off to the side and are lost with the jet.
+	s.give("H")
+	check(s.missiles, "H arms the homing missiles")
+	var prey: Dictionary = s._spawn("bomber", Vector2(s.player_x - 3.0, -2.0), "bomber")
+	prey.hp = 8
+	s.safe_t = 99.0
+	var launched := false
+	for i in 240:
+		s.step(dt, false, false)
+		launched = launched or not s.rockets.is_empty()
+		s.shots.clear()   # the guns don't help
+	check(launched and not s.enemies.has(prey), "missiles find and destroy a target the guns can't reach")
+	s.safe_t = 0.0
+	s._player_hit(99.0)
+	check(not s.missiles, "a lost jet loses its missiles")
+	# The landing zone is a place: the jet brakes to a stop on it, and the
+	# next stage takes off from that same spot.
+	var l = Sim.new()
+	l.setup(3, "normal", 2)
+	check(l.start_scenery() == "ocean" and l.zone == "carrier", "stage 2 takes off from stage 1's carrier")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		l.step(dt, false, false)
+	l.debug_clear()
+	for i in int((Sim.CLEAR_TIME + 0.2) / dt):
+		l.step(dt, false, false)
+	check(l.state == Sim.State.LANDING and l.zone == "strip", "a land boss ends at a landing strip")
+	check(l.speed > float(Sim.STAGES[1].speed), "the run in starts fast")
+	var zone_s: float = l.zone_s
+	for i in int((Sim.LANDING_TIME + 0.5) / dt):
+		l.step(dt, false, false)
+	check(l.state == Sim.State.LANDED and l.speed == 0.0 and is_equal_approx(l.scroll, zone_s), "the jet stops on the zone's landing spot")
+	var cx: float = l.carrier_x
+	for i in int((Sim.LANDED_TIME + 0.2) / dt):
+		l.step(dt, false, false)
+	check(l.stage == 3 and l.zone == "strip" and is_equal_approx(l.zone_s, zone_s) and l.carrier_x == cx, "stage 3 takes off from that same strip")
+	check(l.boss_scenery(1) == "ocean" and l.boss_scenery(2) == "desert" and l.boss_scenery(3) == "jungle", "each boss is fought over its own kind of scenery")
+	# The barrel roll (D-558): nothing hurts the jet during it; ready again 5 s after it started.
+	var r = Sim.new()
+	r.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		r.step(dt, false, false)
+	r._wave_i = 9999
+	r.safe_t = 0.0
+	r.step(dt, false, false, false, true)
+	check(r.roll_t > 0.0 and is_equal_approx(r.roll_cd, Sim.ROLL_COOLDOWN - dt), "START rolls the jet")
+	r._bullet(Vector2(r.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
+	for i in 12:
+		r.step(dt, false, false)
+	check(r.alive and r.shield == 3.0, "a bullet passes through a rolling jet")
+	for i in int(Sim.ROLL_TIME / dt):
+		r.step(dt, false, false)
+	r.step(dt, false, false, false, true)
+	check(r.roll_t == 0.0 and r.roll_cd > 3.0, "no second roll while it recovers")
+	r._bullet(Vector2(r.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
+	for i in 12:
+		r.step(dt, false, false)
+	check(r.shield < 3.0, "and then a bullet hits as usual")
+	var q = Sim.new()
+	q.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		q.step(dt, false, false)
+	q._wave_i = 9999
+	q.step(dt, false, false, false, true)
+	for i in int(Sim.ROLL_COOLDOWN / dt) + 2:
+		q.step(dt, false, false)
+	q.step(dt, false, false, false, true)
+	check(q.roll_t > 0.0, "ready again after %d s" % int(Sim.ROLL_COOLDOWN))

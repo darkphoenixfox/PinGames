@@ -193,6 +193,11 @@ func stop_music(fade: float = 1.0) -> void:
 	_fade_to(func(): _music.stop(), fade)
 
 
+## False once a song played without `loop` has run out (D-565).
+func music_playing() -> bool:
+	return _music.playing
+
+
 func current_music() -> String:
 	return _music_path
 

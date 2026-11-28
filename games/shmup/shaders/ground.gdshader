@@ -1,0 +1,296 @@
+// Redline Zero ground (D-545): one big plane under the action, drawn from
+// code so a stage needs no scenery art yet (placeholder for painted or
+// generated terrain). Chunky texels, like the 16-bit look of the bundle.
+// `scroll` slides it; p.y below is the distance along the route.
+// D-552: the route is terrain_a up to edge_d and terrain_b beyond it, so
+// any scenery can follow any other; each one goes on for ever until the
+// next edge is set. Where sea meets land there is a noisy coast with a
+// beach; two kinds of land run into each other raggedly.
+// Terrains: 0 sea, 1 desert, 2 jungle.
+shader_type spatial;
+render_mode cull_disabled;
+
+uniform float scroll = 0.0;
+uniform int terrain_a = 0;
+uniform int terrain_b = 0;
+uniform float edge_d = 1000000.0;
+uniform float texels = 10.0;   // per unit (the land; the water is smooth, D-586)
+// D-586: the ships that leave a wake: world x, world z, half width, half length.
+uniform int wake_n = 0;
+uniform vec4 wakes[6];
+// D-593: each ship's wake is a trail it has laid: the places its stern has
+// been (newest first), each with its age. 10 to a ship: world x, world z, age.
+// wake_info: how many, how far its foam has drifted (for the foam's
+// texture to ride with it), how strong its bow wave is (0..1: it grows as
+// the ship gets under way, 0 once it is sunk), and how far from the ship
+// its wake reaches.
+uniform vec4 trail[60];
+uniform vec4 wake_info[6];
+const float TRAIL_LIFE = 3.0;
+// D-591: what has just fallen into the water: world x, world z, age (s), size.
+uniform int splash_n = 0;
+uniform vec4 splashes[24];
+const float SPLASH_LIFE = 1.8;
+varying vec3 wpos;
+
+// The land's grain (of texels).
+float grain(vec2 p) {
+	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+}
+
+// Of whole cells, in integers: the sine hash above breaks up into blocks
+// far along the route, which the smooth water shows (D-586).
+float hash(vec2 p) {
+	ivec2 i = ivec2(floor(p));
+	uint n = uint(i.x) * 1597334677u ^ uint(i.y) * 3812015801u;
+	n ^= n >> 16u;
+	n *= 0x7feb352du;
+	n ^= n >> 15u;
+	n *= 0x846ca68bu;
+	n ^= n >> 16u;
+	return float(n >> 8u) / 16777215.0;
+}
+
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
+}
+
+float fbm(vec2 p) {
+	return vnoise(p) * 0.55 + vnoise(p * 2.1 + 3.7) * 0.3 + vnoise(p * 4.3 + 7.1) * 0.15;
+}
+
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+// --- water (D-586) ---
+// The height of the surface (0..1): a long swell, a chop pushed about by
+// the swell, and ripples.
+float wave_h(vec2 p) {
+	float t = TIME;
+	float h = vnoise(p * vec2(0.5, 0.85) + vec2(t * 0.22, t * 0.36)) * 0.58;
+	h += vnoise(p * vec2(1.6, 2.5) + vec2(-t * 0.55, t * 0.75) + h * 1.6) * 0.3;
+	h += vnoise(p * vec2(4.6, 6.8) + vec2(t * 1.0, -t * 0.85) + h) * 0.12;
+	return h;
+}
+
+// --- wakes and splashes (D-591) ---
+// They are part of the water: each one moves the surface (so the light,
+// the glitter and the scattering follow it) and leaves foam on it.
+
+// Foam's texture: bright threads round dark holes. With little foam only
+// the threads are left, so it breaks up into lace as it thins.
+float lace(vec2 x) {
+	vec2 q = x + (vec2(vnoise(x * 1.3), vnoise(x * 1.3 + 7.3)) - 0.5) * 0.9;
+	float a = 1.0 - abs(2.0 * vnoise(q * 2.2) - 1.0);
+	float b = 1.0 - abs(2.0 * vnoise(q * 5.1 + 3.1) - 1.0);
+	return a * 0.65 + b * 0.35;
+}
+
+// Where the bow wave's arm is, `sb` behind the bow: along the hull, then out.
+float arm_at(float sb, float hw, float hl) {
+	return hw * (1.0 - exp(-sb / (hl * 0.45))) + max(sb - hl * 0.5, 0.0) * 0.34;
+}
+
+// How far the ships and the splashes lift the surface at `w` (world).
+float disturb(vec2 w) {
+	float h = 0.0;
+	for (int i = 0; i < wake_n; i++) {
+		float strong = wake_info[i].z;
+		vec2 d = w - wakes[i].xy;      // d.y > 0: astern (down the screen)
+		float hw = wakes[i].z;
+		float hl = wakes[i].w;
+		float sb = d.y + hl * 0.9;
+		if (strong <= 0.0 || sb < 0.0 || abs(d.x) > hw * 2.0 + sb * 0.6) {
+			continue;
+		}
+		float lat = abs(d.x);
+		float ax = arm_at(sb, hw, hl);
+		// The waves that spread from the bow, lying along its arms; they run outwards.
+		float fan = smoothstep(ax + 0.5 * hw, ax - 0.3 * hw, lat) * smoothstep(hw * 0.3, hw * 1.1, lat);
+		h += strong * 0.07 * sin((lat - sb * 0.34) * 11.0 / sqrt(hw) - TIME * 5.0) * fan * exp(-sb / (hl * 5.0));
+		// The crest of the arm itself.
+		h += strong * 0.16 * exp(-pow((lat - ax) / (hw * 0.22 + sb * 0.03), 2.0)) * exp(-sb / (hl * 4.0));
+	}
+	for (int i = 0; i < splash_n; i++) {
+		vec2 d = w - splashes[i].xy;
+		float age = splashes[i].z;
+		float sz = splashes[i].w;
+		float r = length(d);
+		float reach = sz * (0.25 + 1.5 * pow(age, 0.7));
+		if (r > reach * 1.3) {
+			continue;
+		}
+		float fade = 1.0 - age / SPLASH_LIFE;
+		// Rings going out, the outermost the newest and highest.
+		float band = exp(-pow((r - reach * 0.7) / (reach * 0.42 + 0.03), 2.0));
+		h += 0.14 * fade * fade * sin((r - reach) * 17.0 / sqrt(sz)) * band;
+		// The hollow and the rebound where it went in.
+		h += 0.25 * exp(-r * r / (sz * sz * 0.05)) * cos(age * 9.0) * exp(-age * 3.5);
+	}
+	return h;
+}
+
+// Foam left by the ships and the splashes: x = how much (over 1: solid),
+// y = air in the water round it (it turns turquoise), z = how far that
+// foam has drifted from the water it was made in.
+vec3 white_water(vec2 w) {
+	float f = 0.0;
+	float air = 0.0;
+	float drift = 0.0;
+	for (int i = 0; i < wake_n; i++) {
+		vec2 d = w - wakes[i].xy;
+		float hw = wakes[i].z;
+		float hl = wakes[i].w;
+		if (length(d) > wake_info[i].w) {
+			continue;
+		}
+		float got = 0.0;
+		// The trail of churned water: young foam is thick and narrow, old
+		// foam has spread, thinned to lace and is nearly gone.
+		int count = int(wake_info[i].x);
+		float rag = (vnoise(vec2((w.y - wake_info[i].y) * 0.9, w.x * 0.9 + float(i) * 9.1)) - 0.5) * hw * 0.5;
+		for (int j = 0; j < count - 1; j++) {
+			vec4 a = trail[i * 10 + j];
+			vec4 b = trail[i * 10 + j + 1];
+			vec2 ab = b.xy - a.xy;
+			float t = clamp(dot(w - a.xy, ab) / max(dot(ab, ab), 0.0001), 0.0, 1.0);
+			float dist = abs(length(w - a.xy - ab * t) + rag);
+			float age = mix(a.z, b.z, t);
+			float wide = hw * (0.75 + age * 0.4);
+			float life = exp(-age * 0.75) * smoothstep(TRAIL_LIFE, TRAIL_LIFE * 0.6, age);
+			got = max(got, smoothstep(wide, wide * 0.15, dist) * 1.35 * life);
+			air = max(air, smoothstep(wide * 1.7, wide * 0.4, dist) * exp(-age * 0.45) * smoothstep(TRAIL_LIFE, TRAIL_LIFE * 0.5, age));
+		}
+		// The bow wave's arms: a breaking crest near the ship, lace further out.
+		float sb = d.y + hl * 0.9;
+		if (wake_info[i].z > 0.0 && sb > 0.0) {
+			float ax = arm_at(sb, hw, hl);
+			float arm = wake_info[i].z * smoothstep(hw * 0.26 + sb * 0.035, 0.0, abs(abs(d.x) - ax + rag * 0.3)) * exp(-sb / (hl * 3.2));
+			got = max(got, arm * 1.05);
+			air = max(air, arm * 0.5);
+		}
+		if (got > f) {
+			f = got;
+			drift = wake_info[i].y;
+		}
+	}
+	for (int i = 0; i < splash_n; i++) {
+		vec2 d = w - splashes[i].xy;
+		float age = splashes[i].z;
+		float sz = splashes[i].w;
+		float r = length(d);
+		float reach = sz * (0.25 + 1.5 * pow(age, 0.7));
+		if (r > reach * 1.3) {
+			continue;
+		}
+		// the patch where it went in, and at first the crown thrown up round it
+		float patch = pow(clamp(1.0 - age / 1.1, 0.0, 1.0), 1.4) * smoothstep(sz * (0.32 + 0.45 * age), sz * 0.08, r);
+		float crown = smoothstep(0.28, 0.0, age) * smoothstep(sz * 0.07 + 0.02, 0.0, abs(r - reach));
+		float got = max(patch * 1.1, crown * 0.95);
+		if (got > f) {
+			f = got;
+			drift = 0.0;
+		}
+		air = max(air, (1.0 - age / SPLASH_LIFE) * smoothstep(sz * (0.5 + 0.6 * age), sz * 0.1, r) * 0.8);
+	}
+	return vec3(f, air, drift);
+}
+
+vec3 sea(vec2 p, float depth, vec2 w) {
+	// depth: 0 at the shore, 1 in open water.
+	const float EPS = 0.07;
+	float hd = disturb(w);
+	float h = wave_h(p) + hd;
+	// (p.y runs the other way from the world's z.)
+	vec3 n = normalize(vec3(h - wave_h(p + vec2(EPS, 0.0)) - disturb(w + vec2(EPS, 0.0)), EPS * 3.2,
+		h - wave_h(p + vec2(0.0, EPS)) - disturb(w - vec2(0.0, EPS))));
+	const vec3 SUN = vec3(-0.42, 0.78, -0.46);
+	// The body of the water: dark where it is deep, turquoise over the shallows.
+	vec3 col = mix(vec3(0.0, 0.08, 0.16), vec3(0.01, 0.19, 0.27), clamp(h, 0.0, 1.0));
+	col = mix(vec3(0.07, 0.5, 0.5), col, smoothstep(0.0, 1.0, depth) * 0.9 + 0.1 * clamp(h, 0.0, 1.0));
+	vec3 ww = white_water(w);
+	col = mix(col, vec3(0.04, 0.4, 0.42), ww.y * 0.65);   // aerated water
+	// Sub-surface scattering: sunlight that goes into a wave comes out of
+	// its crest and its sunward face green-blue.
+	float thin = smoothstep(0.5, 0.9, h + hd);
+	float toward = clamp(0.55 + dot(n.xz, SUN.xz) * 2.2, 0.0, 1.0);
+	col += vec3(0.0, 0.3, 0.26) * thin * toward * 0.5;
+	// The sky in the slopes, and the sun's glitter.
+	col = mix(col, vec3(0.42, 0.6, 0.78), clamp((1.0 - n.y) * 0.8, 0.0, 0.3));
+	float glint = pow(max(dot(n, normalize(SUN + vec3(0.0, 1.0, 0.0))), 0.0), 500.0);
+	col += vec3(1.0, 0.96, 0.85) * glint * 0.7;
+	// Foam: breaking crests, the shore, wakes and splashes.
+	float foam = smoothstep(0.8, 0.9, h) * smoothstep(0.4, 0.7, vnoise(p * 9.0 + TIME * 0.4)) * 0.6 * depth;
+	foam = max(foam, smoothstep(0.16, 0.06, depth + 0.05 * sin(TIME * 1.5 + p.x * 2.0) + 0.06 * vnoise(p * 6.0)));
+	// The foam's texture rides with the foam (the water's own drift, and the
+	// wake's), and boils: two patterns, each fading into the other.
+	vec2 fc = vec2(w.x, w.y + scroll - ww.z) * 3.2;
+	float boil = TIME * 0.9;
+	float threads = mix(lace(fc + floor(boil) * 7.7), lace(fc + floor(boil + 0.5) * 7.7 + 3.3), abs(fract(boil) * 2.0 - 1.0));
+	float white = smoothstep(0.0, 0.3, threads - (1.0 - ww.x));
+	// Foam is lit like the water under it: brighter towards the sun, greyer away.
+	vec3 foam_col = mix(vec3(0.62, 0.8, 0.84), vec3(1.0), clamp(0.35 + threads * 0.5 + dot(n.xz, SUN.xz) * 1.5, 0.0, 1.0));
+	col = mix(col, foam_col, white * (0.55 + 0.45 * clamp(ww.x, 0.0, 1.0)));
+	return mix(col, vec3(0.9, 0.97, 0.98), foam);
+}
+
+vec3 desert(vec2 q) {
+	float n = fbm(q * 0.35);
+	float dune = sin(q.y * 1.3 + n * 9.0 + q.x * 0.35) * 0.5 + 0.5;
+	vec3 col = mix(vec3(0.5, 0.36, 0.19), vec3(0.66, 0.52, 0.3), dune);
+	col = mix(col, vec3(0.36, 0.27, 0.17), smoothstep(0.62, 0.7, fbm(q * 0.6 + 21.0)));   // rocky flats
+	float road = abs(q.x - sin(q.y * 0.11) * 2.4 - 0.6);
+	col = mix(vec3(0.44, 0.34, 0.22), col, smoothstep(0.32, 0.4, road));                  // a dirt track
+	return col * (0.92 + 0.16 * grain(q * 3.0));
+}
+
+vec3 jungle(vec2 q, vec2 p, vec2 w) {
+	float n = fbm(q * 1.1);
+	vec3 col = mix(vec3(0.06, 0.26, 0.1), vec3(0.2, 0.5, 0.16), n);
+	col = mix(col, vec3(0.42, 0.6, 0.22), smoothstep(0.66, 0.72, fbm(q * 0.3 + 9.0)));   // clearings
+	float river = abs(q.x - sin(q.y * 0.13) * 3.2 + 1.2) - 0.75 - 0.3 * sin(q.y * 0.5);
+	if (river < 0.0) {
+		col = sea(p, clamp(-river * 2.5, 0.0, 1.0), w) * vec3(0.8, 1.0, 0.85);
+	} else {
+		col = mix(vec3(0.75, 0.68, 0.45), col, smoothstep(0.0, 0.18, river));              // banks
+	}
+	return river < 0.0 ? col : col * (0.9 + 0.2 * grain(q * 3.0));
+}
+
+// One terrain's colour `dist` units from the edge it shares with `other`.
+vec3 terrain(int kind, int other, vec2 q, vec2 p, vec2 w, float dist) {
+	if (kind == 0) {
+		return sea(p, other == 0 ? 1.0 : clamp(dist * 0.45, 0.0, 1.0), w);
+	}
+	vec3 col = kind == 1 ? desert(q) : jungle(q, p, w);
+	if (other == 0) {
+		col = mix(vec3(0.7, 0.62, 0.42), col, smoothstep(0.5, 0.9, dist));   // the beach
+	}
+	return col;
+}
+
+void fragment() {
+	vec2 p = vec2(wpos.x, scroll - wpos.z);
+	vec2 q = floor(p * texels) / texels;
+	vec2 w = wpos.xz;
+	float along = p.y + (fbm(p * vec2(0.22, 0.5)) - 0.5) * 6.0 - edge_d;   // > 0: past the edge
+	vec3 col;
+	if (terrain_a == terrain_b) {
+		col = terrain(terrain_b, terrain_b, q, p, w, 100.0);
+	} else if (terrain_a != 0 && terrain_b != 0) {
+		// Land into land: patches of the new ground spread through the old.
+		float mixn = along + (vnoise(q * 1.7) - 0.5) * 5.0;
+		col = mixn > 0.0 ? terrain(terrain_b, terrain_b, q, p, w, 100.0) : terrain(terrain_a, terrain_a, q, p, w, 100.0);
+	} else if (along > 0.0) {
+		col = terrain(terrain_b, terrain_a, q, p, w, along);
+	} else {
+		col = terrain(terrain_a, terrain_b, q, p, w, -along);
+	}
+	ALBEDO = col;
+	ROUGHNESS = 1.0;
+	SPECULAR = 0.0;
+}

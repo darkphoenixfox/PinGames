@@ -539,6 +539,17 @@ var _quit_sel := 1   # 0 OK, 1 CANCEL (cancel first, so a stray press is safe)
 var _quit_items: Array = []
 
 
+## D-561: START held for 3 s (shell/main.gd) opens the menu, on any layout.
+var _quit_dmd: Array = []
+
+
+func open_menu() -> void:
+	if module == null or _loading() or is_instance_valid(_quit_box):
+		return
+	_open_quit()
+	CabinetInput.mute_until_release()
+
+
 func _open_quit() -> void:
 	module.process_mode = Node.PROCESS_MODE_DISABLED
 	_quit_sel = 1
@@ -561,6 +572,7 @@ func _open_quit() -> void:
 	_quit_box.add_child(col)
 	_refresh_quit()
 	Audio.sfx("error")
+	_quit_dmd = Dmd.snapshot()   # D-596: the game's own display, put back if it goes on
 	Dmd.show_text(tr("QUIT_GAME_TITLE"), tr("QUIT_OK") + " / " + tr("QUIT_CANCEL"), Dmd.YELLOW, Dmd.WHITE)
 
 
@@ -593,6 +605,7 @@ func _close_quit() -> void:
 	if is_instance_valid(_quit_box):
 		_quit_box.queue_free()
 	_quit_box = null
+	Dmd.restore(_quit_dmd)
 	module.process_mode = Node.PROCESS_MODE_INHERIT
 	CabinetInput.mute_until_release()
 	Audio.sfx("back")

@@ -2,7 +2,7 @@
 
 > Living document. Sections marked **[PROPOSAL]** wait for the director's approval.
 > When a proposal is approved or changed, update it here and log a decision in `DECISIONS.md`.
-> Names: **TILT BREAKER** is chosen (D-037). SKY STRIKER and TURBO RUN are still working titles.
+> Names: **TILT BREAKER** is chosen (D-037). REDLINE ZERO and TURBO RUN are still working titles.
 
 ## 1. Vision
 PinGames is a bundle of short, loud, readable arcade games built for virtual pinball cabinets. The player stands at the cabinet, looks down at a portrait playfield, and has only pinball buttons. Scores, combos and callouts appear on the DMD. The BACKGLASS shows art and live attract content. A game should feel at home in a pinball frontend next to VPX tables.
@@ -35,12 +35,16 @@ Layouts are `3screen`, `2screen` (DMD inside the backglass) and `windowed` (thre
 ## 3. Controls contract
 | Action | Default (keyboard / pad) | Guaranteed? | Typical use |
 |---|---|---|---|
-| `flip_l` / `flip_r` | Left/Right arrow · L1/R1 | Yes | Move / steer / choose |
+| `flip_l` / `flip_r` | Left/Right arrow · D-pad or left stick | Yes | Move / steer / choose |
 | `launch` | Space · Cross | Yes | Primary action (serve, bomb, turbo) |
-| `start` | Enter · Circle | Yes | Start game / add player |
-| `exit` | Backspace · Square | Yes | Back to picker, or quit (when started with `--game`) |
-| `magna_l` / `magna_r` | L/R Ctrl · L2/R2 | **No** (4+1 cabinets) | Optional extras only |
-| `coin` | 5 | No | Credits in coin mode |
+| `start` | Enter · Start/Options | Yes | Start game / add player |
+| `exit` | Backspace · Triangle | Yes | Back to picker, or quit (when started with `--game`) |
+| `magna_l` / `magna_r` | L/R Ctrl · L1/R1 | **No** (4+1 cabinets) | Optional extras only |
+| `coin` | 5 · Share/Back | No | Credits in coin mode |
+| `back` | Escape · Circle | Yes | Cancel / step back in menus; never quits (D-260) |
+
+The pad is the same on every screen layout (D-560).
+In a game, START held for 3 s pauses it and opens the QUIT GAME? menu (D-561).
 
 Rules:
 - Holding both flippers counts as a third input ("chord"). Games may use it but must show it on screen.
@@ -171,28 +175,50 @@ Rules:
 - **Controls:** P1 uses the arrows, Space and Ctrl, or their own pad. P2 uses A/D (move), W (launch) and Q/E (dash), or their own pad.
 
 
-### 5.2 SKY STRIKER — vertical shmup (TATE) (M3)
+### 5.2 REDLINE ZERO — vertical shmup (TATE) (M3)
 
-*Hidden from the picker, attract and operator menu until it has something to show (D-184); `--game=shmup` still opens it.*
-**Genre feel:** a WWII-to-near-future air combat scrolling shooter. TATE is its natural format.
+*First playable slice (D-545 to D-549); everything visible is placeholder. In the picker, attract and operator menu again (D-550).*
+**Genre feel:** a modern-jet air combat scrolling shooter over sea and land, in the spirit of the 19XX games and Aero Fighters. TATE is its natural format.
 
-**Controls** (director, D-022)
-| Input | 2+1 cabinet | 4+1 cabinet |
-|---|---|---|
-| Flippers (hold) | Move ship left / right (**horizontal only**) | same |
-| Fire | **Automatic** | **Manual**: hold either magna save |
-| Both flippers held 3 s | **Bomb** | same |
-| Launch | Unassigned (D-025): hands stay on the flippers | same |
+**Controls** (director, D-546; supersedes D-022's manual fire and 3 s hold)
+| Input | Action |
+|---|---|
+| Flippers (hold) | Move the jet left / right (**horizontal only**) |
+| Fire | **Automatic**, always |
+| Both flippers held 1 s | **Bomb** (a dial closes round the jet; letting go early cancels) |
+| Magna L / R (opt.) | **Bomb** at once |
+| Launch (Cross) | **Bomb** at once (D-560) |
+| Start | In play: a **barrel roll**, 0.9 s in which nothing can hurt the jet and it blinks (D-562); ready again after 5 s, shown by a cyclone on the DMD (D-558). Elsewhere: START. On a pad: Start/Options, and Circle rolls too in play (D-559, D-560) |
 
-- **Bomb charge:** holding both flippers starts a 3-second buildup. It has a rising sound, a charge ring around the ship, the DMD counting up and the screen tinting. Releasing either flipper early cancels it with no cost. While charging, the ship can't move (both buttons are held), which makes the bomb a deliberate risk.
-- Stages are built for a ship that only moves sideways. Enemy patterns and bullets are dodged left and right, and some lanes can be blocked.
-- **How the game knows 2 vs 4 buttons:** the operator setting `operator.cabinet_buttons` is `auto`, `2` or `4`.
-  - With `auto` (the default), the game starts in auto-fire. The first time a magna save is pressed, it switches to manual fire for the rest of that game.
-  - The DMD shows "MANUAL FIRE" when it switches.
-  - *Proposal; confirm.*
+- While both flippers are held the jet can't move, which makes the 2-button bomb a deliberate risk.
+- Stages are built for a jet that only moves sideways: bullets are aimed or fall in lanes and are dodged left and right; nothing fires from the lowest third of the screen.
 
-**Mechanics:** weapon levels from power-up pickups, plus sub-weapons, and a scoring medal chain. 5 stages, each with a mid-boss and a boss. Big bosses are shown on the BACKGLASS during their intro.
-**Art direction [PROPOSAL]:** pre-rendered-look 3D planes with a toon shader, over parallax sprite terrain.
+**Rules (D-547, proposal)**
+- **Shield (D-563):** one jet, with a shield bar of 3 levels in place of spare jets. A hit takes part of a level: an enemy ball half a level, a shell 0.8, flying into an aircraft 1.2 (EASY x0.7, HARD x1.3, chosen after PRESS START). After 2.5 s without a hit it comes back at a level every 10 s, but only up to the top of the levels that still hold something: a level emptied is lost until an **S** capsule or a score bonus (50,000, 150,000, 400,000) gives one back. With all three gone the jet is lost and the game is over. Every hit shakes the jet and the screen; under a quarter of the whole bar the wings burn and trail smoke.
+- **Field (D-551):** the play area is 13.5 units wide and the screen shows a 9:16 slice of it, which pans sideways when the jet nears an edge. The jet flies on a line 80 % of the way down the screen (D-557). Enemies off the side of the screen don't fire.
+- **Main gun:** 5 levels from **P** capsules (2 shots up to 7). Shots hit air and ground targets alike.
+- **Plane power-ups:** **S** a lost shield level back, full (2,000 points when there is none to give), **K** wingmen (two small jets that fire too; each is lost to a single hit, D-573), **H** homing missiles (a pair every 2.55 s that turn onto the nearest target, D-554, D-557), **B** a bomb (up to 5). From red flights shot down whole, and from every bomber.
+- **Medals:** ground targets leave medals; each caught in a row is worth more (100 to 10,000), one missed resets the chain.
+- **Enemies:** fighters, helicopters, bombers; tanks, artillery and gunboats on the ground and the sea.
+- **Stages:** 1 Open Sea (boss: battleship), 2 Desert Coast (land fortress), 3 Jungle River (flying wing); then round again, tougher. About a minute of waves, then the boss, whose health shows at the top of the TABLE. Each stage flies at its own speed and changes it on the way; every change shows an afterburner flash on the jet (D-553).
+- **Boss arenas and landing zones (D-552):** at the boss the scenery becomes the boss's own kind (open sea for a ship; the stage's land for a land or air boss) and repeats for as long as the fight lasts. When the boss is down a landing zone is joined on: a carrier at sea, a landing strip on land. It is a place on the ground and doesn't move: the jet races to it and brakes to a stop on it, lining up with its centre line on the way: PERFECT 10,000, GOOD 5,000, ROUGH 1,000, WAVED OFF nothing; 1,000 per bomb left (D-548). The next stage takes off from that same zone and its scenery follows on from there.
+- **Hits (D-553):** Turbo Run's crash particles: sparks, pieces of the plane in its own colours that dissolve in mid air, and smoke.
+
+**Lives and guns (D-590, D-594):** three jets, each with the three-level shield. The gun has five levels from one line of shots to seven shots; the top level lasts 10 s.
+
+**Start menu (D-589):** difficulty, then the stage to start on (all open).
+
+**Enemy fighters (D-580, D-583):** some flights dive in from above the camera round one wide oval turn.
+
+**Water (D-586):** moving waves with sun glitter and light scattered in the crests; ships leave wakes; falling wreckage splashes.
+
+**Enemy fighters (D-580):** they fly where their nose points and bank into their turns: V flights straight down, swoops that dive and peel away, hunters that curve onto the jet, fire along their nose and break away, and corkscrews that fly full hard turns on the way down.
+
+**Music (D-565, D-567):** the director's Redline Zero on the title screen and menu; Redline Intercept, Angels 20 Bandit, Dark Clouds, Flying High and Firewall in turn, carrying on from game to game (D-570); a mission complete jingle when a boss goes down and a game over track; each title crosses the bottom of the TABLE as its song starts.
+
+**Screens (D-549):** the TABLE shows bombs, the shield's three levels, the boss bar, a see-through radar of the whole field at the top left with the screen's slice framed in it (D-556), and big messages; the DMD the score, the shield, bombs, gun level and stage; the BACKGLASS is a placeholder.
+**Art direction (D-545):** 3D models over a ground drawn in chunky texels, seen from straight above through an off-centre camera, so the ground and everything on it has depth and the jets cast shadows on it. Today's models are flat-coloured placeholders from `scripts/tools/gen_shmup_models.py`; shots, explosions and clouds are shader quads standing in for sprites.
+**Not done yet:** music; painted or generated scenery, sprites and backglass; final models; an attract demo; DMD animations; mid-bosses; stages 4 and 5; 2 players; stereo 3D; a browser check.
 
 ### 5.3 TURBO RUN — super-scaler racer — [PROPOSAL] (M4)
 **Genre feel:** a sprite-scaled pseudo-3D road with hills, curves and route forks, plus an optional pursuit mode.
@@ -245,14 +271,23 @@ Rules:
 | **M0** ✅ | Repo, docs, bootable 3-window shell, game stubs, tests |
 | **M1** ✅ | Core shell: operator menu, Display Setup wizard, remapping, attract mode, high scores, credits, audio buses, DMD API and pixel font. Still to do: music playback in attract, per-game attract demos (they need real games) |
 | **M2** | Block Breaker vertical slice: one complete world, then all of it |
-| **M3** | Sky Striker |
+| **M3** | Redline Zero |
 | **M4** | Turbo Run (road renderer spike first) |
 | **M5** | Hardware DMD (dmdserver), frontend integration docs, export presets, Win/Linux packages |
 | **M6** | Art and audio pass, language files |
 
 ## 7. Open questions
 1. Final names for the bundle, the shmup and the racer. The block breaker is TILT BREAKER (D-037).
-2. Sky Striker: is the `cabinet_buttons = auto` switch to manual fire OK? (§5.2)
+2. Redline Zero (§5.2), after the first slice:
+   - The bomb hold on both flippers is 1.0 s (D-546); D-022 said 3 s. Keep 1.0?
+   - On a cabinet LAUNCH still does nothing (D-025). Should it drop a bomb too?
+   - The rules of D-547: 3 jets, the 5 gun levels, shield / wingmen / bomb capsules, medals, extra jets at 50,000 / 150,000 / 400,000.
+   - The carrier landing as a line-up skill with a bonus, never a way to lose a jet (D-548).
+   - Stage themes and bosses: Open Sea / battleship, Desert Coast / land fortress, Jungle River / flying wing. Which themes for stages 4 and 5 (the GDD planned 5), and does the game end or loop?
+   - Era and look: modern jets now. Graphics modes like Turbo Run's 8-BIT / 16-BIT / HD, or one look?
+   - Status on the TABLE (bombs, jets, boss bar) or DMD only, as Tilt Breaker (D-051)?
+   - The name: REDLINE ZERO is still a working title, and needs the same check Tilt Breaker's had (D-037).
+   - Art and sound to come from the director: models (jet, enemies, bosses, carrier), scenery, explosion and bullet sprites, backglass, logo, music.
 3. Block Breaker: should the paddle behave differently in stages with flippers? (§5.1, decide in playtests)
 4. Should multiplayer work like pinball (players take turns)? The shell is ready for `start(players)`.
 5. Should nudge or an analog plunger be used at all (they aren't guaranteed)?

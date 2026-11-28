@@ -197,7 +197,7 @@
 - **Date:** 2026-11-20
 - **Decision:** The ship moves only left and right, on the flippers. On 2+1 cabinets it fires automatically. On 4+1 cabinets, holding either magna save fires manually. Holding both flippers for 3 seconds sets off a bomb, with a buildup effect and sound; letting go early cancels it. Launch has no role yet (still open). Cabinet type comes from `operator.cabinet_buttons` (`auto`/`2`/`4`). `auto` is proposed: start with auto-fire and switch to manual on the first magna save press.
 - **Why:** The director's design. It keeps the game fully playable on 2+1 cabinets.
-- **Status:** Accepted (the `auto` detection behaviour is a proposal)
+- **Status:** Partly superseded by D-546 (fire is always automatic; the bomb is on both flippers or a magna save)
 
 ### D-023 — Music comes from mixed sources; the game plays OGG only
 - **Date:** 2026-11-20
@@ -5048,4 +5048,435 @@ un.ps1 --layout=single` (or add `--stereo=sr`).
 - **Cause:** the map is drawn on the TABLE itself, outside the UI layer, to reach the screen's edge (D-509); only the UI layer is low-resolution in those modes.
 - **Fix (`_pixel_layer`):** the map (1P, and the line between the halves in 2P) draws into a layer of its own at the UI's pixel density: the low resolution in 8-BIT and 16-BIT, shown with hard pixels, and full resolution in HD.
 - **Checked:** screenshots in 8-BIT, 16-BIT and HD (cabinet layout), 8-BIT at 32:9, 16-BIT in 2P.
+- **Status:** Accepted
+### D-545 — Sky Striker: first playable slice (architecture, view, placeholder art)
+- **Date:** 2026-11-28
+- **Brief (director):** start the third game: a vertical shooter with fighter jets, helicopters, bombers, ground artillery, tanks and ships, inspired by the 19XX games and Aero Fighters; the jet fires by itself and only moves sideways; it lands on a carrier between stages; both flippers held, or a magna save, drops a bomb; main-gun power-ups and plane power-ups (shield, sidekicks); the ground scenery changes between stages; 3D models mixed with sprites, like the racer. Placeholders where needed, models made with Blender. Claude to decide what it can and list what needs confirming.
+- **Architecture:** as Tilt Breaker (D-040): `games/shmup/sim.gd` is the rules with no nodes (field 9 x 16 units, events list, deterministic, tested headless with its own autopilot), and `games/shmup/game.gd` draws it in 3D.
+- **The view:** a camera straight above the action with an off-centre frustum (`set_frustum`). The play plane maps exactly onto the sim's field, so hit boxes are where things are drawn; everything below it leans away from a point under the bottom of the screen, so the ground, ships and buildings show their sides and slide with real parallax. Ground things (tanks, guns, ships, the carrier, scenery) are drawn 5 units below the jets and scaled up by the same ratio, so they look their sim size. The sun casts real shadows: every aircraft drops one on the ground.
+- **Ground:** one plane with a shader (`shaders/ground.gdshader`): sea, desert (dunes, a track) and jungle (canopy, a river), in chunky texels, with a noisy coast where land starts and ends. Scenery models ride on it in rows placed ahead of the view; buildings, rocks and most trees keep to the sides so they never hide or pass for a target. Low clouds drift under the jets.
+- **Placeholder art (all to be replaced as the director supplies art):**
+  - 20 low-poly, flat-coloured models made by `scripts/tools/gen_shmup_models.py` in Blender (D-038): player jet, enemy fighter, helicopter (spinning rotor), bomber, tank, artillery, gunboat, battleship, land fortress, flying wing, carrier, island, palm, tree, cactus, rock, bunker, hangar, medal, capsule. Turrets and rotors are child nodes the game turns. 367 KB in all. Regenerate with `blender -b --python scripts/tools/gen_shmup_models.py`.
+  - Shots, bullets, explosions, rings and clouds are flat quads with shaders (the "sprites" of the brief, until there are painted ones).
+  - Sounds are synthesized (D-050 style). There is no music yet.
+- **Screens:** portrait play area; on a landscape single screen the DMD and BACKGLASS sit in boxes at the sides, as Tilt Breaker (D-265). Checked in the cabinet layout and at 32:9.
+- **Dev options:** `--ss-skip-intro`, `--ss-stage=N`, `--ss-auto` (autopilot), `--ss-god`, `--ss-give=P,K,S,B`, `--ss-boss`, `--ss-clear-at=N`, `--ss-bomb-at=N`, `--ss-over-at=N`, `--ss-difficulty=`. Debug keys: U drops a power-up, C or S wins the stage, F calls the boss.
+- **Still hidden** from the picker (D-184 stands) until the director has played it: `scripts\run.ps1 --game=shmup`.
+- **Tests:** `test_shmup_sim` (a whole stage on autopilot, power-ups, medals, hits, bombs, landings, game over, difficulty, the loop).
+- **Status:** Accepted as a base; everything visible is placeholder
+
+### D-546 — Sky Striker controls: always auto-fire; bomb on both flippers or a magna save
+- **Date:** 2026-11-28
+- **Decision (director, the brief of D-545):** the jet fires by itself; holding both flippers, or a magna save, drops a bomb.
+- **How:** fire is automatic on every cabinet. A magna save (either) drops a bomb at once. Holding both flippers charges one (a dial closes round the jet, a rising tone) and drops it when the dial is full; letting go early cancels at no cost; one hold drops one bomb. The jet can't move while both are held (the two cancel out), which is the price on a 2-button cabinet.
+- **Supersedes in D-022:** manual fire on the magna saves (so `operator.cabinet_buttons` plays no part in this game), and the 3 s hold.
+- **Claude's choice, to confirm:** the hold is **1.0 s**, not D-022's 3 s. Three seconds standing still under fire is longer than most bullet patterns leave; Tilt Breaker's charge is 0.68 s and Turbo Run's gear hold 0.5 s. One number (`Sim.BOMB_HOLD`).
+- **LAUNCH:** still unassigned on a cabinet (D-025). On a single screen (a gamepad's Cross) it drops a bomb, as Tilt Breaker's charge does there (D-264).
+- **Status:** Accepted (the magna bomb and auto-fire are the director's); the 1.0 s hold is proposed
+
+### D-547 — Sky Striker rules of the first slice (proposal)
+- **Date:** 2026-11-28
+- **The jet:** one line near the bottom, sideways only, same feel as Tilt Breaker's ship (9.5 u/s top, quick to start and stop). Its hit box is much smaller than the model (0.34 x 0.44 units against bullets), as shooters do. 3 jets (the operator's balls per game); EASY +2 with slower, sparser bullets; HARD -1 with faster, denser ones (chosen after PRESS START, remembered, as D-182).
+- **A hit** costs a jet, one gun level and the wingmen; bullets on screen are cleared, bombs are topped back up to 2, and the next jet is safe for 2.6 s. Extra jets at 50,000, 150,000 and 400,000.
+- **Shots hit air and ground targets alike** (no separate ground bombs).
+- **Main gun, 5 levels (P):** 2 shots; 3; 2 + 2 angled; 3 + 2 angled (heavier centre); 7 with a wide pair.
+- **Plane power-ups:** **S** shield (takes one hit); **K** wingmen (two small jets off the wings that fire too); **B** a bomb (up to 5). A power-up already held scores 2,000 instead.
+- **Where they come from:** a flight painted red drops one when all of it is shot down; every bomber drops one. They come in a fixed order (P P S P K B P S) and drift from side to side as they fall, so one that appears far away comes within reach.
+- **Medals:** ground targets leave gold medals that fall straight down. Each one caught in a row is worth more (100 up to 10,000); one missed, or a lost jet, starts the chain again.
+- **Bomb:** clears every bullet, 12 damage to everything on screen (45 to a boss), 2.2 s safe.
+- **Enemies:** fighters (V formations, weaving lines, flights that dive and peel away), helicopters (come down, hover and strafe in bursts), bombers (slow, 30 hits, three-way fans), tanks and artillery (ride the ground, turrets follow the jet; artillery fires big slow shells), gunboats (18 hits, two turrets). Air enemies can be flown into; ground ones can't. Nothing fires from the lowest third of the screen.
+- **Stages:** 3 so far, each about a minute of scripted waves and then a boss: **1 Open Sea** (battleship), **2 Desert Coast** (a land fortress on tracks), **3 Jungle River** (a giant flying wing). Bosses hold a line near the top, sway, and cycle three attacks (aimed fans, a wide slow fan, straight streams with gaps), faster below half health; their health shows as a bar at the top of the TABLE. After stage 3 the stages come round again with tougher, faster enemies. The scripts are tables in `sim.gd` (`STAGES`).
+- **Status:** Proposal, playable; the director to play and steer
+
+### D-548 — Sky Striker: take-off and landing on the carrier (proposal)
+- **Date:** 2026-11-28
+- **Decision (director):** the jet lands on a carrier between stages.
+- **How:** every stage starts on the deck: the jet runs up, lifts off and the carrier falls away behind. When the boss is down the land ends in a coast and the carrier comes up the screen, off to one side. The player lines the jet up with the deck's centre line as it comes down (it shrinks towards the deck, its shadow closing in). Where it touches down is rated: **PERFECT** (10,000), **GOOD** (5,000), **ROUGH** (1,000), or **WAVED OFF** (off the deck: no bonus; the jet is brought round onto it, never lost). Each bomb left is worth 1,000. Then the next stage's take-off.
+- **Why:** it makes the landing a small skill of its own for a jet that only moves sideways, like Turbo Run's perfect start, and never a way to lose a life.
+- **Status:** Proposal, playable
+
+### D-549 — Sky Striker: what each screen shows (proposal)
+- **Date:** 2026-11-28
+- **TABLE:** only what the player can't look away for: bombs (bottom left of the field), spare jets (bottom right), the boss's health (top). Every slot is always drawn, lit or dark (pillar 6). Big messages in the `squadron` title font (STAGE, WARNING, STAGE CLEAR, the landing's rating, GAME OVER). Pick-ups pop their name or points where they were caught.
+- **DMD:** the score, and under it the spare jets, bombs, gun level and stage; flashes for power-ups, bombs, warnings and landings. In attract: title, extra-jet scores, top 5.
+- **BACKGLASS:** a placeholder (the title and the stage) until there is art.
+- **Attract:** the title and PRESS START over the scrolling sea; no demo play yet.
+- **Status:** Proposal
+
+### D-550 — Sky Striker back in the menu
+- **Date:** 2026-11-28
+- **Decision (director):** show Sky Striker in the menu now that there is a playable slice (D-545).
+- **How:** "shmup" is out of `Registry.HIDDEN`, so it is back in the picker, the attract loop and the operator menu, between Tilt Breaker and Turbo Run. It has no logo or picker art yet: the picker shows its title in the `squadron` font.
+- **Supersedes:** D-184.
+- **Status:** Accepted
+
+### D-551 — Sky Striker: a field wider than the screen, the jet higher up
+- **Date:** 2026-11-28
+- **Decision (director):** the screen shows a 9:16 slice of the play area; the play area is 25 % wider on each side, and the view shifts sideways when the jet nears an edge. The jet sits 10 % of the screen higher.
+- **How:** the field is 13.5 x 16 units (`Sim.HALF_W` 6.75) and the screen shows 9 of them (`VIEW_HALF`). `sim.view_x` is the slice's middle: it holds still while the jet is within 2 units of it and follows beyond that, up to 2.25 either way. The jet flies out to ±6.25. Wave scripts are still written for a 9-wide field and spread by 1.5 (`XS`).
+- **The camera doesn't move:** its frustum slides sideways (`_set_view`). The whole field is one fixed picture that the screen pans over, so ground targets stay exactly where their hit boxes are and nothing slides against the ground.
+- **Fair play:** an enemy outside the slice on screen doesn't fire. Homing missiles only go for what is on screen.
+- **The jet's line:** y 4.0 (was 5.6), 75 % of the way down the screen. The line nothing fires from below moved up with it.
+- **Status:** Accepted
+
+### D-552 — Sky Striker: boss arenas and landing zones that stay put
+- **Date:** 2026-11-28
+- **Decision (director):** a carrier limits the scenery. Instead: on reaching a boss the stage enters an area where one kind of scenery repeats seamlessly for as long as the fight lasts, matching the boss (sea, land or air). When the boss is down a landing zone is joined onto that scenery, breaking the loop: a carrier, which doesn't move and stays in place in the water, or a landing strip. The next stage is joined onto the landing zone.
+- **Supersedes in D-548:** the coast and the carrier that came up the screen by itself after every boss. The rating of the landing stands.
+- **Scenery:** the ground shader takes two terrains and the distance along the route where the second starts (`terrain_a`, `terrain_b`, `edge_d`), so any scenery can follow any other and each goes on for ever until the next edge is set. Sea against land gets a coast and a beach; two kinds of land run into each other in ragged patches.
+- **Arenas:** each boss has an `arena`. A "sea" boss is fought over open water; "land" and "air" bosses over the stage's own scenery. At the WARNING the view sets that scenery ahead if it isn't there already (`sim.boss_scenery()`).
+- **Zones:** `sim.zone` is `carrier` (the arena is sea) or `strip` (a new `airstrip` model: runway, apron, tower, hangars). The zone is a place on the ground: `zone_s` is the scroll distance at which its landing spot is under the jet. It appears 21 units ahead when the approach starts, and scenery is kept off it.
+- **Speed is real now:** `sim.speed` is the jet's speed over the ground. It is 0 on the zone; the take-off run takes it to 7 u/s as the zone falls away behind, and it settles to the stage's cruise. After the boss it rises to 7 for the run home and brakes to a stop exactly on the landing spot.
+- **The next stage** takes off from that same zone, from where the jet stopped, and its scenery starts 34 units up the route. So: stage 1 carrier, sea; stage 2 the same carrier, then the desert coast, ending on a desert strip; stage 3 from that strip into the jungle, ending on a jungle strip; then round again from there to the sea.
+- **Status:** Accepted
+
+### D-553 — Sky Striker: hit particles, stage speeds and the afterburner
+- **Date:** 2026-11-28
+- **Decision (director):** use the car crash particle system when planes and the player are hit, with pieces that dissolve in mid air. Stages may scroll at different speeds; a change of speed shows an afterburner flash on the jet.
+- **Particles:** `games/shmup/hit_fx.gd` extends Turbo Run's `contact_fx.gd` (D-510): the same spark streaks (its shader), the same flat pieces of bodywork and the same pooled smoke puffs, placed at free points instead of along a road. Pieces take the colours of the model they came off, tumble away from the camera and shrink to nothing over the second half of their life (0.55 to 1 s); they never land.
+- **When:** a shot that hits throws a few sparks and a piece (at most 8 times a second per target); anything destroyed throws sparks, pieces and smoke, more for bombers, gunboats and bosses; the player's jet does the same when lost, and sparks when the shield breaks.
+- **Speeds:** each stage has a `speed` (sea 2.0, desert 2.6, jungle 2.2 u/s), and a `speed` entry in its waves changes it on the way (sea 2.7 at 31 s; desert 3.3 at 28 s and 2.4 before the boss; jungle 3.0 at 22 s and 2.2 at 48 s). Ground targets ride the ground at whatever it is.
+- **Afterburner:** on every change of cruise (and the run home after a boss) the flames grow long and wide for about a second, a ring flashes off the tail, and there is a roar.
+- **Status:** Accepted; the speeds themselves are Claude's first guesses
+
+### D-554 — Sky Striker: faster enemy bullets, homing missiles
+- **Date:** 2026-11-28
+- **Decision (director):** enemy bullets a bit faster; a homing-missile plane power-up.
+- **Bullets:** all of them 15 % faster (`BULLET_BOOST`), on every difficulty.
+- **Missiles (H, purple capsule):** a pair leaves the wings every 0.85 s. Each picks the nearest target on screen, turns onto it as it gathers speed (7 rad/s, up to 19 u/s), does 4 damage and looks for another target if its own is gone. With nothing to chase it flies straight up. Kept until a jet is lost, like the wingmen; a second H scores 2,000. It is in the drop order after the fourth capsule (P P S P H K B P S).
+- **Status:** Accepted; the numbers are Claude's first guesses
+
+### D-555 — Sky Striker: nothing drawn outside the 9:16 slice
+- **Date:** 2026-11-28
+- **Decision (director):** don't render the game outside the 9:16 area.
+- **How:** on a screen wider than the slice (a landscape single screen), the TABLE's HUD layer covers everything beside the slice in a flat dark colour, in every phase.  Everything written on the TABLE (titles, messages, the difficulty menu, GAME OVER) is laid out for the slice and scaled with it, so it stays inside too. The world, enemies and effects that lie beyond the slice (the rest of the wider field, D-551) are hidden until the view pans to them. The DMD and BACKGLASS boxes sit on those dark sides (D-265).
+- **Status:** Accepted
+
+### D-556 — Sky Striker: a radar on the TABLE
+- **Date:** 2026-11-28
+- **Decision (director):** a square, see-through radar at the top left that shows where the enemies are, with a darker line inside it for the camera's view.
+- **How:** drawn by the TABLE's HUD at the top left of the slice, under the boss bar's line (210 px square on the 1080-wide slice, scaled with it). It maps the whole field (D-551): a faint green tint and grid, a red dot for each aircraft, an orange square for each ground target, a big red square for the boss, a blue arrow for the jet, and a dark frame round the slice of the field on screen, which slides as the view pans. Enemies still above the top of the field show on its top edge.
+- **Status:** Accepted
+
+### D-557 — Sky Striker: the jet 5 % lower, homing missiles a third as often
+- **Date:** 2026-11-28
+- **Decision (director):** move the jet 5 % of the screen down; homing missiles at a third of their frequency.
+- **How:** the jet's line is y 4.8 (was 4.0 in D-551): 80 % of the way down the screen. Everything tied to it moves with it (the line nothing fires from below, where the swooping fighters turn away, the landing spot). A pair of missiles leaves every 2.55 s (was 0.85 s in D-554).
+- **Status:** Accepted
+
+### D-558 — Sky Striker: START is a barrel roll in play
+- **Date:** 2026-11-28
+- **Decision (director):** START is START everywhere except during play. In play it makes the jet do a barrel roll that can't be hurt while it lasts. The roll has a 5 s cooldown. A cyclone icon on the DMD shows when it is ready.
+- **How:** outside play START does what it did (PRESS START, confirm the difficulty, skip GAME OVER). In play it rolls the jet: one full turn about its nose in 0.6 s (`ROLL_TIME`, Claude's choice), the way it was moving. For those 0.6 s bullets and aircraft pass through it; it still steers and fires. The next roll is ready 5 s after the last one started (`ROLL_COOLDOWN`); pressing sooner gives the "can't" sound, and a short chime says when it is ready again.
+- **DMD:** a small cyclone (an eye with three spiral arms, drawn in dots by the game) in the top left corner, lit cyan when the roll is ready and dark while it recovers; it is always there (pillar 6).
+- **Cabinets:** START is one of the cabinet's own buttons, so this is within D-007 as an extra: the game is still fully playable with the flippers alone.
+- **Dev:** `--ss-roll-at=N`.
+- **Status:** Accepted
+
+### D-559 — Sky Striker: Circle rolls on a single-screen pad
+- **Date:** 2026-11-28
+- **Decision (director):** bind the barrel roll to Circle.
+- **Why it isn't a binding:** on the single-screen pad Circle is BACK (D-260) and START has no button. Binding START to Circle as well would fire both in every menu of every game (cancel and confirm at once).
+- **How:** in Sky Striker, during play on the single-screen layout, the BACK action rolls the jet (there is no menu to go back from in play, so the shell passes it to the game). Menus are untouched: Circle still goes back there. On a cabinet layout START is already Circle (D-019). Escape, the keyboard's BACK, rolls too on a single screen; Enter is still START.
+- **Status:** Accepted
+
+### D-560 — One gamepad layout for every screen layout
+- **Date:** 2026-11-28
+- **Decision (director):** every layout shares the same button configuration; where the buttons go is left to Claude.
+- **Before:** two. Cabinet layouts (D-019): L1/R1 flippers, L2/R2 magna saves, Cross launch, Circle START, Square exit. Single screen (D-256, D-260): D-pad and stick flippers, L1/R1 magna saves, Cross launch, Circle BACK, the pad's Start button exit, and no START at all.
+- **Now, everywhere:** D-pad or left stick = flippers; L1 / R1 = magna saves; Cross = LAUNCH; the pad's Start/Options = START; Circle = BACK; Triangle = EXIT; Share/Back = coin. It is the layout the director's own cabinet settings already had, plus the stick. Keyboard keys are unchanged.
+- **Supersedes:** D-019's pad buttons; in D-257 / D-260 the button for EXIT (Triangle now, not the pad's Start; on a single screen it still asks before quitting). `SINGLE_PAD` is the pad's part of `DEFAULT_BINDINGS` (a test holds them together). A cabinet can still remap its own button board (setup, operator menu); those remaps still don't apply to the single-screen pad (D-256).
+- **Sky Striker, the same on every layout:** LAUNCH (Cross) drops a bomb everywhere (D-025 kept it free on a cabinet; D-546 made it the bomb on a single screen only), and BACK (Circle) rolls in play everywhere (D-559), as START does.
+- **Not changed:** Turbo Run still reads the right trigger itself for its analog accelerator, and Tilt Breaker's own single-screen rules (D-264).
+- **Status:** Accepted
+
+### D-561 — START held 3 s opens the game's menu
+- **Date:** 2026-11-28
+- **Decision (director):** hold START for 3 seconds for the actual start menu.
+- **Why:** since D-560 the pad's Start button is the START action (Sky Striker's barrel roll in play, D-558), so it no longer opens the QUIT GAME? menu it used to on a single screen (D-260).
+- **How:** in any game, on any layout, START held for 3 s (`START_MENU_SECONDS`) pauses the game and opens that menu (OK / CANCEL; flippers choose, LAUNCH picks, BACK or EXIT cancels). Once per hold. A tap still goes to the game at once, so in Sky Striker the jet rolls when the button goes down. Not while EXIT is held too: START + EXIT for 3 s is still the operator combo. Triangle (EXIT) still opens the same menu at once on a single screen.
+- **Status:** Accepted
+
+### D-562 — Sky Striker: the roll is safe for 0.9 s, and the jet blinks
+- **Date:** 2026-11-28
+- **Decision (director):** 1.5 times the invulnerable time; no blue effect; the jet blinks while it can't be hurt.
+- **How:** `ROLL_TIME` 0.9 s (was 0.6 in D-558); the turn takes that long too. The blue ring at the start of a roll is gone. The jet blinks all through the roll, the same blink as after a respawn or a bomb.
+- **Status:** Accepted
+
+### D-563 — Sky Striker: a shield bar in place of spare jets
+- **Date:** 2026-11-28
+- **Decision (director):** no lives: the jet has a shield bar of 3 levels. A hit loses shield and the bar then recovers slowly, but a level lost completely doesn't come back (only pick-ups give it back). All 3 levels gone: the jet is lost. Enemy bullets and crashes take different amounts. Under 25 % of the whole bar the jet trails smoke and flames come from the wings. The jet and the screen shake at every hit.
+- **Supersedes in D-547:** 3 jets (and the operator's balls per game for this game), the one-hit shield capsule, extra jets, and a hit costing a gun level and the wingmen.
+- **Numbers (Claude's first guesses):** in levels: a ball 0.5, an artillery or boss shell 0.8, flying into an aircraft 1.2. EASY x0.7, HARD x1.3 (it was +2 / -1 jets); bullet speed and fire rate by difficulty as before. Recovery starts 2.5 s after the last hit, at 0.1 level a second. 0.5 s safe (blinking) after each hit.
+- **Lost levels:** the bar recovers up to the top of the highest level that still holds something. So a ball on a full bar costs nothing lasting; a crash on a full bar loses the top level for good.
+- **Getting one back:** an **S** capsule gives back one lost level, full (2,000 points if nothing is lost and the bar is full). The score bonuses at 50,000 / 150,000 / 400,000 do the same, where they gave a jet.
+- **The jet is lost = game over.** There is one jet, so nothing respawns; guns, wingmen and missiles are now kept for the whole game.
+- **Low (under 0.75 of 3 levels):** a flame on each wing with dark smoke trailing behind, and the bar turns red.
+- **Hit:** screen shake (more for a harder hit), the jet shudders for half a second, sparks and a few pieces; when a level is lost, more pieces, a red ring and SHIELD LEVEL LOST on the DMD.
+- **Shown:** TABLE bottom right, three boxes where the spare jets were; DMD bottom left, three bars. A lost level is a dark red empty box.
+- **Dev:** `--ss-hurt=N` (N levels of damage 4 s into play).
+- **Status:** Accepted
+
+### D-564 — Sky Striker: wing fire and smoke are particles; smoke and turbulence at every hit
+- **Date:** 2026-11-28
+- **Decision (director):** use particles for the flames and the smoke. Every hit releases some smoke, and the jet turns a few degrees in +X then -X a couple of times quickly, like turbulence.
+- **How:** each wing has two `CPUParticles3D` emitters (fire: yellow to red, 0.3 s; smoke: dark, growing, 1 s), in world space so they trail behind. They replace D-563's cone flames and puffs. A hit throws 5 puffs of grey smoke (9 when a level is lost). The jet pitches about its X axis (the wing line): 8 degrees, two swings in 0.5 s, dying away. This replaces D-563's random shudder; the screen shake stays.
+- **Status:** Accepted
+
+### D-565 — Sky Striker: the director's songs, with a title ticker
+- **Date:** 2026-11-28
+- **Decision (director):** two original songs by the director are the gameplay music: played in order from the start of play, Redline Intercept first, then Angels 20 Bandit. When a song starts its title scrolls across the bottom of the screen.
+- **How:** each plays once; when it runs out the next starts, and after the last it is the first again (`Audio.music_playing()` is new, to see a song end). The music fades out at GAME OVER. The title screen and the difficulty menu stay silent.
+- **Ticker:** NOW PLAYING: and the title, in yellow PinPixel, crossing the TABLE from right to left once, just above the bombs and the shield bar.
+- **Files:** M4A to MP3 (beside the originals in the inbox) to OGG, as before.
+- **Status:** Accepted
+
+### D-566 — The shooter is called Redline Zero
+- **Date:** 2026-11-28
+- **Decision (director):** rename Sky Striker to Redline Zero.
+- **How:** the title string (`GAME_SHMUP_TITLE`), the setup hints, the GDD, CLAUDE.md, the credits and the code comments. The game's id and folder stay `shmup`, its dev flags stay `--ss-...` and its string keys `SS_...`. Earlier entries in this log keep the old name.
+- **Status:** Accepted
+
+### D-567 — Redline Zero: the logo, attract music and a third song
+- **Date:** 2026-11-28
+- **Decision (director):** track 00 (Redline Zero) is for the attract mode, track 03 (Dark Clouds) joins the gameplay songs, and the game has a logo.
+- **Music:** Redline Zero loops on the title screen and through the difficulty menu. In play: Redline Intercept, Angels 20 Bandit, Dark Clouds, round again (D-565).
+- **Logo:** on the title screen (in place of the lettered title), on the placeholder backglass, and given to the shell (`logo` in `get_info`) for the picker and loading screen.
+- **Not done:** there is no DMD version of the logo (the other games' came from a separate horizontal logo); the DMD still spells the name.
+- **Status:** Accepted
+
+### D-568 — Redline Zero: the turbulence after a hit is 30 degrees
+- **Date:** 2026-11-28
+- **Bug (director):** the X-axis turn when the jet is hit can't be seen.
+- **Cause:** D-564's 8 degrees of pitch. The camera looks straight down, so a pitch of 8 degrees shortens the jet's outline by 1 %.
+- **Change:** 30 degrees (13 % shorter at the peak, and the nose and tail visibly rise and sink), two swings in 0.7 s, dying away.
+- **Status:** Accepted
+
+### D-569 — Redline Zero: a DMD logo from the simple logo
+- **Date:** 2026-11-28
+- **Decision (director):** try `logo_simple` for the DMD.
+- **How:** cropped to the lettering and scaled to the DMD's dots as `prepare_logos.py` does (D-063), with its black background made clear. Shown first in the title screen's DMD cycle and given to the shell (`dmd_logo`) for the picker.
+- **Status:** Accepted, as a trial
+
+### D-570 — Redline Zero: the playlist carries on; game over and mission complete music
+- **Date:** 2026-11-28
+- **Decision (director):** a new game doesn't restart the playlist: it continues from the last track that was playing. New tracks: 04 Flying High, 05 Firewall, a game over track and a mission complete track.
+- **Playlist:** five songs now, in order. A new game starts on the song the last game was on, from that song's top (Claude's reading; remembered while the program runs, Redline Intercept after a restart).
+- **Mission complete (11 s):** played when a boss goes down, over the flight home and the landing. The next stage then starts the next song in the list (Claude's choice, not resuming the one the boss fight cut off).
+- **Game over (50 s):** starts as the jet is lost and is left playing when the game hands back to the shell, until other music starts.
+- **Status:** Accepted
+
+### D-571 — Redline Zero: GAME OVER stays until a button is pressed
+- **Date:** 2026-11-28
+- **Decision (director):** keep the game over screen until a button is pressed.
+- **How:** it no longer ends by itself after 7 s. From 2.8 s in, any button (flippers, magna saves, LAUNCH, START, BACK) ends it; a blinking PRESS A BUTTON says so. EXIT leaves as always. The game over music (D-570) plays through meanwhile, once.
+- **Note:** an unattended cabinet now stays on GAME OVER and doesn't return to the attract mode.
+- **Status:** Accepted
+
+### D-572 — Redline Zero: the director's jet models
+- **Date:** 2026-11-28
+- **Decision (director):** `hero.glb` is the player's jet; `bandit.glb` (the same model, another skin) is the basic enemy.
+- **Preparation:** `scripts/tools/prepare_shmup_jets.py` (Blender, headless). The originals have the nose towards -X, 13,290 triangles and textures up to 4096; the game's copies are centred, nose forward, as long as the placeholders they replace (1.35 and 1.08 units), with 1024 textures, a few MB each, from 13 and 10 MB. The triangle count is kept. The originals stay in the asset inbox, not in the repo.
+- **In the game:** `MODEL_OF` puts `hero` where `player` was (the jet and its wingmen) and `bandit` where `fighter` was. A red power-up flight keeps its skin, tinted red. Pieces that fly off a painted model take colours sampled from its skin. The placeholder `player.glb` and `fighter.glb` are still in the folder, unused.
+- **Status:** Accepted
+
+### D-573 — Redline Zero: wingmen can be shot down; the mission complete jingle waits for the landing
+- **Date:** 2026-11-28
+- **Decision (director):** the sidekicks copy the X angle of the hero's plane. If either is hit it is destroyed, each by itself. The music fades out before the mission success track, which started and ended too early.
+- **Wingmen:** `sim.kicks` is left and right (`sidekicks` still means either). A bullet or an aircraft that touches one destroys it (the bullet is used up; the aircraft takes 3 damage); the other flies on and still fires. A K capsule brings back whichever is missing (2,000 points only with both there). They are safe while the jet rolls, as it is. They pitch with the jet (D-568's turbulence).
+- **Music:** when the boss goes down the song fades out over 3 s. The jingle starts as the landing approach begins, 3.5 s later: its 11 s are the 6 s of the landing and the 5 s of the tally, and the next song starts with the take-off (supersedes D-570's start at the boss's end).
+- **Status:** Accepted
+
+### D-574 — Redline Zero: a loop on take-off; no steering on the deck
+- **Date:** 2026-11-28
+- **Bug (director):** the hero jet clips the carrier. **Cause:** D-572's model has its origin at its middle, 0.18 above its wheels; the placeholder's was at its belly. It stands 0.22 above the deck's surface now.
+- **Decision (director):** the player can't move the jet while it is landed. On leaving the carrier the jet does a wide back flip before the player gets control: it rises very close to the camera (about half the screen at the peak) and flips over backwards down to its normal height. No enemies meanwhile.
+- **How:** the take-off is 4.8 s (was 2.6): 22 % of it the run along the deck, the rest one full loop: nose up, over on its back at the top, and down again. At the top it is 27 units up, 5 times its size on screen (its wings span half the screen's width). No steering from touch-down to the end of the loop (it used to steer from half way up). Waves only run in play, so nothing spawns; the first wave comes as before, after the loop. The same at every stage and from a landing strip.
+- **Status:** Accepted
+
+### D-575 — Redline Zero: the take-off run goes far up the screen before the loop
+- **Date:** 2026-11-28
+- **Decision (director):** the flip is good, but the plane must move much further up the screen before it starts.
+- **How:** during the run the jet goes 7 units up the screen (from three quarters of the way down to about a third), lifting off on the way; the loop starts there and brings it back to its line as it comes down. The take-off is 5.6 s (was 4.8), 1.8 s of it the run.
+- **Status:** Accepted
+
+### D-576 — Redline Zero: the take-off and its loop are one motion
+- **Date:** 2026-11-28
+- **Bug (director):** the plane slows down between the take-off and the loop.
+- **Cause:** D-575 eased the run to a stop and D-574 eased the loop in from a standstill.
+- **Change:** one flight path (`_takeoff_at`): the jet gathers speed along the deck and keeps that speed; then its nose comes up and round, and its place on the screen and its height are that speed along its nose, added up. So it leaves the deck at full speed and carries it straight into the climb. The run takes it 5.5 units up the screen, the climb further; the drift back to its line is spread over the loop.
+- **Status:** Accepted
+
+### D-577 — Redline Zero: the director's second jet models
+- **Date:** 2026-11-28
+- **Change (director):** a new `hero.glb` with a better texture, turned another way; `bandit.glb` was replaced too, turned the same way.
+- **Preparation:** `prepare_shmup_jets.py` now takes each model's nose and top directions (both: nose +Z, top +Y as Blender imports them; D-572's were nose -X, top +Z). The new hero has 816,000 triangles, so the script thins any model over 20,000 to 16,000 (Blender's decimate). Sizes, textures and use in the game as D-572.
+- **Status:** Accepted
+
+### D-578 — Redline Zero: a red bandit for the power-up flights
+- **Date:** 2026-11-28
+- **Decision (director):** `red_bandit.glb` is for the red planes.
+- **How:** prepared like the others (D-577). A red flight of fighters (the ones that drop a capsule when shot down whole) uses it in place of D-572's red tint; other kinds of enemy in a red flight are still tinted.
+- **Status:** Accepted
+
+### D-579 — Redline Zero: wingmen upright after a roll; the take-off loop is an oval
+- **Date:** 2026-11-28
+- **Bug (director):** the wingmen look turned 90 degrees. **Cause:** they bank at 0.8 of the jet's own angle, and after a barrel roll (D-558) that angle is a whole turn on, so they sat at 288 degrees. The angle is wrapped now, and during a roll they roll all the way round with the jet.
+- **Decision (director):** the jet seems to slow down at the top of the take-off loop; an oval, not a circle.
+- **How:** the higher the jet is, the further it travels over the screen (up to 2.6 times at the top), so it sweeps across the top of the loop, where it is biggest, and the nose comes round fastest there.
+- **Status:** Accepted
+
+### D-580 — Redline Zero: exhaust plumes; fighters that fly like fighters
+- **Date:** 2026-11-28
+- **Decision (director):** the jet's plume must come from the thruster (there was a gap), like a real afterburner plume; enemy planes need one too. Enemy movement must be more realistic: planes move the way they point and don't slide sideways without banking a lot; their attacks are more like a dogfight, not waving left and right; hard turns for a corkscrew path are fine.
+- **Plumes:** `shaders/plume.gdshader` on a cone whose wide end sits on the nozzle (`NOZZLE`; D-579's cones were centred behind the tail, hence the gap): white-hot at the nozzle, pink to orange along its length, with an afterburner's beads running down it. It keeps its wide end on the nozzle at any length. Enemy fighters have two each.
+- **Flying:** `_fly()`: an aircraft turns towards where it wants to go at a limited rate and moves along its nose. `e.turn` is that rate; the view banks a fighter by it (up to 75 degrees in a hard turn).
+- **Attacks** (the `line` waves, which wove from side to side; now in turn):
+  - **Hunters:** come in from one side, turn onto the jet at up to 1.9 rad/s (so they fly a pursuit curve, leading the jet a little), fire their guns along their own nose when it is within 0.3 rad of the jet, and at 3.6 units break hard away to their side (3.6 rad/s) and leave.
+  - **Corkscrews:** straight in for a second, a full hard turn (4.4 rad/s), on again, a full turn the other way; they fire aimed shots as the weavers did.
+  - The V flights (straight down) and the swoops (dive, then peel away) were already nose-first; the swoops now bank by their turn too.
+- **Take-off loop (D-579):** the oval is 2.3 times as wide at the top as at the bottom and the run 4.6 units, so that the whole of it stays on screen.
+- **Status:** Accepted; the turn rates are Claude's first guesses
+
+### D-581 — Redline Zero: the director's attack helicopter, with rotor blades from the game
+- **Date:** 2026-11-28
+- **Decision (director):** `attack_heli.glb` is the basic helicopter. The model has no rotor blades: they are added separately so that they can be animated.
+- **How:** prepared like the jets (nose -X and top +Z in the original; 1.7 long, the placeholder's length). The game adds the main rotor on the mast (`_rotor()`): four dark blades, 1.9 across, and a faint disc for their blur; it spins as the placeholder's rotor did (30 rad/s). No tail rotor (it would be a few pixels).
+- **Status:** Accepted
+
+### D-582 — Redline Zero: the director's small gunboat and a reusable turret
+- **Date:** 2026-11-28
+- **Decision (director):** `small_gunboat.glb` is the gunboat; `turret.glb` is a turret to reuse on boats and land artillery.
+- **Preparation:** `prepare_shmup_jets.py` takes options per model: `base` (the origin at the bottom, plus a part of the height: the gunboat sits 12 % of its height in the water), `at` (the origin's place on an axis: the turret turns about its house, not about the middle of gun and house) and `tris`. Both originals have about 700,000 triangles; thinned to 16,000 and 6,000. The gunboat is 2.6 long like its placeholder; the turret 1.0 long, sized where it is mounted.
+- **In the game:** `TURRETS` lists, per model, where turrets sit and how big; the gunboat has one on the foredeck (0.62) and one aft (0.5). The turret's mesh is named `turret`, so it is aimed at the jet like the placeholders' were.
+- **Not done yet:** the land artillery and the battleship still have their placeholder turrets.
+- **Status:** Accepted
+
+### D-583 — Redline Zero: fighters that dive into the fight from above
+- **Decision (director):** some enemies dive into the fight from high above, close to the camera, in the top area of the screen, with corkscrew manoeuvres to get onto their engagement path.
+- **Date:** 2026-11-28
+- **Who:** the hunters (D-580), every other `line` wave. The other flights still come in over the top edge.
+- **How:** they appear over the top third of the screen, starting above the camera and coming down past it, so they are first seen very large and close. Each flies one full circle as it drops (2 s, banked hard, nose down), one after the other 0.35 s apart, and comes out of it into its pursuit curve. Until it is down it can't be shot, can't be flown into and doesn't fire (`entering`).
+- **Status:** Accepted
+
+### D-584 — Redline Zero: the director's backglass
+- **Date:** 2026-11-28
+- **Decision (director):** `backglass.png` is the game's backglass art.
+- **How:** scaled to 1920x1080 and shown whole on the BACKGLASS in place of the blue placeholder; the logo is part of the art, so the separate logo is gone from it and the stage is lettered along the bottom. Given to the shell too (`backglass` in `get_info`, D-088). One picture, no lit version (the other games have an off/on pair).
+- **Status:** Accepted
+
+### D-585 — Redline Zero: blue energy bolts; small red fireballs
+- **Date:** 2026-11-28
+- **Decision (director):** the hero's bullets are blue energy (white core, blue border) at their present size, shaped like the director's reference: a rounded head and a long tail drawn out to a point. Enemy red bullets are smaller and a different shape (reference: a small fireball).
+- **How:** `bullet.gdshader` gets a `shape`: round (as before; shells and missiles), bolt, fireball. Shots: the same 0.16 x 0.8 quad, blue. Enemy bullets: 0.3 x 0.42 (were 0.44 round), red, a round head with a short flickering tail, turned to fly nose first. The thin dark rim of D-545 stays on both, so they read over sea and sand.
+- **Rules unchanged:** what a bullet hits is as before; only the picture is smaller.
+- **Status:** Accepted
+
+### D-586 — Redline Zero: water with waves, scattering, wakes and splashes
+- **Date:** 2026-11-28
+- **Decision (director):** a shader for more realistic water, with sub-surface scattering; boats leave a wake (reference photo: a churned white trail astern and a V of bow waves); pieces falling from planes splash the water.
+- **Water** (`ground.gdshader`, `sea()`): no longer in chunky texels (the land still is). A moving surface of swell, chop and ripples gives a height and a slope; from them: dark deep water and turquoise shallows, the sky in the slopes, the sun's glitter, foam on breaking crests and along the shore. **Sub-surface scattering is approximated**: green-blue light added in the crests and sunward faces of waves (where a real wave is thin enough for sunlight to come through). It is not the renderer's own SSS, which is for solid things like skin.
+- **Wakes:** the game tells the shader where the ships are (up to 8: gunboats, the battleship, the carrier). Each gets churned foam astern that widens and fades, the two arms of the bow wave, and foam along the hull; the foam streams astern.
+- **Splashes:** wreckage no longer dissolves in mid air: it falls (faster: 9 u/s2) to the ground 5 units below. On the sea each piece makes a white ring on the water and a puff of spray. On land it just lands. Whether a place is sea goes by the scenery's edge without its ragged coast, so within a few units of a coast it can be wrong.
+- **Status:** Accepted
+
+### D-587 — Redline Zero: the dive-in is a wide oval
+- **Date:** 2026-11-28
+- **Decision (director):** the planes flying in from above take wider oval trajectories.
+- **How:** D-583's circle (1.5 units in radius) is an oval 6.6 units wide and 3 high, across the top of the screen, flown in 2.6 s (was 2.0). The fighter still points along its path.
+- **Status:** Accepted
+
+### D-588 — Redline Zero: the dive-in is one full turn
+- **Date:** 2026-11-28
+- **Decision (director):** the bandits flying in from above do one 360 degree turn, not two, in the same space and time.
+- **How:** the later fighters of a flight dive for longer (0.35 s each), and turned at the same rate as the first, so they went round more than once. Each now turns at the rate that makes exactly one turn of its own dive, round the same oval (D-587).
+- **Status:** Accepted
+
+### D-589 — Redline Zero: stage select
+- **Date:** 2026-11-28
+- **Decision (director):** add a stage select.
+- **How:** a second page of the start menu, after the difficulty: STAGE 1, 2, 3 with each one's scenery under it, chosen with the flippers and LAUNCH like the difficulty (and on the DMD). It starts on stage 1, so LAUNCH twice starts a normal game. BACK returns to the title. All stages are open from the start; a game begun on a later stage starts from nothing (no score, no weapons carried in) and goes on to the next stages as usual.
+- **Open (director):** whether later stages should have to be reached first, and whether scores from games begun on a later stage belong in the same high-score table.
+- **Status:** Accepted
+
+### D-590 — Redline Zero: three lives; enemies fire more and faster; the jet fires slower
+- **Date:** 2026-11-28
+- **Decision (director):** the player has three lives; enemy shots are more frequent and a bit faster; the hero's rate of fire is 10 % lower.
+- **Lives:** three jets a game (supersedes D-563's one jet). Each has the three-level shield; when a jet is lost the next arrives with a whole shield (weapon one step down, wingmen and missiles gone, as a lost jet always did). The jets in reserve show as small jets above the shield bar. Score bonuses still give back a shield level, not a jet.
+- **Enemy fire:** every enemy fires 1.4 times as often (`FIRE_BOOST`); the V flights and swoops, which fired once each, fire again every 3.2 s, and more of them fire (70 %, was 55 %). Bullets are 11 % faster (`BULLET_BOOST` 1.28, was 1.15).
+- **Hero:** a shot every 0.122 s (was 0.11).
+- **Status:** Accepted; the amounts are Claude's reading of "more" and "a bit"
+
+### D-591 — Redline Zero: wakes and splashes are part of the water
+- **Date:** 2026-11-28
+- **Decision (director):** the water looks very good, but the wake and the debris impacts are not on its level; improve the water simulation for wakes and splashes.
+- **What was wrong:** D-586's wake was flat white painted over the water, and a splash was a flat ring and a smoke sprite laid on top.
+- **Now both move the surface** (`disturb()`), so the water's own light, glitter and scattering follow them:
+  - **Wake:** the bow wave's arms are raised crests that hug the hull and then spread; waves fan out between them; the water astern is stirred up.
+  - **Splash:** the game gives the shader up to 24 splashes (place, age, size). Each is a hollow that rebounds where the piece went in and rings of ripples spreading from it for 1.8 s. Pieces that land together make one bigger splash. The ring and smoke sprites are gone.
+- **Foam** (`white_water()`, `lace()`): a texture of bright threads round dark holes. Thick foam is solid; as it thins only the threads are left, so a wake's trail breaks up into lace astern and a splash's patch dissolves. Foam is lit by the slope of the water under it, and the water round it is aerated turquoise.
+- **Status:** Accepted
+
+### D-592 — Redline Zero: a shield level for landing; wreckage lands on land too
+- **Date:** 2026-11-28
+- **Decision (director):** the player gets one shield stock after landing. Debris also impacts land, with effects that suit where it falls.
+- **Shield:** on touching down on the carrier at the end of a stage, one lost shield level comes back, full (as an S capsule gives). With none lost, nothing.
+- **Debris on land:** desert: a burst of sand and a lower drift of dust; jungle: a puff of earth and a few leaves and twigs thrown up. Sea: the splash (D-591). They stay with the ground as it goes by. The beach counts as its land's kind; which side of a coast a piece is on goes by the straight edge (D-586).
+- **Status:** Accepted
+
+### D-593 — Redline Zero: a wake is a trail laid over time
+- **Date:** 2026-11-28
+- **Decision (director):** the debris is right; the wakes look odd because they are a fixed shape on the water: they should fade over time and be animated. The boss's wake appears from nowhere when the boss arrives.
+- **What was wrong:** D-586/D-591 drew a wake as a shape attached to the ship, whole from the first frame.
+- **Now:** every 0.32 s a ship leaves a mark at its stern. A mark stays with the water as it goes by (a ship that the water itself carries, like a gunboat, leaves its marks astern at 1.7 u/s), ages, and is gone after 3 s. The shader draws the churned foam along the marks: thick and narrow where it is new, wider, thinned to lace and fading where it is old. So a wake grows out behind a ship that has just arrived (the boss, the carrier), follows the battleship's swaying as a curve, and stays on the water and fades after the ship is sunk.
+- **Bow wave:** still attached to the ship (it is the ship that makes it), but it grows over the ship's first 1.5 s, its waves run outwards, and it goes when the ship is sunk.
+- **Foam's texture:** rides with its foam, and boils (two patterns fading into each other).
+- **Limits:** six ships at once, ten marks each. The stirred-up surface under the trail (D-591) is gone: the trail is foam, not relief; the bow waves and splashes still move the surface.
+- **Status:** Accepted
+
+### D-594 — Redline Zero: one line of shots to start; the top gun runs out; fire on the ground
+- **Date:** 2026-11-28
+- **Decision (director):** the hero starts with a single line of bullets and the first power-up makes it two. The highest level lasts only 10 seconds before it drops to the level below. Debris on sand and grass made no noticeable effect: it should leave patches of burnt debris with smoke; debris in the river should make waves. Land units destroyed leave a small burnt-out crater with smoke and cinders.
+- **Gun levels** (still five): 1 one line; 2 two lines; 3 three; 4 three and two angled (the middle one double); 5 seven shots. The old four-shot level is gone to make room. Level 5 lasts `TOP_WEAPON_TIME` = 10 s (its DMD block is yellow and runs down), then POWER DOWN to level 4; a P at level 5 starts the 10 s again (and scores, as before); a P at level 4 gives level 5 back.
+- **Debris on land:** a scorched patch on the ground (`scorch.gdshader`, in the land's texels) with charred bits on it and embers that die down, a burst of dust as it lands, then smoke for 3.5 s. Pieces that fall together burn as one patch. The patches stay and go by with the ground.
+- **Debris in the jungle's river:** a splash, as at sea (the game works out where the river is as the shader does).
+- **Destroyed land units** (tanks, artillery): a crater 1.5 across: burnt out in the middle, a rim of thrown-up earth, soot round it, charred bits, thick smoke for 7 s and cinders rising. Not on water, and not the bosses.
+- **Limits:** 18 fires smoke at once; later ones burn without smoke.
+- **Status:** Accepted
+
+### D-595 — Redline Zero: ground marks burn in
+- **Date:** 2026-11-28
+- **Decision (director):** the ground marks should fade in instead of appearing at once.
+- **How:** a scorched patch appears over 0.7 s and a crater over 1.1 s, spreading from the middle outwards. (A patch whose fire is renewed by another piece keeps what it has.)
+- **Status:** Accepted
+
+### D-596 — The quit menu gives the DMD back
+- **Date:** 2026-11-28
+- **Problem (director):** in Redline Zero, opening the quit menu and not quitting left QUIT GAME on the DMD for the rest of play.
+- **Cause:** the quit menu writes its question on the DMD and never put back what was there. The other games rewrite their DMD as they play, so it did not show; Redline Zero sets its display once at the start of play.
+- **Fix (shell):** `Dmd.snapshot()` / `Dmd.restore()`; the quit menu keeps what was showing and puts it back when it is closed without quitting. For every game.
+- **Status:** Accepted
+
+### D-597 — Redline Zero: wreckage stays where it lands
+- **Date:** 2026-11-28
+- **Problem (director):** part of what looked wrong is that the falling pieces vanish when they touch the ground.
+- **Now:** on land a piece is not removed: it comes to rest flat where it fell, charred (its own colour, darkened), on its scorched patch (which burns in round it, D-595), and goes by with the ground. The stand-in charred bits of D-594 are gone from debris patches (craters keep theirs). On water a piece still goes under, into its splash.
+- **Status:** Accepted
+
+### D-598 — Redline Zero: aircraft go down; bullets leave from the guns; the roll's engine
+- **Date:** 2026-11-28
+- **Decision (director):** the barrel roll plays the take-off engine sound. Enemy bullets come out of gun tips, not enemy centres. Bombers crash-land, leaving a trail of smoke, with the noise of an engine falling; the same for the hero when defeated: it crashes into the ground with a trail of smoke and flame.
+- **Roll:** `ss_takeoff` with the roll's whoosh.
+- **Guns** (sim): fighters fire from the nose; helicopters from the chin gun, towards the jet; tanks and artillery from the end of the barrel; the gunboat from its two turrets (where the view mounts them); bombers from a gun in each wing and one in the nose. The bosses already fired from their guns.
+- **Going down** (view, `_wreck_fall`): the aircraft's own model, after the explosion that kills it, falls to the ground 5 units below (about 1.2 s), rolling and nosing over, trailing dark smoke and flame; a falling whine (`ss_fall`) plays. Where it comes down: explosions, sparks, wreckage (which lands in its turn), the screen shakes, and a crater on land (D-594) or a great splash on water (D-591). Bombers and the hero's jet; the hero's is a copy of the jet's model, so the next jet arrives as before.
+- **Status:** Accepted
+
+### D-599 — Redline Zero: the next jet waits for the crash; a dive siren
+- **Date:** 2026-11-28
+- **Decision (director):** don't bring in the second jet until the first has crashed completely. The crash sound of the bomber and the hero should be more realistic: like the take-off sound but three times as long and higher, the falling "Stuka" shriek of film aircraft.
+- **Sound** (`ss_fall`): the take-off's make-up (a filtered saw and wind noise) at 6.6 s (take-off: 2.2 s): a short rise to 2,300 Hz, then a long fall to 520 Hz with a siren's waver, and a thinner voice a fifth above.
+- **Fall:** an aircraft takes `CRASH_TIME` = 3.0 s to reach the ground (was about 1.3), so that the siren is heard falling; it stops with the crash. So 3 s of the 6.6 s are heard.
+- **Next jet:** `RESPAWN_DELAY` = crash + 0.6 s = 3.6 s (was 1.3). GAME OVER waits the same.
+- **Cockpit alarms (director, added the same day):** while the hero's jet goes down a master alarm sounds with the siren (`ss_alarm`: fast two-tone beeps over a slow rising warning tone), and stops with the crash. The hero only, not the bombers.
+- **Open (director):** a fall as long as the whole sound would be 6.6 s without a jet; 3 s is Claude's compromise.
 - **Status:** Accepted

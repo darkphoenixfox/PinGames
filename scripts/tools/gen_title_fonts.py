@@ -38,7 +38,7 @@ STYLES = {
         "highlight": (255, 255, 255), "shade": (30, 10, 80), "ext": [(70, 30, 150), (40, 15, 95), (25, 8, 60)],
         "outline": (6, 3, 18), "band": (0.42, (210, 255, 255)),
     },
-    # Sky Striker: military arcade (like the classic retro-pixel look)
+    # Redline Zero: military arcade (like the classic retro-pixel look)
     "squadron": {
         "stops": [(0.0, (255, 250, 170)), (0.3, (255, 205, 60)), (0.65, (255, 120, 30)), (1.0, (220, 50, 30))],
         "highlight": (255, 255, 220), "shade": (130, 30, 15), "ext": [(190, 80, 20), (130, 45, 15), (80, 25, 10)],

@@ -8,7 +8,7 @@ const GAMES := [
 ]
 ## Games left out of the picker, attract and operator menu until they have
 ## something to show (D-184). --game=<id> still opens them for development.
-const HIDDEN := ["shmup"]
+const HIDDEN := []
 
 static var _info_cache := {}
 

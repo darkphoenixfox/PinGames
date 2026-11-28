@@ -166,6 +166,15 @@ func show_status_two(score: int, lives: int, max_lives: int, level: int, bars: A
 ## A game-drawn frame (D-103): `draw` is called every frame as
 ## draw.call(painter: Dmd.Painter) in logical 128x32 dots. Flashes and
 ## animations still show over it.
+## D-596: what is showing, to put back later (a menu that borrows the DMD).
+func snapshot() -> Array:
+	return _elements.duplicate()
+
+
+func restore(shown: Array) -> void:
+	_elements = shown
+
+
 func show_custom(draw: Callable) -> void:
 	_elements = [{"type": "custom", "fn": draw}]
 

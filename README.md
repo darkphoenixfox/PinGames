@@ -84,12 +84,13 @@ Every run through `scripts/run.ps1` or the Godot binary is a debug build. Export
 ### Default controls
 | Action | Keyboard | Controller |
 |---|---|---|
-| Left / right flipper | Left / Right arrow | L1 / R1 |
-| Left / right magna save | Left / Right Ctrl | L2 / R2 |
+| Left / right flipper | Left / Right arrow | D-pad or left stick |
+| Left / right magna save | Left / Right Ctrl | L1 / R1 |
 | Launch | Space | Cross |
-| Start | Enter | Circle |
-| Exit | Backspace | Square |
-| Coin | 5 | — |
+| Start | Enter | Start / Options |
+| Exit | Backspace | Triangle |
+| Coin | 5 | Share / Back |
+| Back (cancel in menus) | Escape | Circle |
 
 ## Android and Quest builds (D-170, D-180)
 
