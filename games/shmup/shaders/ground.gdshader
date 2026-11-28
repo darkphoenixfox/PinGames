@@ -248,29 +248,20 @@ vec3 desert(vec2 q) {
 	return col * (0.92 + 0.16 * grain(q * 3.0));
 }
 
-vec3 jungle(vec2 q, vec2 p, vec2 w) {
+// Jungle land; `water` is set to the river's depth (0..1) where the river
+// runs, otherwise left at -1 (the sea is drawn once, in fragment()).
+vec3 jungle(vec2 q, out float water) {
 	float n = fbm(q * 1.1);
 	vec3 col = mix(vec3(0.06, 0.26, 0.1), vec3(0.2, 0.5, 0.16), n);
 	col = mix(col, vec3(0.42, 0.6, 0.22), smoothstep(0.66, 0.72, fbm(q * 0.3 + 9.0)));   // clearings
 	float river = abs(q.x - sin(q.y * 0.13) * 3.2 + 1.2) - 0.75 - 0.3 * sin(q.y * 0.5);
+	water = -1.0;
 	if (river < 0.0) {
-		col = sea(p, clamp(-river * 2.5, 0.0, 1.0), w) * vec3(0.8, 1.0, 0.85);
-	} else {
-		col = mix(vec3(0.75, 0.68, 0.45), col, smoothstep(0.0, 0.18, river));              // banks
+		water = clamp(-river * 2.5, 0.0, 1.0);
+		return col;
 	}
-	return river < 0.0 ? col : col * (0.9 + 0.2 * grain(q * 3.0));
-}
-
-// One terrain's colour `dist` units from the edge it shares with `other`.
-vec3 terrain(int kind, int other, vec2 q, vec2 p, vec2 w, float dist) {
-	if (kind == 0) {
-		return sea(p, other == 0 ? 1.0 : clamp(dist * 0.45, 0.0, 1.0), w);
-	}
-	vec3 col = kind == 1 ? desert(q) : jungle(q, p, w);
-	if (other == 0) {
-		col = mix(vec3(0.7, 0.62, 0.42), col, smoothstep(0.5, 0.9, dist));   // the beach
-	}
-	return col;
+	col = mix(vec3(0.75, 0.68, 0.45), col, smoothstep(0.0, 0.18, river));              // banks
+	return col * (0.9 + 0.2 * grain(q * 3.0));
 }
 
 void fragment() {
@@ -278,17 +269,43 @@ void fragment() {
 	vec2 q = floor(p * texels) / texels;
 	vec2 w = wpos.xz;
 	float along = p.y + (fbm(p * vec2(0.22, 0.5)) - 0.5) * 6.0 - edge_d;   // > 0: past the edge
-	vec3 col;
+	// Pick the one terrain this pixel is, then draw it once: the sea's loops
+	// (wakes, trails, splashes) are huge, and the browser's shader compiler
+	// unrolls them at every call site (minutes to compile, the page frozen).
+	int kind = terrain_b;
+	int other = terrain_b;
+	float dist = 100.0;
 	if (terrain_a == terrain_b) {
-		col = terrain(terrain_b, terrain_b, q, p, w, 100.0);
+		kind = terrain_b;
 	} else if (terrain_a != 0 && terrain_b != 0) {
 		// Land into land: patches of the new ground spread through the old.
 		float mixn = along + (vnoise(q * 1.7) - 0.5) * 5.0;
-		col = mixn > 0.0 ? terrain(terrain_b, terrain_b, q, p, w, 100.0) : terrain(terrain_a, terrain_a, q, p, w, 100.0);
+		kind = mixn > 0.0 ? terrain_b : terrain_a;
+		other = kind;
 	} else if (along > 0.0) {
-		col = terrain(terrain_b, terrain_a, q, p, w, along);
+		kind = terrain_b;
+		other = terrain_a;
+		dist = along;
 	} else {
-		col = terrain(terrain_a, terrain_b, q, p, w, -along);
+		kind = terrain_a;
+		other = terrain_b;
+		dist = -along;
+	}
+	float water = -1.0;
+	vec3 tint = vec3(1.0);
+	vec3 col = vec3(0.0);
+	if (kind == 0) {
+		water = other == 0 ? 1.0 : clamp(dist * 0.45, 0.0, 1.0);
+	} else {
+		col = kind == 1 ? desert(q) : jungle(q, water);
+		if (water >= 0.0) {
+			tint = vec3(0.8, 1.0, 0.85);
+		} else if (other == 0) {
+			col = mix(vec3(0.7, 0.62, 0.42), col, smoothstep(0.5, 0.9, dist));   // the beach
+		}
+	}
+	if (water >= 0.0) {
+		col = sea(p, water, w) * tint;
 	}
 	ALBEDO = col;
 	ROUGHNESS = 1.0;

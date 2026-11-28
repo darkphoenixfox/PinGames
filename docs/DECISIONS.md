@@ -5480,3 +5480,9 @@ un.ps1 --layout=single` (or add `--stereo=sr`).
 - **Cockpit alarms (director, added the same day):** while the hero's jet goes down a master alarm sounds with the siren (`ss_alarm`: fast two-tone beeps over a slow rising warning tone), and stops with the crash. The hero only, not the bombers.
 - **Open (director):** a fall as long as the whole sound would be 6.6 s without a jet; 3 s is Claude's compromise.
 - **Status:** Accepted
+
+### D-600 — Redline Zero ground shader: the sea is drawn from one call site (web freeze)
+- **Bug (director):** in the browser (Firefox and Edge) Redline Zero stuck on the loading screen at about 90%.
+- **Cause:** the console showed the game started but the warm-up never finished. `ground.gdshader` called `sea()` from five places (`terrain()` branches, the jungle river), and `sea()` holds the wake, trail and splash loops. The browser's shader compiler unrolls them at every call site, so the compile took minutes and froze the page.
+- **Fix:** `fragment()` now picks the one terrain the pixel is, and `sea()` is called once (the jungle river returns its depth instead of calling it). Same picture, a fraction of the compiled code.
+- **Status:** Accepted
