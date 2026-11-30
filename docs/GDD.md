@@ -265,6 +265,15 @@ Rules:
   - Stage palettes
   - Attract high-score pages
 
+### 5.4 NEON MAW — well shooter (D-654; working title)
+- **Pitch:** you ride the rim of a neon well; things climb out of it. Shoot down the lanes, then DIVE in after what they drop.
+- **Controls:** flippers step round the rim; both flippers jump to the opposite lane; LAUNCH dives (needs a full charge). The gun fires by itself.
+- **The loop:** kills leave cores that sink; only a dive takes them; cores build the multiplier (to x20), which runs down without them. A dive kills all in its lane for double and clears rim walkers beside the rider when it surfaces.
+- **Enemies:** crawler, weaver, spitter, twin and kids, mine (chains), dart, brute; THE WARDEN every tenth well (D-662).
+- **Wells:** 16 shapes, each its own colour, then round again, faster.
+- **Modes:** ARCADE (ranked), RUSH (3 minutes), IRON RIDER (one life).
+- **Session:** 3 to 5 minutes; a well is 20 to 40 s.
+
 ## 6. Roadmap
 | Milestone | Content |
 |---|---|

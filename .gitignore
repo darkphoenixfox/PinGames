@@ -21,3 +21,7 @@ override.cfg
 # Native build inputs/outputs (scripts/build_leiasr.ps1)
 /native/third_party/
 /native/build/
+
+# Python caches, editor temp files
+__pycache__/
+*.TMP

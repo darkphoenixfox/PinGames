@@ -431,6 +431,13 @@ func step_two(dt: float, a: Array, b: Array) -> void:
 		_held_time += dt
 		serve_lock = maxf(0.0, serve_lock - dt)
 		var go: bool = (inp[server][2] or _held_time >= AUTO_SERVE_SECONDS) and serve_lock <= 0.0
+		# D-655: either player may launch. The one who does, launches from
+		# their own ship.
+		if not go and two_player and serve_lock <= 0.0 and inp[1 - server][2]:
+			server = 1 - server
+			_use(server)
+			ball_pos = Vector2(paddle_x, paddle_y - PADDLE_H * 0.5 - BALL_R - 0.01)
+			go = true
 		if go:
 			_serve()
 		_use(0)

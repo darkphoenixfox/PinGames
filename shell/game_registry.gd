@@ -4,6 +4,7 @@ extends RefCounted
 const GAMES := [
 	["breakout", "res://games/breakout/game.gd"],
 	["shmup", "res://games/shmup/game.gd"],
+	["well", "res://games/well/game.gd"],
 	["racer", "res://games/racer/game.gd"],
 ]
 ## Games left out of the picker, attract and operator menu until they have

@@ -5486,3 +5486,784 @@ un.ps1 --layout=single` (or add `--stereo=sr`).
 - **Cause:** the console showed the game started but the warm-up never finished. `ground.gdshader` called `sea()` from five places (`terrain()` branches, the jungle river), and `sea()` holds the wake, trail and splash loops. The browser's shader compiler unrolls them at every call site, so the compile took minutes and froze the page.
 - **Fix:** `fragment()` now picks the one terrain the pixel is, and `sea()` is called once (the jungle river returns its depth instead of calling it). Same picture, a fraction of the compiled code.
 - **Status:** Accepted
+
+### D-601 — Redline Zero: the going-down sound is the director's jet recording
+- **Decision (director):** the synthesized dive siren (D-599) is ridiculous. Use `jet.mp3`, cut its silence, raise its pitch, and vary it a little from drop to drop.
+- **Sound:** `assets/audio/sfx/shmup/jet_fall.ogg`: silence cut from both ends, pitch up 4 semitones at the same length (3.1 s, about the 3 s fall). It replaces the synthesized `ss_fall`; it still stops with the crash. The cockpit alarm (D-599) is unchanged.
+- **Variation:** each drop plays at a random pitch, 0.94 to 1.08 of that.
+- **Code:** `Audio` sets a pool player's pitch back to 1 before each sound, so a varied pitch never leaks into the next sound.
+- **Status:** Accepted
+
+### D-602 — Redline Zero: the dive-in is a descending half turn; a dive sound
+- **Bug (director):** the jets that dive in turn and slide like helicopters. Review and improve. Also: use the jet recording (D-601) at a lower pitch for jets diving in.
+- **Cause:** the dive-in (D-583, D-587, D-588) moved the fighter round an oval at a set angle per second, so its speed changed all the way round (fast along the sides, slow and turning on the spot at the ends), it made a whole circle for no reason, and its speed jumped when the attack began.
+- **Fix (supersedes the oval of D-587 and the full turn of D-588):** a diving fighter flies like the others: where its nose points, at its own constant speed (4.6). It comes up the screen high overhead, flying straight, then makes one steady half turn to its side (`DIVE_TURN_TIME` 2.0 s, about 5.9 units wide) while it comes down, and levels out nose down the screen, already at the speed and heading its attack starts with. The later fighters of a flight fly straight for longer (0.35 s each) and make the same turn. Height and nose-down pitch (the view) are as before.
+- **Sound:** `ss_dive`: the same recording as `ss_fall`, at 0.64 to 0.74 of its pitch (lower and longer), once for a flight as it starts its dive.
+- **Status:** Accepted
+
+### D-603 — Redline Zero: explosions use the director's recording
+- **Decision (director):** use `short_explosion.mp3` for explosions, with its pitch and length varied at random.
+- **Sound:** the recording (5 s, most of it a quiet tail) is cut to five lengths with a fade-out: 0.8, 1.1 and 1.5 s for the small explosions, 2.2 and 3.0 s for the big ones (`assets/audio/sfx/shmup/boom_*.ogg`), mono and louder (it peaked at -10 dB).
+- **Variation:** `_boom(big)` picks one of the cuts and plays it at a random pitch: 0.85 to 1.3 small, 0.7 to 0.95 big (which also stretches or shortens it). The synthesized `ss_boom` and `ss_boom_big` are gone.
+- **Status:** Accepted
+
+### D-604 — Redline Zero: the bomb is dropped from a climb, in the middle of the field
+- **Decision (director):** the hero's jet climbs high quickly and drops the bomb in the middle of the gameplay area. `bomb.mp3` plays when the explosion starts expanding. `bomb_sprite.png` is the bomb's blast, complemented with shaders and a shock wave.
+- **Sequence (sim):** on the bomb, the jet climbs for `BOMB_CLIMB` 0.45 s, the bomb falls for `BOMB_FALL` 0.6 s to the middle of what the screen shows (`view_x`, y -1), and goes off there: only then are the bullets cleared and everything hurt (as before, the whole field). The blast runs 1.0 s, and the jet comes back down during it. The jet can't be hurt from the press until `BOMB_SAFE` after the blast. One bomb at a time. Events: `bomb` (let go), `bomb_blast` (goes off).
+- **View:** the jet goes up 19 units (of the camera's 34, so it grows on screen), nose up, afterburner lit; a small dark bomb falls from it to the spot. The blast is the director's 4x4 sprite sheet on a flat quad 30 units across, drawn additively (`bomb_blast.gdshader`: frames fade into each other, a white-hot flash at the start, flicker round the ring). `shockwave.gdshader` bends the picture in a ring that runs out past the screen's edges. Two blue rings of light (the old shader) and a screen shake go with it.
+- **Sound:** `bomb.ogg` (the director's recording, silent tail cut) plays at `bomb_blast`; the climb has the afterburner's sound. The synthesized `ss_bomb` is gone.
+- **Texture:** `prepare_bomb_sprite.py` multiplies the colour by the alpha onto black and drops the alpha (no data in PNG alpha).
+- **Status:** Accepted
+
+### D-605 — Redline Zero: the jet stays up over the bomb's blast until it has swept the screen
+- **Decision (director):** the hero's jet must stay flying over the explosion until it sweeps the screen, then go down.
+- **Change (amends D-604):** the jet began to come down 0.15 s after the bomb went off. It now holds its height for the whole `BOMB_BLAST` (1.0 s, the sweep), then comes down in `BOMB_DESCEND` 0.6 s. A bomb is 2.65 s in all (was 2.05), and the next can't be dropped before that. The jet can't be hurt until 1.2 s after it is back down.
+- **Status:** Accepted
+
+### D-606 — Redline Zero: the jet is drawn over the bomb's blast
+- **Bug (director):** the bomb's effect covered the hero's jet; the jet must be on top of it.
+- **Cause:** like the other effects, the blast, the shock wave and the rings were drawn without a depth test, over everything.
+- **Fix:** the bomb's blast, shock wave and rings are depth tested, so the jet (high above them, D-605) hides them; they are drawn before the jet's flames. The rings use a depth-tested copy of the ring shader made in code.
+- **Status:** Accepted
+
+### D-607 — Redline Zero: the stick doesn't steer through the take-off loop either
+- **Bug (director):** the player must not control the jet until it finishes the take-off backflip.
+- **Cause:** D-574 held the flipper buttons off during take-off, but the analog steer (`axis`: a stick, or touch) was added afterwards and still moved the jet.
+- **Fix:** the analog steer is held off wherever the buttons are (the take-off and its loop, standing on the deck). Control starts when the loop ends (`TAKEOFF_TIME`).
+- **Also (D-606):** the jet doesn't blink while it is up dropping a bomb, so it is seen over the blast the whole time; it blinks again once it is down, for as long as it can't be hurt.
+- **Status:** Accepted
+
+### D-608 — Redline Zero: the director's bomber model
+- **Decision (director):** `bomber.glb` is the model for the slower, bigger planes.
+- **Change:** the bomber (the slow aircraft with 30 hit points) uses it, as `assets/models/shmup/heavy_bomber.glb` (2.1 long, 2.9 across, the placeholder's length; textures 1024). The generated placeholder `bomber.glb` stays, as for the other replaced models. `prepare_shmup_jets.py` has an `out` option for a model whose name is taken by a placeholder.
+- **Not changed:** its hit box (2.3 x 1.6), speed, guns and score.
+- **Status:** Accepted
+
+### D-609 — Redline Zero: harder; boss spirals and beams; bomb flash and loop; landing lock; no S for a full shield
+- **Decisions (director):** a screen flash when the bomb explodes. The hero's jet turns 360 degrees about its X axis while it rises, before the bomb drops. On landing, control is taken away before the jet is on the ground. No S pick-up when the shield is full: a P. The game is too easy (with four P most enemies are deleted as they spawn): more planes from the sides, more bullets, more enemies that take extra hits. Bosses shoot spirals, and beams after a charge with particles.
+- **Bomb:** the TABLE flashes pale blue-white as it goes off (0.85, gone in about 0.3 s; under the HUD). The jet goes once round, nose over tail, during the climb, which is 0.6 s for it (was 0.45).
+- **Landing:** steering stops at 80 % of the approach (`LAND_LOCK`, the last 1.2 s of 6), where the jet is about a quarter of its height up. Claude's figure; the landing's grade is still where it is at touch-down.
+- **Pick-ups:** when the drop cycle says S and the shield is full (all three levels, charged), the capsule is a P.
+- **Harder (Claude's figures, for the director to tune):**
+  - Hit points: fighter 3 (was 1), helicopter 9 (5), tank 8 (5), artillery 14 (9), gunboat 26 (18), bomber 45 (30). The bomb's damage is 16 (12), so it still clears everything but bombers and gunboats.
+  - From the sides: a "flank" wave, 3 fighters in trail (4 and 5 in later stages) that come in over a side edge and turn onto the jet like the hunters. One arrives every 6.5 s (0.8 s less each stage, never under 3.5), left and right in turn, between the scripted waves until the boss comes.
+  - Bullets: every enemy fires 25 % more often (`FIRE_BOOST` 1.75, was 1.4); fighters fire every 2.4 s (3.2) and miss a turn less often; the bomber has five guns (three).
+- **Bosses:** two attacks join the three (the cycle is now five). A spiral: two arms of balls (three under half health) laid from its guns as the angle turns 0.37 rad a shot, 44 shots. A beam: it charges for 1.5 s (sparks drawn in to the guns, a swelling light, a thin blinking line down the screen where it will be; a rising sound), then burns for 1.3 s straight down from the guns, 1.0 wide, moving with the boss as it sways; it costs 0.8 of a shield level each time it touches the jet (the usual half second of safety between). `beam.gdshader`; sounds `ss_boss_charge`, `ss_beam` (synthesized).
+- **Status:** Accepted
+
+### D-610 — Redline Zero: the director's carrier; landing strip and catapult apart; what stands on its lifts
+- **Decision (director):** `carrier.glb` is the hero's carrier. Its landing strip and its magnetic catapults are apart: the jet takes off from a catapult at the bow, lands on the strip aft, then taxis to the catapult for the next stage. It has three lifts, one to port and two to starboard: a helicopter with still rotor blades on the port one, and a copy of the hero's jet on the starboard ones for each spare jet (two at most).
+- **Model:** `assets/models/shmup/hero_carrier.glb` (13.8 long, the placeholder's length, about 5.9 wide; `prepare_shmup_jets.py`). Its origin is the foot of the **port** catapult (Claude's choice of the two: the landing strip runs towards it), on the waterline; the deck is 1.0 above it.
+- **Sim:** `carrier_x` / `carrier_y` are now the zone's take-off spot. `ZONE_LAND` says where the landing spot is from there: on the carrier 0.55 to the right and 5.1 astern (on the angled strip, past the arrestor wires); on a land strip the same place. The landing is graded at the landing spot (`land_x()`). Once down, the jet taxis for 3.2 s (from 1.2 s to 4.4 s of the 5 s on deck): the deck slides back under it until it stands at the catapult. `deck_yaw`: on the approach the jet turns 17 degrees to line up with the angled strip; taxiing it points along its way, and ahead at the end.
+- **View:** the helicopter (the attack helicopter's model, blades still, no blur disc) on the port lift; a hero jet on each starboard lift while there is a spare jet for it (aft lift first). The jet itself flies straight up the screen to land, as before; only its nose turns.
+- **Not done:** the taxi is a straight line, not along the painted lines. The placeholder `carrier.glb` stays in the repo.
+- **Status:** Accepted
+
+### D-611 — Redline Zero: normal is easier (hard is the old normal); shells; bosses fire from their barrels; fewer attacks for the first boss
+- **Decisions (director):** D-609's difficulty on normal is right for HARD but too much for normal. The orange round bullets become the normal bullet sprite at 125 % size, flashing red, orange and white. The stage 1 boss fires from the middle of its turret, not its tip. It has too many attacks: keep some for stage 2.
+- **Difficulty:** hard is now D-609's normal in every figure. Two new figures per difficulty: `hp` (the enemies' hit points, not the bosses') and `flank` (how much longer between the flights from the sides). Normal: enemies fire 0.8 as often, bullets 0.9 as fast, 0.7 of the hit points (fighter 2, helicopter 6, tank 6, artillery 10, gunboat 18, bomber 32), a side flight every 9.1 s. Easy: 0.5, 0.75, 0.4, every 13 s, and hits cost 0.7. A hit costs the same on normal and hard (the old hard cost 1.3). Claude's figures.
+- **Shells** (artillery, the bosses' slow fan): the fireball sprite, a quarter bigger, nose first, its colour stepping red, orange, white five times a second (`flash` in `bullet.gdshader`). Their hit size is unchanged.
+- **Bosses' guns:** each boss has its main turret's place and its barrels' length (`gun`, `reach`; the side turrets `side`, `side_reach`), read off the models. Fans, spirals and the beam leave from the barrels' tips, wherever they point; the streams from the side turrets' tips. The turrets aim from where they stand, and point straight down the screen for the beam. All three bosses done (the battleship's main gun is its aft turret, the one nearest the jet).
+- **Attacks** (`attacks` per boss; Claude's split): battleship: aimed fans, side streams, spiral. Fortress: aimed fans, wide slow fan, side streams, beam. Flying wing: all five.
+- **Status:** Accepted
+
+### D-612 — Redline Zero: the carrier's strips as the director marked them; half the spiral; side flights; the bomb's roll
+- **Decisions (director, with a marked picture of the carrier):** the jet lands on the straight strip aft on the starboard side and takes off from the starboard catapult. The first boss's attacks are extremely difficult: half the spiral's bullets. The patrols of three fighters come and go too quickly: more space between them, and closer to the middle of the play area. Dropping a bomb, the jet does a barrel roll as it goes up, not a back flip.
+- **Carrier (amends D-610):** the model's origin is the foot of the starboard catapult. The landing spot is 5.45 astern of it on the straight strip (0.12 to the left); the jet lands straight (no turn of the nose) and taxis straight ahead to the catapult. Lifts and wake moved to match.
+- **Spiral:** a shot every 0.17 s (was 0.085), 22 shots (was 44): the same length, half the bullets.
+- **Side flights:** 2.2 apart in trail (was 1.1), a little slower (4.4, was 5.0). New path `flank`: each flies to the middle of the field (`FLANK_TO_Y` -1.5) first, and hunts the jet from there.
+- **Bomb:** one roll about the nose during the climb, nose up (D-609's loop is gone).
+- **Status:** Accepted
+
+### D-613 — Redline Zero: the director's stage 1 boss, with a turret on each red circle and an attack for each kind
+- **Decision (director):** `boss1.glb` is the stage 1 boss. Its red circles are where turrets go: `turret.glb` on the small ones, `tri_turret.glb` on the big ones. The top triple turrets fire three big bullets each. The small turrets fire faster small bullets. The bottom triple turret fires long bursts of three bullets, and spins quickly for the spiral attack.
+- **Models:** `battleship_boss.glb` (9.0 long, 2.0 wide, the placeholder's length) and `tri_turret.glb` (`prepare_shmup_jets.py`). The model has five circles: three big on the centre line (two at the bow, one aft) and two small, one on each side amidships. Triple turrets at size 1.4, small ones 0.6 (Claude's sizes; the two bow turrets stand 1.0 apart, so their barrels cross each other's houses when they point aft).
+- **Sim:** a boss may have `mounts` (where each turret is, its barrels' length and spacing) and then `aims`, one per turret: each follows the jet from where it stands. Its attacks, in turn (replacing D-611's three): **5** a salvo, three shells from each bow turret, one from each barrel, slightly spread, three salvoes; **6** the small turrets, a fast aimed ball each every 0.16 s, 16 times; **7** the aft turret, three balls abreast every 0.11 s in bursts of six, three bursts; **3** the spiral: the aft turret spins at 5 rad/s (faster under half health) and fires one barrel every 0.085 s, 44 shots, so the bullets leave the way it points (the same number as D-612's halved spiral). Hit box, health and the rest are unchanged.
+- **View:** `TURRETS` takes a model per mount; turrets of a boss with `aims` turn each on its own.
+- **Not done:** the other two bosses keep their placeholder models and D-611's attacks.
+- **Status:** Accepted
+
+### D-614 — Redline Zero: the bomb's climb is a wide half circle; later stages harder; more and faster shells
+- **Decisions (director):** the jet does a wide semicircle in the barrel roll's plane while it goes up to drop the bomb. Stage 3 is too easy at full P. More big bullets from artillery and cannons, and faster.
+- **Bomb (view):** during the climb the jet swings out 3.2 to one side (the side of the screen with more room) and back, as it rises and rolls that way: half a circle seen from behind. It is over its own place again when the bomb drops. The sim's jet does not move (nothing can hurt it then).
+- **Stages:** a stage has `tough` (its enemies' hit points, not its boss's) and `rate` (how often everything in it fires). Stage 2: 1.2 and 1.1. Stage 3: 1.6 and 1.3 (on normal: fighter 3, helicopter 10, tank 9, artillery 16, bomber 50). Claude's figures.
+- **Shells:** 4.7 fast (were 3.3 to 3.4; `SHELL_SPEED`). Artillery fires two at a time every 1.9 s (was one every 2.8). Tanks and the gunboat's main gun fire shells (were small bullets). The bosses' salvoes and slow fan are as fast. A shell costs 0.8 of a shield level, a small bullet 0.5.
+- **Status:** Accepted
+
+### D-615 — Redline Zero: power-ups stay on screen, circling at the bottom
+- **Decision (director):** power-ups stay on the screen by doing circles around the bottom area.
+- **Change:** a power-up capsule (not a medal) that has drifted down to the bottom of the screen goes round an oval there (3.4 wide, 2.2 high, about the jet's row, a lap every 3.2 s, the way it was drifting) instead of falling off. After 12 s of that it falls away. Claude's figures.
+- **Status:** Accepted
+
+### D-616 — Redline Zero: a boss can't be hurt until it is in place
+- **Bug (director):** bosses were taking up to 20 % of their health before they were active.
+- **Fix:** while a boss is still coming in (`entering`), nothing hurts it: shots and missiles are still stopped by it, and a bomb does nothing to it. It can be hurt from the moment it is in place and starts to move and fire.
+- **Status:** Accepted
+
+### D-617 — Redline Zero: the stage 1 boss's bow turrets stand on raised platforms
+- **Bug (director):** the turrets at the front of the stage 1 boss were blocked by the bridge. Put them on raised platforms.
+- **Fix:** each bow turret stands on a round steel platform built in code: the second one 1.75 up (0.7 above its plinth), so its barrels pass over the bridge's front step (1.5 to 1.7 high); the foremost 2.3 up, so its barrels pass over the second turret. The jet is always astern of them, so the foremost is the higher. Claude's heights.
+- **Status:** Accepted
+
+### D-618 — Redline Zero: framed see-through bars; the bomb count is the director's panel
+- **Decisions (director):** the energy bars (boss and hero) are to be like Turbo Run's pursuit bar: transparent, with a border and a fill. The bomb count in the corner is in the style of the director's picture, made of separate images cut from it, with its words in the metal blue font of Tilt Breaker.
+- **Bars:** `Hud._bar()`: D-492's frame (three rims, 7 px: dark edge, bright steel, darker steel), nothing behind, the fill 0.68 solid. The shield keeps its three cells (blue; pure red when nearly out; a lost cell is dark red inside). The boss's bar goes from yellow to red as before.
+- **Bomb panel:** `scripts/tools/prepare_bomb_hud.py` cuts the picture (kept in `scripts/tools/ref/`, which Godot ignores) into `bomb_panel.png` (frame and bomb, the words and pips painted out), `bomb_pip_on.png` and `bomb_pip_off.png`. Drawn bottom left at 0.66 of the picture's size (477 x 199 on the 1080 field), five pips. The words are a label in the `nano` font: BOMB and the count (`SS_BOMB_WORD`); the count is blue like the word, not the picture's orange (Claude's choice: one font was asked for).
+- **Status:** Accepted
+
+### D-619 — Redline Zero: the director's second bandit for the fast jets; the director's bomb, glowing blue
+- **Decisions (director):** `bandit2.glb` is for faster enemy planes: the ones diving in, or alternated with the first. `bomb.glb` is the bomb pick-up and the bomb that is dropped, with a blue glow shader.
+- **Bandit:** the fighters that dive in (D-602) and the flights from the sides (D-612) are `bandit2`; the rest stay the first bandit, and the power-up flights the red one. View only.
+- **Bomb:** `energy_bomb.glb` (0.9 long). The B pick-up is the model, lying flat and turning slowly (no letter, no yellow capsule). The dropped bomb is the model too, pointing the way it falls. `bomb_glow.gdshader` is laid over both: additive blue, brightest round the edges, throbbing.
+- **Status:** Accepted
+
+### D-620 — Redline Zero: a simpler bomb counter (supersedes D-618's panel)
+- **Decision (director, with a new picture):** simplify the bomb counter: the bomb in its frame and one framed plate of pips, no words and no number.
+- **Change:** `prepare_bomb_hud.py` now cuts the new picture (it replaces the old one in `scripts/tools/ref/`) into the same three files: the panel with its pips painted out, a lit pip, a dark pip. The picture shows four pips; the game has five bombs, so five are drawn on the empty plate, 100 apart (the picture's are 128 apart). Drawn bottom left at half the picture's size (466 x 194 on the 1080 field). The label, its font and `SS_BOMB_WORD` are gone. D-618's bars stay.
+- **Status:** Accepted
+
+### D-621 — Redline Zero: the shield is a bar like the bombs', with the director's sphere as its icon
+- **Decision (director, with a picture of a red sphere):** the shield indicator is a similar bar, with the shield pick-up as its icon and three stocks to the left of it, like the bombs in the other bar.
+- **Change:** bottom right, mirroring the bomb counter: the bomb panel's plate without the bomb's frame, turned round (`stock_plate.png`), three stocks drawn on it in code (a stock fills from the left as before, since a shield level can be part full; blue, red when nearly out, dark red when lost), and the sphere (`shield_icon.png`, 210 px) over the plate's right end. The spare jets moved up above it. D-618's framed cells for the shield are gone; the boss's bar keeps that style.
+- **Open:** the sphere is used as supplied: red, with a P on it. In the game the red P is the weapon pick-up and the shield pick-up is a blue S capsule. The director's call whether it is tinted blue or the pick-ups change to match.
+- **Status:** Accepted
+
+### D-622 — Redline Zero: the director's spheres for the P and S pick-ups; the shield bar's icon is the S sphere
+- **Decision (director):** `powerup.glb` and `shieldup.glb` are the pick-ups.
+- **Change:** the P and S pick-ups are the models (0.85 across, face and letter up, throbbing as before); the coloured capsule and its letter stay for the other kinds (K, H). The bomb is D-619's.
+- **Shield bar's icon (closes D-621's open point):** D-621 asked for the shield pick-up as the icon, and that is now the blue S sphere, so the icon is a flat render of it, face on (Claude's reading). The red P picture is not used; it is still in `scripts/tools/ref/`.
+- **Status:** Accepted
+
+### D-623 — Redline Zero: the shield's icon is the director's S sphere picture, inside a frame; the homing missiles' pick-up model
+- **Decisions (director, with a picture of the blue S sphere):** on the shield bar the pick-up's icon goes inside the frame, as the bomb does on its bar. `missile_pickup.glb` is the homing missiles' pick-up.
+- **Shield bar (amends D-621, D-622):** the icon is the director's picture of the S sphere (not D-622's render of the model). It sits in a square frame at the bar's right end. The bomb's picture has no empty frame (the bomb covers it), so `icon_frame.png` is made from its one clean corner, mirrored both ways, with plain dark plate inside.
+- **Pick-up:** the H pick-up is the model (0.9 long, its window up, turning slowly like the bomb). Only K keeps the coloured capsule.
+- **Status:** Accepted
+
+### D-624 — Redline Zero: smaller bomb and shield indicators; no steering during the bomb
+- **Decisions (director):** the bomb and shield indicators are 20 % smaller. The player can't control the jet during the bomb's animation.
+- **Change:** both bars are drawn at 0.4 of their pictures' size (was 0.5): the bomb's is 372 x 155 on the 1080 field. The stick does nothing from the moment a bomb is dropped until the jet is back down (`bomb_t` > 0, about 2.8 s); the jet can't be hurt then anyway.
+- **Status:** Accepted
+
+### D-625 — Redline Zero: floating pick-ups a quarter smaller
+- **Decision (director):** the floating pick-ups are 25 % smaller.
+- **Change:** every pick-up is drawn at 0.94 (was 1.25; `PICKUP_SIZE`), medals at 0.98 (was 1.3). What catches them is unchanged.
+- **Status:** Accepted
+
+### D-626 — Redline Zero: stage 2 harder; an orange glow on the missiles pick-up; P and S smaller; smaller shield stocks
+- **Decisions (director):** stage 2 is too easy with the gun at full power. An orange glow on the homing missiles pick-up. The P and S pick-ups 10 % smaller. The shield bar is awful: smaller blue stocks, with space round them.
+- **Stage 2:** `tough` 1.5 (was 1.2), `rate` 1.25 (was 1.1); stage 3 stays 1.6 and 1.3. Claude figures.
+- **Pick-ups:** the bomb glow shader takes a tint; the H pick-up has it in orange. P and S are drawn at 0.85 (0.9 of the others).
+- **Shield stocks:** 84 x 110 of the plate (were 118 x 164), 122 apart, in the middle of the plate with dark plate all round, clear of the frame and the icon.
+- **Status:** Accepted
+
+### D-627 — Redline Zero: bombers fly on ahead; bigger aircraft; parked jets the hero's size; orange missiles message; the metal blue font; the song's name along the top
+- **Decisions (director):** bombers slowly fly forward. Every plane is 10 % bigger, the hero included, and bombers 10 % more on top. The jets parked on the carrier are exactly the hero jet's size. The missiles capsule is orange, so its message on the DMD is orange. The metallic blue font for all messages that use the retro font. The song's name scrolls at the top of the screen.
+- **Bombers:** the model was the wrong way round (drawn nose up while it drifted down the screen, so it flew backwards). Its nose is fixed in `prepare_shmup_jets.py`, and it now flies the way we do: we catch it up (it comes down to `BOMBER_HOLD_Y` -2.2), then it flies on ahead at 0.45 u/s and leaves by the top (some 13 s later) if it is not shot down. Its guns still fire back at the jet.
+- **Sizes (view only; hit boxes unchanged):** fighters and the hero's jet x1.1 (`PLANE_SIZE`), bombers x1.21. Helicopters and the flying wing boss are not changed. The spare jets on the lifts are scaled to what the hero's jet is when it stands on the deck.
+- **Colour:** the H pick-up's colour (message, DMD, ring) is orange (was purple).
+- **Font (amends D-062 for this game):** all the game writes on the TABLE with a styled font (stage, landing, warnings, attract, difficulty, game over) is in `nano` (`MSG_FONT`); `squadron` stays as its menu entry's font. The floating score and pick-up words over the field stay in PinPixel, coloured (Claude's reading of "messages").
+- **Song:** the NOW PLAYING strip is at the very top of the screen, in `nano`.
+- **Status:** Accepted
+
+### D-628 — Redline Zero: the director's airfield for landings on land, with parked helicopters and spare jets at the hangars
+- **Decision (director):** `airfield.glb` is the stage 2 landing zone. Find its strip. Some helicopters parked on the side, and a jet per life half out of the hangars' doors.
+- **The model:** a runway along its long axis, off centre (a tenth of the model's width towards one long side), three hangars in a row on the wider side with their doors to the runway, and an apron with painted bays on the other. In the game it is 28 long (the runway is 2.9 wide, the 1.5 half width a landing is judged by), the runway up the screen, hangars on the left. Its origin (where the jet stands, lands and takes off) is on the centre line abreast of the first hangar, so the other two are ahead on the screen (5.6 and 12.4). It replaces the placeholder strip wherever the game lands on land (the sim's zone `strip`: every stage that is not over the sea).
+- **Dressing:** a spare jet stands at each hangar's door, nose to the runway, half inside (nearest hangar first; one for each jet in reserve, as on the carrier, up to three), the hero's size. Two helicopters with still blades stand on the apron across the runway.
+- **Status:** Accepted
+
+### D-629 — Redline Zero: the toy jet is the 1UP pick-up and the lives' icon; the airfield fitted to the screen
+- **Decision (director):** `toy.glb` stands for the 1UP pick-ups and for the lives on the screen: a three-quarter view for the life icons, nose pointing left and down.
+- **Lives' icon:** `life_icon.png`, rendered from the model by `scripts/tools/render_life_icon.py`; one for each jet in reserve, above the shield bar (it replaces the drawn outline).
+- **1UP pick-up (new; the game had none):** kind `L`, the model, turning slowly. Picking it up gives a jet back, never more than the three the game starts with. **Claude's rule, for the director to change:** a bomber that is shot down drops one (beside its usual capsule) if a jet has been lost, once a stage.
+- **Airfield (amends D-628):** at 28 long its hangars' doors were off the left of the screen. It is now 24 long (the runway 2.5 wide), and on the airfield the view sits 1.0 left of the runway (`STRIP_VIEW`) from late in the approach until after take-off, so the hangars' doors (left) and the helicopters (right) are both on screen; it lands where that view is possible.
+- **Status:** Accepted
+
+### D-630 — Redline Zero: the director's sounds for the hero's guns, the missiles and the big guns
+- **Decision (director):** `blaster.mp3` for the hero's shots; `shot.mp3` (in the inbox as `shot1.mp3`) for missile shots and big cannon shots.
+- **Change:** `blaster.ogg` is `ss_shot` (still every third shot, pitch 0.96 to 1.05). `shot.ogg` is the missiles' launch (pitch 1.1 to 1.25) and every shell fired by an enemy (artillery, tanks, the gunboat's main gun, the bosses' salvoes; pitch 0.72 to 0.86, one sound for a salvo). Small enemy bullets keep their synth blip. Claude's pitches.
+- **Status:** Accepted
+
+### D-631 — Redline Zero: when a 1UP drops (supersedes D-629's rule)
+- **Decision (director):** never a 1UP with three lives. Missing one life: a 1 in 10 chance. Missing two: 3 in 10.
+- **Change:** every capsule the game drops (`_next_drop`: bombers, the power-up flights) may be a 1UP in place of what it would have been, at those odds (`ONEUP_CHANCE`). D-629's once-a-stage bomber rule is gone.
+- **Status:** Accepted
+
+### D-632 — Redline Zero: the enemies' blaster; quiet gun sounds; the hero's at one pitch
+- **Decisions (director):** `blaster2.mp3` is for the enemies. These sounds play with slight variations in pitch, but not the hero's bullets. All bullet sounds play relatively low.
+- **Change:** `blaster2.ogg` replaces the synth blip for the enemies' small bullets (pitch 0.9 to 1.12, at most one every 60 ms). The hero's blaster plays at its own pitch every time (D-630 varied it). Missiles and shells keep a slight variation. The three files are encoded to peak at about -14 dB (the explosions peak near 0).
+- **Status:** Accepted
+
+### D-633 — Redline Zero: the director start sound for menu confirmations
+- **Decision (director):** `start.mp3` is for menu confirmations.
+- **Change:** `confirm.ogg` (1.45 s) plays, in this game only, when the start screen is confirmed, when the difficulty is chosen and when the stage is chosen and play begins. Moving through a menu keeps the shell tick; the shell own menus are not changed.
+- **Status:** Accepted
+
+### D-634 — Redline Zero: the director sound for a weapon power down
+- **Decision (director):** `powerdown.mp3` is for weapon power downs.
+- **Change:** `powerdown.ogg` (1.8 s) plays with the POWER DOWN message when the weapon loses a level over time (the `weapon_down` event), in place of the synth buzz shared with NO BOMBS.
+- **Power up (director, the same day):** the same recording played backwards (`powerup.ogg`) is the sound of picking up a P; the other pick-ups keep theirs.
+- **Status:** Accepted
+
+### D-635 — Redline Zero: the director alert, three times, is the boss warning
+- **Decision (director):** `alert.mp3`, its silence cut, played three times with a short pause between, is the boss alert warning.
+- **Change:** `boss_alert.ogg`: the recording has a second of silence in its middle; with that cut it is 0.9 s. Three of them with 0.22 s between (3.4 s in all) replace the synth siren at WARNING.
+- **Status:** Accepted
+
+### D-636 — Redline Zero: the director sound for a beam charging
+- **Decision (director):** `powerup.mp3` is for charging lasers.
+- **Change:** `beam_charge.ogg` (silences cut: 1.5 s, the length of the charge) replaces the synth sound while a boss charges its beam; under half health the charge is shorter and the sound plays that much faster. (The file is not named powerup: `powerup.ogg` is D-634 reversed power down.)
+- **Status:** Accepted
+
+### D-637 — Redline Zero: a voice says POWER UP
+- **Decision (director):** `power up voice.mp3` plays when a power-up capsule is picked up.
+- **Change:** `voice_power_up.ogg` (0.97 s; the recording starts with a second of silence, cut) plays for every P picked up, with D-634 sound, at full power too.
+- **Status:** Accepted
+
+### D-638 — Redline Zero: voices for the missiles and the shield
+- **Decision (director):** `homing missiles voice.mp3` and `shields up voice.mp3`.
+- **Change:** they play when an H and an S capsule are picked up, over the pick-up sound, like D-637 (`VOICES`). `shields up` has a quiet 0.3 s sound, then 0.75 s of silence, then the words; only the words are kept (0.94 s; they run to the very end of the recording). The missiles voice is 1.66 s.
+- **Later the same day:** the director replaced `shields up voice.mp3`; the new one starts at once and ends cleanly. `voice_shields_up.ogg` is made from it whole (1.28 s, the silence after it cut).
+- **Status:** Accepted
+
+### D-639 — Redline Zero: its messages are in the director metallic blue font (`metal`), not `nano` (corrects D-627)
+- **Bug (director):** the texts were still in the retro font, not the brick game font made from `metallic_blue_font.png`.
+- **Cause:** D-627 used `nano`, the old pixel font Tilt Breaker had before D-354; `CLAUDE.md` still named it. Tilt Breaker font is `metal`.
+- **Fix:** `MSG_FONT` is `metal`. It is a smaller font at the same scale (31 px a unit, 47 before), so the line under a big message is set at 46 px. `CLAUDE.md` corrected.
+- **Status:** Accepted
+
+### D-640 — Redline Zero: a voice for the bomb pick-up
+- **Decision (director):** `plasma bomb voice.mp3` for the bomb pick-up.
+- **Change:** `voice_plasma_bomb.ogg` (1.34 s) plays when a B is picked up, like D-637 and D-638.
+- **Status:** Accepted
+
+### D-641 — Turbo Run: a new police radio call
+- **Decision (director):** `calling_all_units 2.mp3` replaces the police radio sound.
+- **Change:** `calling_all_units.ogg` is made again from it (the same file and sound name, `rc_dispatch`; nothing else changes). It is 8.0 s long, where the first was 1.3 s, with speech all the way through, so nothing is cut.
+- **Later the same day (director):** it starts where the voice starts: the first 1.84 s (radio static only) are cut; 6.16 s.
+- **Status:** Accepted
+
+### D-642 — Redline Zero: the metallic letters in red; the stage 1 boss's small turrets raised
+- **Decisions (director):** change the metallic text's palette so the letters are red. The small turrets of the stage 1 boss can't be seen (are they inside the model?).
+- **Font:** `gen_metal_font.py` takes a `hue` for a font: `metal_red` is the metallic sheet with every colour turned 212 degrees (its blues become reds, lifted in brightness, since red reads darker than blue). Redline Zero's `MSG_FONT` is `metal_red`; Tilt Breaker keeps the blue `metal`. Glyphs the sheet lacks fall back to `squadron` (orange), not the blue pixel font.
+- **Turrets:** they were half inside the superstructure: their red circles lie in a recess, lower than what is round them. They are bigger (0.85, were 0.6) and stand on posts 0.42 above their circles, like the bow turrets (D-617). The sim's barrel length for them follows (0.6).
+- **Status:** Accepted
+
+### D-643 — Redline Zero: the song ticker in the DMD font with its track number; a hit is an explosion; parked rotors turned; one alarm
+- **Decisions (director):** NOW PLAYING uses the DMD font and includes the track number. The sound when the player is hit is an explosion. The rotor blades of the landed helicopters are turned 45 degrees. Two alerts play when the hero goes down: the quick two-tone one goes, the alarm stays.
+- **Change:** the ticker is a `UI.label` (the DMD's dot font, 36 px, the DMD's orange): "NOW PLAYING: 2 - NAME", the number being the song's place in `SONGS`. A hit the shield takes plays one of the small explosions (`_boom(false)`), not the synth zap. The still rotors of the carrier's and the airfield's helicopters are at 45 degrees (an X over the body). `ss_alarm` keeps only its slow rising siren.
+- **Status:** Accepted
+
+### D-644 — Redline Zero: a sign for the barrel roll; the score on the TABLE
+- **Decisions (director):** `hurricane.png` shows that the barrel roll is ready: above the bombs' panel, level with the life icons and their size. The score is at the top right in the red metallic font, every figure the same width so it does not flicker.
+- **Change:** `roll_icon.png` (the picture at 256 px) is drawn 100 px, at the left, at the jets' height: lit when the roll is ready, a dark shape while it is not (pillar 6). The score is a right-aligned `metal_red` label (scale 2, the font's tabular version) under the song's line and the boss's bar; it shows in play only. The DMD keeps its score.
+- **Status:** Accepted
+
+### D-645 — Redline Zero: a smaller roll sign, shaded life icons, red lightning on the roll
+- **Decisions (director):** the roll sign looks too big next to the lives. The life icons look very flat: better shading. Red lightning (a shader) on the jet while it barrel rolls.
+- **Change:** the roll sign is 74 px (was 100: its picture fills its square, the jets fill about two thirds of theirs). `render_life_icon.py` renders the toy jet lit (Workbench studio light, cavity and curvature shading, a dark outline) where it was unlit. `roll_lightning.gdshader` is laid over the jet's meshes (`material_overlay`) for the roll's 0.9 s: thin forked arcs that jump 14 times a second, with a red glow at the edges. Not during the bomb's own roll.
+- **Status:** Accepted
+
+### D-646 — Redline Zero: painted clouds
+- **Decision (director):** the clouds are the director's sprites (`cloud1` to `cloud3`), not a new in-engine system (Claude's advice: they match the painted art, cost little and are safe in the browser).
+- **Change:** `cloud.gdshader` draws a texture (it was D-545's noise placeholder). Each cloud is one of the three at 768 px, flipped or not, turned up to 0.6 rad either way, 4.5 to 8 wide and 60 to 88 % solid, below the jets as before, with a faint dark copy of itself on the ground as its shadow. One in five is a high one: above the jets (y 3), 9 to 13 wide, 13 to 20 % solid, sliding down 1.3 u/s faster than the ground.
+- **Not done:** a tint by stage.
+- **Status:** Accepted
+
+### D-647 — Redline Zero: the P and S spheres show their letter
+- **Bug (director):** the pick-ups have a letter that tells them apart, and it could not be seen.
+- **Cause:** on the two spheres the letter is on the shoulder above the lens. With the lens straight up, the letter was on the far side of the curve, turned away from the camera (which looks from below the field).
+- **Fix:** the P and S spheres lean back 0.95 rad (`PICKUP_LEAN`), so the letter faces up with the lens under it. The missiles canister already lies with its window and M up; the bomb has no letter. Dev flag `--ss-drop=P,S,H` floats pick-ups 6 s into play, for looking at them.
+- **Status:** Accepted
+
+### D-648 — Redline Zero: lettered pick-ups drawn unlit
+- **Bug (director):** the scene's lighting makes the letter on the power-ups hard to see; draw them in albedo or cut the specular highlight.
+- **Fix:** the P and S spheres and the missiles canister are drawn unshaded (`_flat_lit`: their own textures, no light and no shine). The canister keeps its orange glow. The bomb (no letter) and the 1UP jet stay lit.
+- **Status:** Accepted
+
+### D-649 — Redline Zero: the director's island and tank hull; a pipeline for the remaining models
+- **Decisions (director):** better, textured models for all the remaining scenery and enemies (tanks, artillery, bosses), made with ComfyUI and Blender, from the racing game's sprites and the director's pictures. `island.glb` is the target quality for scenery and `tank.glb` (a hull without a turret) for enemy units; tanks use the existing turret.
+- **Done:** `isle.glb` (the director's island, 3.4 across) replaces the placeholder island. `tank_hull.glb` (1.15 long) replaces the placeholder tank, with the director's turret on its ring (`TURRETS["tank"]`), aimed like the gunboat's.
+- **Pipeline:** `scripts/tools/comfy_hunyuan3d.py <image> <out.glb>`: the shape from ComfyUI's own Hunyuan3D 2.1 nodes (background removed, on white), thinned in Blender (`thin_mesh.py`: voxel rebuild, then decimated to 40,000 faces), then painted by the texture half of the director's saved "Hunyuan3D 2.0 wrapper textured" workflow, turned into the API's format from `/object_info`. Both models are approved (D-035).
+- **Why not the saved workflow whole:** its shape model no longer loads (a KeyError in its image encoder), and the 2.1 shape has about 600,000 faces that the workflow's own reducer does not thin: unwrapping that froze ComfyUI (2026-11-29).
+- **Status:** Accepted (the generated models are not made yet)
+
+### D-650 — Redline Zero: kamikaze drones and a raider
+- **Decisions (director):** two quadcopter drones from one picture: a red one replaces the sidekicks' model; a blue one is a new enemy, small kamikaze units. A new mid-level enemy flies into the screen nose north and fires back from turrets on its body.
+- **Rules:** `drone`: 2 hp, 150 points, no gun; a swarm of six from the top (`drones` wave), each turning onto the jet at 1.9 rad/s and 3.7 u/s; one that has passed the jet flies on off the bottom. `raider`: 34 hp, 1,500 points, two medals; it comes up from behind, clear of the jet (it can not be flown into while it passes), holds at y -2.6 for 9 s swaying, its two turrets firing bursts of four back at the jet, then flies on off the top. Drones are in all three stages, raiders in stages 2 and 3. Claude's numbers.
+- **Models:** stand-ins (the second bandit, the heavy bomber) until theirs are made; the sidekicks keep their jets until the red drone is.
+- **Status:** Accepted
+
+### D-651 — Redline Zero: generated, textured models for the remaining enemies, bosses and scenery
+- **Decisions (director):** the anti-aircraft gun, the quadcopter (red for our sidekicks, blue for the kamikaze drones), the stage 3 boss and the raider from his four pictures; everything else that was still a placeholder made to the standard of his island and tank hull. Work on them until satisfied; the director was away, so the choices below are Claude's.
+- **Made with D-649's pipeline** (Hunyuan3D 2.1 shape, thinned, painted by the Hunyuan3D 2.0 texture nodes; seed 11 for all), then `prepare_shmup_jets.py` (turned, sized, thinned again, textures at 512 or 1024):
+  - from the director's pictures: `turret_aa` (the whole gun turns, on its ring), `drone_red` and `drone_blue` (one model; the blue one has its texture's hues turned 240 degrees), `wing_boss`, `raider_jet`;
+  - from the racing game's sprites: `palm_tree`, `tree_oak`, `pine_tree`, `cactus_tall`, `snow_pine`;
+  - from Qwen-Image pictures (prompts in `assets/CREDITS.md`): `fortress_boss`, `rocks`, `bunker_post`, `hangar_shed`, `ruin_block`, `ruin_tower`, `ruin_wrecks`, `snow_crag`, `snow_cabin`.
+- **Turrets:** the fortress and the wing no longer have turrets in their own mesh; the game mounts the director's turret on them (`TURRETS`): the wing's as before (middle and one on each wing), the fortress's on its tower and in its four corner pits. The fortress's guns in the sim moved to match (`gun` (0, 0), `side` (1.26, 1.26)).
+- **Sidekicks:** the red drone, 1.2 size (they were small copies of the jet).
+- **New options in the prepare script:** `tone` (lighter or darker), `sat` (greyer), `hue` (turned). The texture nodes return some models much darker than their picture (the fortress and the drone: lightened 1.7) and some too vivid (the rocks and ruins: greyed).
+- **Corrected:** the tank hull went in back to front in D-649 (the 6-view helper drew the top view mirrored); its engine grilles are now at the back and the turret ring is where the turret stands.
+- **Still placeholders:** the medal and the 1UP capsule.
+- **Status:** Accepted (for the director to look at; any model can be made again with another seed or picture)
+
+### D-652 — Redline Zero: painted ground, and three more stages (forest, ruined city, snowy mountains)
+- **Decision (director):** a forest level, a city in ruins and a snowy mountains level, using what the racing game has.
+- **Ground:** every land now has a tiling ground texture (Qwen-Image, seen from straight above; made to tile by `scripts/tools/prepare_shmup_ground.py`), laid at two sizes and angles so the repeat does not show, and shaded by the drawn features: dunes and the track (desert), the river and clearings (jungle), meadows and a dirt track (forest), an avenue with cross streets, broken up by rubble (city), drifts, blue hollows and bare rock (snow). The chunky texels are gone from the land (the sea is as it was). Sampled with `textureGrad`, the gradients taken outside the branches, so the browser's compiler accepts it (as D-600).
+- **Stages 4 to 6:** DEEP FOREST, FALLEN CITY, FROZEN PEAKS: faster, tougher and busier each time (`speed` 2.4 to 2.6, `tough` 1.7 to 1.9, `rate` 1.35 to 1.45), with drones and raiders throughout. Their bosses: the fortress again (800 hp), the wing (950) and a last fortress (1,100), with their attacks in another order.
+- **Scenery:** `LAND_PROPS` lists what stands on each land: oaks and pines in the forest (thick), ruined blocks, towers and burnt-out wrecks in the city, snowy pines (from the racing game's sprite), crags and cabins in the snow. A crash throws up grey dust in the city and white in the snow (`DUST`).
+- **Not done:** the clouds are the same on every land; no falling snow; the airstrip the jet lands on is the same on every land.
+- **Status:** Accepted (for the director to play)
+
+### D-653 — Redline Zero: DMD scenes for the game's events
+- **Decision (director):** DMD animations for every event of the game: low-resolution scenes of what is happening, with detailed elements.
+- **Scenes** (`games/shmup/dmd_anims.gd`, 21 of them): take-off from the carrier or a runway (with that land's scenery), each pick-up (the capsule taken, then what it gives: three gun streams, the shield closing, missiles away, drones falling in, a bomb on the rack, a spare jet), a medal spinning with its points, the bomb's climb and its blast along the ground, an empty bomb rack, a hit, a shield level bursting, the jet going down in a spin, power down, shield up, the boss warning (its shape coming out of the dark between hazard stripes), the boss's beam, the boss's death (the battleship sinks, the fortress falls in, the wing spins down), a flight shot down, a wingman lost, a big enemy destroyed with its points, the approach, the landing as it was rated (the wire, a long roll, a bounce, a go-round), and game over (the wreck burning at night, a parachute).
+- **Sprites:** the jet, carrier, bosses and enemies are dot sprites rendered from the game's own models (`scripts/tools/render_shmup_dmd.py`: Blender renders each 16 times too big, a second pass reduces it to dots, on or off, with dark paint lifted so it shows on a black DMD), in `assets/textures/shmup/dmd/`.
+- **Priority** (`PRIORITY`): 0 a hit, a medal, a roll, a kill; 1 pick-ups and losses; 2 bombs, the beam, a shield level; 3 take-off, warning, deaths, landing; 4 game over. A scene cuts in on a lower one, and on an equal one unless both are 0. The status display is back as soon as a scene ends.
+- **They replace** the DMD's flashed words for the same events (each scene carries its own words).
+- **Dev:** `--ss-dmd=<scene>[:kind]` plays one over and over; `--ss-dmd=sheet` saves four moments of each to `user://dmd_sheet/`.
+- **Status:** Accepted (for the director to look at)
+
+## D-654: NEON MAW, the fourth game (a well shooter) — 2026-11-29
+- **Context:** The director asked for a fourth game and left every choice to Claude: mechanics, look, scoring, modes. Same buttons, same screens. The name is a working title for the director to confirm.
+- **Decision:** `games/well/` (id `well`): a rider on the rim of a neon well; things climb out of it.
+- **Controls (2+1):** a flipper steps a lane round the rim (held: it keeps stepping); both flippers together FLIP to the lane opposite (a step made 0.12 s before is undone, so pressing both never drifts); LAUNCH is the DIVE. The gun fires by itself.
+- **The dive** is the game's own idea: the rider goes down its lane and back (0.8 s), smashes all in it for double points, takes the cores lying there, and clears rim walkers a lane each side as it surfaces. It needs a full charge (5.5 s; each core gives a tenth).
+- **Cores and the multiplier:** a thing shot leaves cores that sink; only a dive takes them. Each raises the multiplier (to x20); 7 s without one drops it by one; a death resets it. So shooting is safe and cheap, diving is where the score is.
+- **Enemies** (original names and shapes): crawler, weaver (changes lane), spitter (stops, lines up, spits bolts up the lane), twin (splits into two kids), mine (its blast sets off its neighbours: a chain, each worth more), dart (a warning, then very fast), brute (5 hits). One that reaches the rim walks round it to the rider. Each kind first appears in its own well (`FIRST_WELL`).
+- **Wells:** 16 shapes, closed and open, each its own colour; then round again, faster (`pace`). Every fifth has THE WARDEN: plates turn over the lanes, shots break a plate, a dive through the gap wounds the heart; it climbs, and strikes if it gets up.
+- **Scoring:** deep shots x1.5, dive kills x2, clear bonus 1,000 x well (doubled if no rider was lost), extra riders at 50,000, 200,000, 500,000 and each 500,000.
+- **Modes:** ARCADE (the operator's lives; the ranked table), RUSH (3 minutes, a death costs 6 s), IRON RIDER (one life). The last two keep their own best in the `well` config section and do not enter the high-score table.
+- **Look:** a real tube in 3D seen from over its rim, all drawn as light (lines as thin boxes with a dark fill, glow, a lane shader with screen-width lines); things deep down are drawn larger so they stay readable. Painted starfield behind.
+- **DMD:** 12 drawn scenes (`games/well/dmd_anims.gd`), with the same priority rule as D-653. **Sounds:** all built by `Synth`. **Music:** played from `assets/audio/music/well/` if the files are there (attract, play_1..3, boss, over); silent until the director makes them.
+- **Sim/view:** `sim.gd` is pure rules with an autopilot (`auto_input`) that plays the attract demo and the tests.
+- **Dev:** `--nm-skip-intro`, `--nm-auto`, `--nm-god`, `--nm-well=N`, `--nm-mode=`; dev runs save nothing.
+- **Status:** Accepted (name, look and balance for the director to judge)
+
+## D-655: Tilt Breaker: either player launches in 2P; three sounds replaced — 2026-11-29
+- **Context:** The director: in 2P let any player start by shooting the ball; the ion cannon, the not-enough-energy notice and the enemy explosions need better sounds, maybe Redline Zero's.
+- **Launch:** in 2P only the serving player's LAUNCH worked (D-285). Now either does; the one who presses becomes the server and the charge leaves from their own ship. The relaunch lock (D-344) and the alternating serve after a lost charge stay.
+- **Ion cannon** (the ship's, the boss's, the ray): a new built burn (crack, heavy saw, hiss) with Redline Zero's big-gun recording (`shot.ogg`) played low over it.
+- **Not enough energy:** Redline Zero's power-down recording (`powerdown.ogg`) replaces the two-tone beep.
+- **Enemy destroyed:** Redline Zero's explosions (`boom_1..3.ogg`, one at random, pitch varied) replace the built one.
+- **Status:** Accepted (for the director to hear)
+
+## D-656: Redline Zero: stage 3 thinned — 2026-11-29
+- **Context:** The director: stage 3 has too many planes at once, and with two or three bigger planes on top there is no room to move.
+- **Decision:** stage 3's script goes from 33 groups in 60 s to 23 in 68 s. One air group at a time (the paired V, line and heli groups are single now), never two bombers or a bomber and a raider together, 3 to 5 s clear round each big plane, no SPEED pick-up runs through a crowd. Its fire rate drops from 1.3 to 1.15. Toughness and the boss are unchanged.
+- **Status:** Accepted (for the director to play)
+
+## D-657: Redline Zero: the bomb wipes the screen — 2026-11-29
+- **Context:** The director: the bomb must clear everything on screen, bullets included, except bosses and the bigger planes.
+- **Was:** 16 damage to everything (D-609). From stage 2 on, toughness left helicopters, artillery and tanks alive.
+- **Decision:** the bomb kills every enemy on screen outright, whatever its hit points. Bosses take the boss damage as before; bombers, raiders and gunboats (`BOMB_SURVIVORS`) take the 16. Bullets were cleared already and still are. Enemies still high up in their dive (not yet in the fight) are untouched, as before.
+- **Status:** Accepted
+
+## D-658: Redline Zero: stages 4 to 6 thinned, small fast drones, tougher wingmen, a longer roll — 2026-11-29
+- **Context:** The director: after stage 3 there must never be more than two big planes arriving close together (two of the same together is fine); enemy drones half the size and 20% faster; the sidekicks' hit box smaller, three hits before they break, smoke on the last one; the roll's invulnerability twice as long, two flips with the lightning.
+- **Stages 4 to 6:** rewritten like stage 3 (D-656). A big plane (bomber, raider) comes alone or as a pair of the same kind at the same moment, one each side; the next big one is 9 s or more later (stage 3 keeps its own spacing, 11 s at least). Other groups are 2 s apart or more, the SPEED runs are out, the fire rate is 0.1 lower in each, and the stages run 72 to 74 s (were 58).
+- **Drones:** hit box and model half the size (0.135), speed 4.44 (was 3.7).
+- **Wingmen:** hit box half-size 0.16 (was 0.24); three hits (`KICK_HP`), 0.35 s apart at least; a hit throws a few pieces; on its last hit it trails dark smoke. A K capsule brings both back whole (2,000 points only if both were whole).
+- **Roll:** 1.8 s (was 0.9), two full turns, the red lightning all through it. Its 5 s cooldown still counts from its start.
+- **Status:** Accepted (for the director to play)
+
+## D-659: Redline Zero: the roll throws bullets back; double spirals on hard — 2026-11-29
+- **Context:** The director: the barrel roll should reflect enemy bullets towards the enemies; on hard, bosses double their spiral bullets.
+- **Roll:** an enemy bullet or shell that comes within 0.75 of the rolling jet becomes one of the jet's own shots (3 damage), aimed at the nearest enemy open to fire, or straight back the way it came if there is none. Shots may now fly down the screen too (their hit test is swept both ways).
+- **Hard:** a boss's spiral has twice the arms (2 to 4, 3 to 6 when enraged; the turret bosses' single arm gets a second, opposite). Easy and normal are unchanged.
+- **Status:** Accepted (for the director to play)
+
+## D-660: NEON MAW: the director's music — 2026-11-29
+- **Decision:** the six songs the director made from the D-654 prompts (`maw/*.m4a`) are in `assets/audio/music/well/`: attract (menus), play_1 to play_3 (a new one every two wells), boss (every fifth well), over (once, and it plays on after the game leaves).
+- **Status:** Accepted
+
+## D-661: Redline Zero: 2 s safe after a hit; rolls held by difficulty — 2026-11-29
+- **Context:** The director: 2 s of invulnerability after each hit; three cyclones (rolls) on hard, two on normal, one on easy.
+- **Hit:** `HIT_SAFE` is 2.0 s (was 0.5): the jet blinks and nothing hurts it. A lost jet's respawn time is unchanged.
+- **Rolls:** the jet holds up to 1, 2 or 3 rolls (easy, normal, hard), starting full. Each used one comes back after the 5 s cooldown, one at a time; a roll can't start while another is running. The TABLE shows a sign for each (lit or dark), the DMD a pip under its cyclone.
+- **Status:** Accepted (for the director to play)
+
+## D-662: NEON MAW: a boss every tenth well, one song between bosses — 2026-11-29
+- **Context:** The director: the songs change far too quickly to enjoy; keep one until the first boss, double the wells before the boss, then the boss song, then play_2.
+- **Decision:** THE WARDEN is in every tenth well (was every fifth). play_1 runs through wells 1 to 9, the boss song in well 10, play_2 through 11 to 19, boss, play_3, boss, then play_1 again. A boss well whose shape would be open is a ring instead.
+- **Status:** Accepted
+
+## D-663: Redline Zero: big planes wait for each other; drones have half the life — 2026-11-29
+- **Context:** The director saw four big planes at once in stage 6 (two bombers, two raiders): the pairs of D-658 were 11 s apart, but bombers that are not shot down stay longer than that. And enemy drones should have half the life.
+- **Decision:** the next bomber or raider in a stage's script does not come while one is still on screen: the script's clock stops until they are gone (20 s at most, so a stage can't stall). A pair written for the same moment still comes together. All stages. Drones: 1 hit point (was 2), before the stage's toughness.
+- **Status:** Accepted
+
+## D-664: Redline Zero: rolls come back slower on normal and hard — 2026-11-29
+- **Context:** The director: with two and three rolls held (D-661), the 5 s cooldown is too short on normal and hard.
+- **Decision:** a used roll comes back after 5 s on easy (as before), 8 s on normal, 10 s on hard. Still one at a time.
+- **Status:** Accepted (the figures are Claude's; for the director to tune)
+
+## D-665: Redline Zero: bosses drop a P at each third of their life — 2026-11-29
+- **Context:** The director: bosses need to release a P for each third of their life lost.
+- **Decision:** when a boss falls to two thirds and to one third of its hit points, a P capsule comes from it (kept inside the field). Two a boss: the last third is its end, and the stage is over.
+- **Status:** Accepted
+
+## D-666: Browser stalls: the warm-up now reaches Redline Zero and Neon Maw — 2026-11-29
+- **Context:** The director: the web version stops constantly when something new is about to appear.
+- **Measured** (`scripts/web_spikes.sh`, headless Edge, cold shader cache): Redline Zero compiled about 60 shader programs in its first two minutes of play (bullets, explosions, rings, scorch marks, pick-ups, sparks), each a stall, plus a 0.56 s stall in script when a new kind of enemy first came on.
+- **Cause 1 (shell):** the loading screen's warm-up (D-178) puts its copies on the camera's axis. Redline Zero's camera has an off-centre view (`set_frustum` with an offset), so every copy was outside it and never drawn: nothing was compiled. `Camera3D.project_position` is no help: for a frustum camera it leaves out the offset and reads the size as an angle. The copies now go in a grid in the middle of the real view, worked out by hand for a frustum camera.
+- **Cause 2 (shell):** a multimesh with no instances yet (bullets, smoke puffs) draws nothing as a copy. Its mesh and material are now also drawn as a plain mesh and as a one-instance multimesh; each loaded spatial shader gets a one-instance multimesh too (instanced draws have variants of their own under fog).
+- **Cause 3 (games):** Redline Zero and Neon Maw had no `warmup_nodes()` hook, so what they build only when it happens was first drawn in play. Redline Zero's now makes, through the game's own functions, every enemy and boss (with the red and fast flights), every pick-up, the rolling jet, each land's scenery, and each effect (hit, kill, bomb, beam, scorch, score pop-up). That also fills the cache of each model's paint colours, which was the stall in script (a texture read back from the graphics card). Neon Maw's makes a burst of sparks and a score label.
+- **Loading time:** a game may say it has no point or spot lights (`warmup_lights()` false: Redline Zero, Neon Maw); the warm-up then runs 8 frames, not 24, and compiles no light variants it will never use.
+- **Result** (same run, after the loading screen): Redline Zero 170 s of play, no frame over 80 ms and one shader compiled (was dozens); Neon Maw none; Tilt Breaker none over 80 ms. Loading is as long as before (Redline Zero about 27 s on a cold cache in this test, almost all of it the browser compiling shaders; a second visit uses the browser's cache).
+- **Not done:** Turbo Run still has three stalls in two minutes (2 s just after its loading screen, then 0.1 and 0.2 s): variants of its car shader and of things drawn instanced in fog. The package is 373 MB, which is the wait before the first screen.
+- **Tools:** `--log-spikes` now times frames by the clock (the engine caps `delta`, so every stall read as 133 ms). `?no-setup` skips the first-run controls setup. `web_spikes.sh` turns off the browser's throttling of hidden pages (it ran at one frame a second) and uses the graphics card.
+- **Status:** Accepted
+
+## D-667: Tilt Breaker: a second song for levels 1–10 and a boss song — 2026-11-29
+- **Context:** The director added `bgm2.m4a` (3:02), to play after the first song ends, and `boss.m4a` (3:13) for the boss levels, going back to the level music afterwards.
+- **Decision:** levels 1–10 play the first song once through, then the second, then the first again, and so on (`PAIR`). Boss levels (every tenth) loop the boss song. The level after a boss goes back to its own music: after level 10 that is the levels 11–20 song (D-362), after level 20 the pair, starting with the one the boss cut off.
+- **Files:** `assets/audio/music/breakout/tilt_breaker_3.ogg`, `tilt_breaker_boss.ogg` (M4A→MP3→OGG Vorbis q5).
+- **Status:** Accepted (for the director to hear)
+
+## D-668: Redline Zero: the wingmen's pick-up is the director's canister — 2026-11-29
+- **Context:** The director made a model with Hyper3D (three files in the asset inbox: a PBR model, a model with its lighting painted in, an emissive texture) and asked whether it can be the wingmen's pick-up (K).
+- **Checked:** a purple glass canister with a drone inside and a winged K on it; 1,974 triangles, 2048 textures. It stands on its end, so from above only its cap would show: it is laid on its back, window up, like the missile canister (D-623).
+- **Decision:** K is `drone_pickup.glb`, from the PBR file, drawn in its own colours (D-648) with a faint purple glow (0.45). K's colour for its pop-up, ring and DMD scene is purple now (was green). The capsule with a letter is left for any kind without a model.
+- **Not used:** the painted-light model (its picture is in the emission slot, which the flat drawing ignores) and the emissive texture (the PBR file does not use it; the glow does that job).
+- **Status:** Accepted (for the director to see)
+
+## D-669: Debug key I: one of each power-up — 2026-11-29
+- **Decision (director):** debug key I spawns one of each power-up item.
+- **How:** I emits `all_powerups`. Redline Zero drops P, S, K, B, H and L in a row above the jet (no medal: it is a score item). Tilt Breaker drops all eleven capsules in a row across the field, staggered in height. Neon Maw and Turbo Run have no power-up items.
+- **Moved:** the input monitor (D-069) was on I; it is on M now. U (the next power-up, one at a time) stays.
+- **Status:** Accepted
+
+## D-670: Redline Zero: the drones' rotors turn; the drone pod turns too — 2026-11-29
+- **Context:** The director: the new drone pick-up does not turn like the other pods; the drones' rotors (the wingmen's at least) do not move and need a rotor shader.
+- **Pod:** K turns slowly and throbs like the bomb, the missiles and the 1UP.
+- **Rotors:** `games/shmup/shaders/rotor.gdshader` draws two blades blurred into streaks over a faint disc round a dark hub. A flat quad with it sits over each of the four hubs of the quadcopter (`_drone_rotors`), for the wingmen and the enemy drones alike, the two diagonals turning opposite ways.
+- **The model's own blades** were modelled still and showed through the discs. `scripts/tools/cut_drone_blades.py` takes them off `drone_red.glb` and `drone_blue.glb` in place (everything between motor and blade tip round each hub, but for the arm; loose scraps under 30 faces). Run it after `prepare_shmup_jets.py` remakes those two files.
+- **Status:** Accepted (for the director to see)
+
+## D-671: Redline Zero: canisters turn on two axes, tanks drive, tracks in the sand — 2026-11-29
+- **Decision (director):** the capsule pick-ups rotate in two axes; the small tanks advance and make turns with their turrets on the plane; tanks, and bosses that touch the ground, leave tracks on the sand.
+- **Pick-ups:** the canisters (H, K and L) roll about their length as well as turning flat. The bomb turns as before.
+- **Tanks:** a tank drives the way its hull points at `TANK_SPEED` (0.7 u/s over the ground), steering up to `TANK_SWING` (0.75 rad) either side of straight down the screen, and away from the field's edge. The three of a group steer together (one `x0`), so they do not run into each other. The turret was already aimed apart from the hull.
+- **Tracks:** `track.gdshader`, a strip with two ridged bands, laid behind the hull every 0.3 u on the scenery node, so it slides away and is cleared with it. Only on desert ground. For the tank and the fortress (the one boss on the ground; the battleship is on water).
+- **Status:** Accepted (for the director to see)
+
+## D-672: Redline Zero: the hovercraft boss of stage 6; the bomb leaves a crater — 2026-11-29
+- **Decision (director):** `hovertank.glb` is the stage 6 boss: a gun in each of its four corner rings and the triple turret in the middle one. It hovers, so it leaves no tracks; a shader shows the snow blown out from under it. Where the hero's bomb goes off it leaves a big round crater with cinders, like the director's picture, animated, with smoke.
+- **Boss:** a new kind, `hovertank` (the last of `BOSSES`; stages 2 and 4 keep the fortress). The fortress's strength and attacks, its own size (half 1.3 x 2.15) and turret places. `turret.glb` in the corners, `tri_turret.glb` amidships. Its name on the warning is HOVER FORTRESS: a working name, for the director to settle.
+- **Snow:** `snow_spray.gdshader`, a quad under the hull: streaks of powder racing out from its edge. White does not show on snow, so the streaks are edged in the blue-grey of snow in shadow. It is added after the hull's meshes are listed, so it does not flash when the boss is hit (the drones' rotor discs likewise).
+- **Crater:** the director's picture (`bomb_crater.png`, no alpha: the black round it is cut away in the shader), 7 across, on the scenery so it slides away. `bomb_crater.gdshader`: the red cracks pulse and cool over 14 s, smoke drifts over it; cinders and smoke puffs rise meanwhile (the burn system of D-594; the cinders are now `_cinders()`). None over sea or river.
+- **Status:** Accepted (for the director to see)
+
+## D-673: Redline Zero: a bigger crater; over water the bomb throws up a round wave — 2026-11-29
+- **Decision (director):** the crater is 25% bigger (8.75 across; 7 in D-672). Where the bomb hits water it makes a round, tall wave.
+- **Boss (director, same day):** the stage 6 hovercraft is 25% bigger too: 5.5 long (4.4 in D-672), with its turrets, their places, its hit box and its snow.
+- **Wave:** `bomb_wave.gdshader`, a quad on the water that goes by with it: a foaming crest rolling outwards (17 across in 2.6 s), the dark of its steep face ahead of it and its shadow behind, churned water inside, a boil of foam in the middle at first. Tall at the start, sinking as it spreads. Sea and the jungle river.
+- **Status:** Accepted (for the director to see)
+
+## D-674: Redline Zero: 1UPs past three jets; the crater flattens trees — 2026-11-29
+- **Context:** The director could not get past two jets in reserve whatever was picked up. That was the rule of D-629 (a 1UP gives a jet back, never more than the game started with).
+- **Decision:** a 1UP now always adds a jet, up to `LIVES_MAX` (5: four in reserve on the HUD). Supersedes that part of D-629. The drop odds of D-631 are unchanged: with all three jets no 1UP drops, so in play the extra jets come only from 1UPs picked up while one is still on screen or from the debug key.
+- **Decision (director):** the bomb's crater removes the trees it hits: trees, pines, palms and cacti within 0.8 of its radius. Rocks and buildings stay.
+- **Status:** Accepted
+
+## D-675: Redline Zero: stages half as long again, quiet before the boss, the airfield's edges — 2026-11-29
+- **Context (director):** the levels need to be 50% longer; there should be a stretch without enemies before each boss; the landing strips end very abruptly, sometimes straight into a river.
+- **Decision:** the scripts in `STAGES` stay as written; they are played through `Sim.stretched()`: the stretch from 30% to 80% of each script comes round a second time, mirrored left to right, and what followed it moves back, so the boss arrives 1.5 times later (87 to 111 s). A hand-written second half can replace this per stage later.
+- **Decision:** the boss comes `BOSS_QUIET` (10 s) after the last wave, and the flights from the sides (D-609) stop for those 10 s too.
+- **Decision:** round the airfield lies a ground quad (`strip_skirt.gdshader`): a ragged gravel border, and beyond each end of the runway an overrun of tarmac breaking up into the land.
+- **Decision:** the jungle's river bends round the airfield (`strip_gap` in the ground shader, the same sum in `_in_river`): from 16 units before the strip to 16 after, it swings out past the strip's right side. When the strip is placed ahead for a landing the bend eases in over 1.5 s.
+- **Status:** Accepted (for the director to see)
+
+## D-676: Redline Zero: the hit flash at half strength — 2026-11-29
+- **Decision (director):** the white flash on an enemy that is hit is half as bright (the overlay's alpha 0.3 to 0.15). Its length (0.05 s) is unchanged.
+- **Status:** Accepted
+
+## D-677: Redline Zero: a boss sinks as it blows up — 2026-11-29
+- **Decision (director):** a boss shot down no longer vanishes at once. Over `SINK_TIME` (3 s), while its explosions go off, a ship or ground boss goes down through the surface, heeling over; one in the air falls away below, nose down. It smokes as it goes, then is removed. It stays where it died (it does not slide off with the ground during the run to the landing).
+- **Status:** Accepted (for the director to see)
+
+## D-678: Redline Zero: a slanting wave-off, wider fortress tracks, ground bosses steer — 2026-11-29
+- **Decision (director):** a jet too far off the strip when it is committed (`LAND_LOCK`) is no longer put on the deck at the touch-down. Over the last of the approach it flies across to the deck's edge, nose slanted along its way (`WAVE_YAW` at most). It still counts as a missed landing.
+- **Decision (director):** the land fortress's tracks are wider: 4.3 across (was 3.5), each band 24% of that (was 9%).
+- **Decision (director):** a boss on the ground or the sea no longer slides sideways: its nose follows its way over the ground (its sway across, the scroll along), up to `BOSS_STEER` (0.45 rad). View only: the sim's hit box and gun positions stay square to the screen.
+- **Status:** Accepted (for the director to see)
+
+## D-679: Redline Zero: pick-ups carry their name — 2026-11-29
+- **Decision (director):** each pick-up has its name under its icon (the `SS_PU_*` strings), in the pick-up's colour with a white edge, moving with it.
+- **Status:** Accepted
+
+## D-680: Redline Zero: thrown-back bullets, no medals — 2026-11-29
+- **Decision (director):** a bullet thrown back by a roll goes straight back the way it came at twice its own speed, drawn as a solid red ball (`solid` in `bullet.gdshader`). Supersedes D-659's aim at the nearest enemy.
+- **Decision (director):** the point pick-ups (medals) are gone: nothing drops them any more. The medal code and its chain stay in the sim, unused.
+- **Status:** Accepted
+
+## D-681: Redline Zero: harder enemies in other colours — 2026-11-29
+- **Context (director):** use palette variations to make harder versions of normal enemies.
+- **Decision (proposal, for the director):** fighters, helicopters, tanks, artillery, drones and gunboats can spawn as a harder kind, painted black and gold: twice the hit points, fires 1.5 times as often, twice the score. Odds per enemy: 0 in stage 1, +10% each stage after, +25% each time round, 60% at most. Red power-up flights are never elite. One tier only; the numbers and the colours are open.
+- **Status:** Accepted (numbers and colours for the director to tune)
+
+## D-682: Redline Zero: narrower spread — 2026-11-29
+- **Decision (director):** the angled player shots fan out 10% less: 12 to 10.8 degrees (level 4), 10 to 9 and 22 to 19.8 (level 5).
+- **Status:** Accepted
+
+## D-683: Redline Zero: the jungle's and the forest's greens muted — 2026-11-29
+- **Decision (director):** the jungle and forest ground keep 70% of their colour and 92% of their light (`GREEN_KEPT`, `GREEN_LIGHT` in `ground.gdshader`). The river and the trees standing on the ground are unchanged.
+- **Status:** Accepted (the amount for the director to judge)
+
+## D-684: Redline Zero: the bomb's explosion is red — 2026-11-29
+- **Decision (director):** the bomb's blast is red: the director's blue sprite sheet is recoloured in `bomb_blast.gdshader` (its strongest channel to red, its white kept), its two rings of light are red, and the screen flash is warm white. The bomb itself, its pick-up and the HUD's bomb icons are still blue.
+- **Status:** Accepted
+
+## D-685: Redline Zero: the forest's pines brighter — 2026-11-29
+- **Context (director):** the small trees in the forest stage are very dark.
+- **Decision:** the pine model's materials are drawn 1.6 times brighter (`PROP_GAIN`, one shared brighter copy of each material). The oaks and the snow pines are unchanged.
+- **Status:** Accepted (the amount for the director to judge)
+
+## D-686: Redline Zero: a flying boss crashes and leaves a crater — 2026-11-29
+- **Decision (director):** a flying boss shot down no longer just falls away (D-677): over `CRASH_FALL` (2.2 s) it comes down, rolling, onto the ground under it, blows up there and leaves the bomb's crater (D-672), or its wave on water (D-673). Ships and ground bosses still sink as in D-677.
+- **Status:** Accepted (for the director to see)
+
+## D-687: Redline Zero: the raider crashes too; the snow crag's pink patches — 2026-11-29
+- **Decision (director):** the raider (the black jet that comes up from behind) goes down smoking and crashes when shot down, as the bomber does (D-598), instead of vanishing in its explosion.
+- **Decision:** the snow stage's crag had pink patches in its texture (`snow_crag_snow_crag_Image_0.png`, 3712 pixels): they are now the grey of the rock round them. The fix is in the extracted PNG; if the model is prepared again from its source the patches come back and the fix must be redone.
+- **Status:** Accepted
+
+## D-688: Redline Zero: the bomb is red; the 1UP's label black — 2026-11-29
+- **Decision (director):** the bomb's pictures are red, to go with its explosion (D-684): the HUD's bomb pips, the canister on the HUD's bomb panel (the panel's frame keeps its colours) and the bomb model's textures, all recoloured in place by `scripts/tools/redden_bomb.py` (blue pixels only; white and grey are kept). The glow on the bomb and on its pick-up is red, and the pick-up's label is red (it was yellow).
+- **Decision (director):** the 1UP pick-up's label is black with the white edge (its own colour is nearly white).
+- **Note:** if the HUD pictures or the bomb model are prepared again from their sources, `redden_bomb.py` must be run again.
+- **Status:** Accepted
+
+## D-689: Redline Zero: the bomber dives in nose first — 2026-11-29
+- **Context (director):** the bomber, shot down, crashed backwards.
+- **Decision:** its model sits tail first in its node, so the wreck's "forward" was its tail and its nose came up as it fell. A bomber's wreck now flies on the way its nose points and pitches nose down (`tail_first` in `_wreck_fall`). The raider and the player's jet are unchanged.
+- **Status:** Accepted
+
+## D-690: Shell: the game picker is a sliding row — 2026-11-29
+- **Context (director):** the main menu has no room for four games.
+- **Decision:** the games' logos are one row in a clipped strip, on every layout: the chosen game in the middle at full size, its neighbours smaller and dim to either side, the rest off the edges. The flippers slide the row one place (it goes round: after the last comes the first). Portrait keeps 700 x 540 for the chosen logo; landscape uses 580 x 410. Supersedes the stacked list (portrait) and the side-by-side row (D-255).
+- **Status:** Accepted (for the director to see)
+
+## D-691: Redline Zero: a thrown-back bullet is the bullet it was, colours changed over — 2026-11-29
+- **Decision (director):** supersedes D-680's solid red ball. A bullet thrown back by a roll keeps its shape and size (the fireball, or the bigger flashing shell) with its colours changed over: a coloured heart with white round it (`invert` in `bullet.gdshader`). Every kind is thrown back, bosses' and shells included; a thrown-back shell does twice the damage, and a bullet is caught by its edge, not its middle (its radius is added to `ROLL_REFLECT`). Beams are not bullets and are not thrown back.
+- **Status:** Accepted
+
+## D-692: Redline Zero: the bomb a deep red — 2026-11-29
+- **Context (director):** the red bomb (D-688) came out a washed-out pink/salmon.
+- **Decision:** `redden_bomb.py` now makes a deep red (next to none of the green and blue kept), and the HUD's bomb pictures were cut again from the director's source (`prepare_bomb_hud.py`) and recoloured with it. The bomb model's own materials are painted red (`BOMB_PAINT`) and its glow is a deeper red and weaker, so the grey metal no longer shows pink through it. The pick-up's label is unchanged.
+- **Status:** Accepted
+
+## D-693: Redline Zero: red shots, light blue bullets — 2026-11-29
+- **Decision (director):** the colours change sides. The jet's and the wingmen's shots are red (they were blue); the enemy's bullets are light blue (they were red); the flashing shells blink light blue and dark blue (they were red, orange and white). Thrown-back bullets (D-691) follow: a light blue heart with white round it. The missiles are unchanged.
+- **Status:** Accepted
+
+## D-694: Redline Zero: the bomb's blast a solid red — 2026-11-29
+- **Context (director):** the red blast (D-684) still looked washed out: salmon and white over the sea.
+- **Decision:** the blast is no longer added to the picture. It covers it (`blend_mix`): dark to bright red by the sheet's brightness, a yellow-white heart only where the sheet is white, its alpha from the sheet's brightness. The screen flash with it is weaker and red-tinted (0.6, was 0.85 and near white).
+- **Status:** Accepted (for the director to see)
+
+## D-695: Redline Zero: thrown-back bullets faster and red — 2026-11-29
+- **Decision (director):** a thrown-back bullet flies at four times the bullet's own speed (was twice, D-680), and is red where the enemy's is blue: a red heart with white round it; a thrown-back shell blinks red and dark red.
+- **Status:** Accepted
+
+## D-696: Redline Zero: the bomb's blast is the director's sheet, in red — 2026-11-29
+- **Context (director):** the solid red of D-694 lost the sheet's look; the director wants the sheet as painted, only red.
+- **Decision:** the sheet's colours are turned, not replaced: its blue channel is the red, and the little red it has (which makes its light blue light and its white white) becomes the green and, less, the blue. Deep blue is deep red, light blue is orange-red, white a warm white, and every gradation of the painting is kept. It still covers the picture by its brightness (D-694) so a bright sea does not wash it out. Supersedes the flat red of D-694.
+- **Status:** Accepted (for the director to see)
+
+## D-697: Redline Zero: the stage 2 boss is the director's desert tank — 2026-11-29
+- **Decision (director):** stage 2's boss is a new kind, `desert_tank`: the director's `desert_tank.glb` (3.8 long, 4.4 across), its main turret the director's `desert_turret.glb` on the middle ring, and a small turret on each of the four corner rings. The small turrets wear the turret's own skin in digital desert camouflage (`turret_desert_camo.png`, made by `scripts/tools/make_turret_camo.py`). The two smaller rings behind the main turret are left empty.
+- **Decision:** the old fortress stays as stage 4's boss (the director named stage 2 only). The desert tank takes the fortress's attacks, tracks (D-671, D-678), steering and DMD pictures. Its name on screen, `SS_BOSS_DESERT_TANK` = "DESERT CRAWLER", is a placeholder for the director.
+- **Note:** the turrets stand at the heights measured on the model (rings 0.94, the middle ring's floor 1.05). The camera looks from below the field, so anything placed too high leans up the screen off its ring.
+- **Status:** Accepted (for the director to see)
+
+## D-698: Redline Zero: the desert tank fires rockets — 2026-11-29
+- **Decision (director):** the desert tank's main turret is not an energy weapon. It fires the director's rocket (`rocket.glb`): fired and forgotten, it flies straight with a trail of smoke, and it can be shot down.
+- **Decision:** a rocket is an enemy kind (`rocket`: 2 hit points before the stage's toughness, 100 points), not a bullet, so the jet's shots, missiles and bomb destroy it and flying into it hurts like any collision. Because it is not a bullet, a barrel roll does not throw it back; the jet passes through it while rolling.
+- **Decision:** the desert tank's attacks are now: rockets one at a time from each launcher pod in turn, aimed at where the jet is (8 of them); the corner turrets' streams; a salvo of six rockets fanned out, three times; the corner turrets' streams again. The beam and the main turret's energy fans are gone from this boss. The corner turrets still fire energy bullets.
+- **Status:** Accepted (for the director to see)
+
+## D-699: Redline Zero: the crater's smoke without straight edges — 2026-11-29
+- **Context (director):** the smoke over the bomb's crater showed straight-edged, square patches.
+- **Decision:** the fault was the noise's hash in `bomb_crater.gdshader`: with the seed added inside `sin()`, two neighbouring cells did not get the same value for the corner they share, so the noise jumped along cell edges. It is replaced by a hash without a sine. The smoke is also three layers of noise, each turned from the last and bent by a slow swirl, instead of two multiplied.
+- **Note:** `bomb_wave.gdshader` has the same kind of hash; no fault has been seen there.
+- **Status:** Accepted
+
+## D-700: Redline Zero: the rocket turret turns; thrown-back bullets ease away; DRONES — 2026-11-29
+- **Decision (director):** the desert tank's rocket turret turns to the jet (the view only turned meshes named `turret...`; `desert_turret` is now one of them).
+- **Decision (director):** a thrown-back bullet's speed is a quarter less (3 times the bullet's own, was 4), and it starts very slowly beside the jet (5% of that) and reaches full speed in 0.45 s, quickening all the way.
+- **Decision (director):** the wingmen's pick-up is called DRONES (`SS_PU_K`). The DMD's "WINGMAN LOST" is unchanged.
+- **Status:** Accepted
+
+## D-701: Redline Zero: up and down, for a game started with UP held — 2026-11-29
+- **Decision (director):** if Redline Zero is started while UP is held on the controller, the jet moves up and down the screen as well as left and right.
+- **Decision:** UP is read when the game is picked in the menu (the stick or the D-pad), through a new `CabinetInput.lift_axis()`; it is an extra, not an action, and nothing needs it (D-007). It holds until the game is left. The keyboard has no part in it.
+- **Decision:** the jet's place down the screen is the sim's `player_y` (it was the constant `PLAYER_Y`, which is still its line otherwise). It goes from about the screen's middle to just above the HUD, at 7.5 u/s. Only in play: on the approach, on the deck, and for a new jet it goes back to its line. Enemies do not fire from closer than 2.2 below the jet's nose, so flying up does not put it at muzzles it cannot dodge.
+- **Dev:** `--ss-vertical` turns it on, `--ss-lift=<-1..1>` holds the stick.
+- **Status:** Accepted (limits and speed are proposals)
+
+## D-702: Redline Zero: artillery turrets turn slowly; the gold helicopter keeps its rotor — 2026-11-29
+- **Decision (director):** a land artillery turret cannot aim at the jet at once: its guns turn at 1.1 rad/s (about 63 degrees a second), and it fires where they point, not at where the jet is.
+- **Fix:** the harder (gold) helicopter showed as a flat gold disc: the tint was put on the rotor's see-through disc too. The rotor is left out of the tint (for the red flights as well).
+- **Status:** Accepted (the turning speed is a proposal)
+
+## D-703: Redline Zero: the desert tank's shots leave from its muzzles — 2026-11-29
+- **Context (director):** the second boss's rockets and bullets appeared well away from the rocket tubes and the turrets' tips.
+- **Cause:** the sim placed them on the ground under the turrets. The view looks down a slope from below the field, so a turret 1 to 2 units up on the hull is seen up to a unit further up the screen than the ground under it. And the hull's steering (D-678) was the view's alone: the sim's muzzles did not turn with it.
+- **Decision:** the sim's `_mount()` gives where a point of a ground boss is seen, from its place on the hull, its height, and the hull's steering. A boss's `gun_h` and `side_h` are those heights (desert tank: 1.82 for the pods, 1.14 for the corner turrets' barrels; measured from the models). The steering angle is now the sim's (`steer`); the view reads it. The main turret's aim is taken from the same point.
+- **Note:** only the desert tank has heights; the other bosses' muzzles were set by eye and are unchanged.
+- **Status:** Accepted
+
+## D-704: Redline Zero: the city's boss: a robot on a tracked base — 2026-11-29
+- **Decision (director):** the city stage (5) has its own boss: the director's tracked base (`tank_base_1.glb`), which drives up the stage steering left and right, with the director's robot (`mecha_top.glb`) standing in its ring: two vulcan cannons (quick, small bullets) and a blue laser on its shoulder. One attack is a quick sweep of bullets from left to right, a short pause, and a sweep back.
+- **Decision:** it is the boss kind `mecha_tank` (950 hit points, on land; it replaces the second flying wing). Its attacks, in turn: the sweep (13 bullets over 0.85 rad each side of straight down, 0.55 s pause, 13 back; the cannons fire in turn and the robot swings with them); both vulcans at the jet in a burst of 12; the beam, from the shoulder laser, in blue (the other bosses' beams stay red).
+- **Decision:** the robot takes time to turn (5 rad/s; `aim_rate`). An attack can hold a boss's aim (`aim_to`, `aim_t`). Its muzzles are placed with `_mount()` (D-703), from the models' measurements. The base's front is taken to be the end away from its radar.
+- **Open (director):** its name (`SS_BOSS_MECHA_TANK`, now IRON SENTINEL, a placeholder); its DMD picture is the fortress's; the base's four small domes do nothing.
+- **Status:** Accepted (for the director to see)
+
+## D-705: Redline Zero: a voice for the drones' pick-up — 2026-11-29
+- **Decision (director):** picking up the drones (K) plays the director's `drones_voice.mp3` (`voice_drones.ogg`), like the other pick-ups' voices (D-637, D-638).
+- **Status:** Accepted
+
+## D-706: Redline Zero: the city's boss is blown apart; its laser's charge — 2026-11-29
+- **Decision (director):** the city's boss does not sink (D-677): it explodes into pieces and leaves a crater. Kinds listed in `BLOWN_APART` are freed at once, with five bursts of bodywork and sparks over the hull, smoke, and the bomb's crater under it.
+- **Decision (director):** the charge of its laser is blue, smaller, and flows from in front of the cannon into its mouth: a second emitter (`_beam_em_blue`), small blue motes starting in a fan ahead of the muzzle and drawn in. The other bosses keep the ring of orange sparks.
+- **Status:** Accepted
+
+## D-707: Redline Zero: start at a stage's boss — 2026-11-29
+- **Decision (director):** the stage select can start a game directly at the stage's boss.
+- **Decision:** with only the flippers and LAUNCH (D-007) it is a third page of the menu, after the difficulty and the stage: FULL STAGE (first, so LAUNCH again plays as before) or BOSS FIGHT, with the boss's name under it. The jet takes off as usual; once it is in play the stage's script jumps to its boss (what `--ss-boss` did). The jet starts with what any new game has: no power-ups are given.
+- **Status:** Accepted
+
+## D-708: Redline Zero: a burst of energy where a shot strikes, not a flash — 2026-11-29
+- **Decision (director):** enemies no longer flash when the jet's shots hit them. Instead an impact is drawn where the shot struck, after the director's picture: a white heart, a blue splash thrown out to the sides, a spike running back the way the shot came, and drops.
+- **Decision:** it is a shader (`shot_impact.gdshader`) on a quad 2.8 across that lasts 0.3 s, each one seeded differently; it replaces the small explosion a hit had. It is drawn over the picture, not added to it (on bright ground the blue was lost). The sparks and pieces that fly off (D-553) and the hit sound stay.
+- **Note:** the flash's code is still there (`rec.flash`), unused by shots.
+- **Status:** Accepted (size, time and colours are proposals)
+
+## D-709: Redline Zero: the shot's impact is red — 2026-11-29
+- **Decision (director):** the burst where a shot strikes (D-708) is red, like the jet's shots: deep red at its edges, a lighter red in its thick, white at its heart.
+- **Status:** Accepted
+
+## D-710: Redline Zero: a boss holds its course for the first 5 s — 2026-11-29
+- **Context (director):** the battleship came in straight and began to turn the moment the fight started, at once and at full rate, which looked odd.
+- **Decision (director):** a boss starts to sway (and so to turn) 5 s into the fight (`BOSS_STRAIGHT`), and eases into it over 2.5 s. It applies to every boss, not only the battleship.
+- **Status:** Accepted
+
+## D-711: Redline Zero: a voice with the boss's warning — 2026-11-29
+- **Decision (director):** the director's `warningx3.mp3` plays with a boss's warning, cut after its third "warning" (the recording says it four times). It plays together with the alert sound (D-635), which stays.
+- **Status:** Accepted
+
+## D-712: Redline Zero: the desert tank drives the way its tracks run — 2026-11-29
+- **Context (director):** the desert tank's track wheels ran across the way it drove and across the marks it left on the sand: it was driving sideways.
+- **Cause:** D-697 guessed the model's front; it was a quarter turn out.
+- **Decision:** the model is prepared again with its tracks along its way (`prepare_shmup_jets.py`: front -X, 4.08 long, which keeps its size). Its rings were measured again: the main turret at its middle, the corner turrets at (+-1.2, +-1.22); its hit box is 1.77 x 2.04 (half sizes); its marks on the sand are 2.9 apart, under its tracks. Which end is its front is still a guess.
+- **Status:** Accepted
+
+## D-713: Redline Zero: "eject, eject" when the jet goes down — 2026-11-29
+- **Decision (director):** the director's `eject_voice.mp3` plays twice in quick succession when the player's jet is crashing. The word is cut from its recording and put twice in one sound (`voice_eject.ogg`, 1.36 s), played when the jet is shot down.
+- **Status:** Accepted
+
+## D-714: Redline Zero: "eject" three times, with the alert — 2026-11-29
+- **Decision (director):** when the jet is shot down "eject" is said three times (it was twice, D-713; `voice_eject.ogg` is now 2.04 s), and the alert of a boss's warning (`ss_warning`, D-635) plays with it.
+- **Status:** Accepted
+- **Addendum (same day):** the jet going down already had an alarm (D-599, a quiet synth tone). The boss warning's alert takes its place, so only one alarm plays; like the old one it stops when the wreck comes down.
+- **Addendum 2 (same day, director):** the synth alarm (D-599) is back and the boss's alert is not used here: the jet going down has the synth alarm and "eject" three times.
+
+## D-715: Redline Zero: the canister pick-ups are one plain capsule, by colour — 2026-11-29
+- **Context (director):** the missiles', drones' and bomb's pick-ups were too detailed to recognise at the size they are drawn.
+- **Decision (director):** all three use the director's `capsule.glb` (blue as made), its texture's hue turned to each pick-up's colour: orange for the missiles (H), purple for the drones (K), red for the bomb (B). The textures are made by `scripts/tools/make_capsule_hues.py`; grey metal is unchanged by it.
+- **Decision:** the capsule lies flat with its emblem up and turns slowly; it no longer rolls about its length (the emblem would turn away) and has no glow laid over it. The old models (`missile_pickup`, `drone_pickup`) are unused but kept; the bomb's model is still the bomb that is dropped and the HUD's icon.
+- **Status:** Accepted
+
+## D-716: Redline Zero: the desert tank's marks lie under its tracks — 2026-11-29
+- **Context (director):** after D-712 the marks on the sand were closer together than the tank's tracks.
+- **Cause:** `TRACK_WIDTH` is the whole strip's width, from one mark's outer edge to the other's; D-712 gave it the distance between the tracks' middles.
+- **Decision:** 3.85 (was 2.9): the tracks' outer edges, measured on the model.
+- **Status:** Accepted
+
+## D-717: Redline Zero: less time safe after a hit; the jet's missiles are the rocket, in white — 2026-11-29
+- **Decision (director):** the jet is safe for a quarter less time after a hit: 1.5 s (`HIT_SAFE`, was 2). The time safe for a new jet and after a bomb is unchanged.
+- **Decision (director):** the jet's homing missiles use the rocket's model (the desert tank's, D-698) with a white texture (`rocket_white.png`, made by `scripts/tools/make_rocket_white.py`: the model's texture with its colour taken out, lifted towards white), at 0.8 of the boss's size. They were flat drawn darts. Their smoke is unchanged.
+- **Status:** Accepted
+
+## D-718: Redline Zero: the DMD's scenes brought up to date — 2026-11-29
+- **Context (director):** do any animations need updating? All of `dmd_anims.gd` was read against what has changed since D-653.
+- **Changed:** the bomb's blast is red, and the bomb itself (D-684, D-688; they were blue); the jet's fire is red and white (D-693; it was yellow) in the power up, power down and flight-down scenes; a boss's beam is red, the robot's blue (D-704; all were blue); the desert tank, the robot on its base and the hovercraft have their own dot sprites (`render_shmup_dmd.py`, which can now stand one model on another and render only named sprites; the first two wore the fortress's, the hovercraft the battleship's, and it was drawn in the air); the robot's boss is blown apart in its last scene (D-706), not let down.
+- **Left as they are:** the medal's scene (no longer played: D-680 took the point pick-ups out); "WINGMAN LOST" (for the director: DRONE LOST?); the pick-up's capsule (a disc with its letter).
+- **Status:** Accepted
+
+## D-719: Redline Zero: its own loading screen — 2026-11-29
+- **Context (director):** the game needs a good loading screen (it had the plain one: a pinball bouncing).
+- **Decision:** like Turbo Run's (D-240), a little scene in dots, on the DMD and as a big dot panel on the TABLE under the game's logo: the jet rides over the sea past drifting clouds; three bandits come in from the right one after the other, its red fire reaches each, and it blows up; then again (6 s). The jet and the bandits are the DMD's own sprites of the game's models (D-653). Progress is a flight home: a dashed route that lights up, a little jet flying along it, the carrier at its end.
+- **Status:** Accepted (a proposal for the director to see)
+
+## D-720: Redline Zero: the river comes in from the side — 2026-11-29
+- **Context (director):** the jungle's river began right at the desert's edge, cut off.
+- **Decision (director):** it starts off the screen and turns north. A little way into the jungle (7 units past its edge) the river comes in from off the left and curves round to its course; before the jungle ends it curves away off the right the same way. The curve is a hyperbola in the ground's shader (`river_span`: where the jungle begins and ends), its width measured across it; `_in_river()` in the game is the same curve, so wrecks and craters still know water from land.
+- **Status:** Accepted
+
+## D-721: Redline Zero: faster enemy bullets; a harder stage 4 boss — 2026-11-29
+- **Decision (director):** every enemy bullet is 5 % faster, and 2 % faster again for each stage before the one being played (stage 1: x1.05; stage 6: x1.05 x 1.10). A game started at a later stage has that stage's speed.
+- **Decision:** the stage 4 boss (the fortress) was too easy (director): 1000 hit points (was 800), and the spiral joins its attacks, twice a round. The numbers are a proposal.
+- **Status:** Accepted
+
+## D-722: Redline Zero on one screen: the DMD over the top of the play area, no BACKGLASS — 2026-11-29
+- **Decision (director):** on a landscape single screen the DMD is drawn at the top of the play area, 70 % of its width, centred, 75 % solid; the BACKGLASS is not drawn at all. What the game shows at the top (the boss's bar, the radar, the score, the song's title) moves down clear of it.
+- **Decision:** it is an option of the side-panel layout (`Screens.want_dmd_over_play(true)`; D-265), which only Redline Zero asks for: Tilt Breaker and the others keep the DMD and the BACKGLASS in the panels beside the play area. `Screens.dmd_over_px()` tells the game how much of its top is covered, in px of a 1080-wide play area. The spaces beside the play area are empty. A portrait single screen and the cabinet's three screens are unchanged.
+- **Status:** Accepted
+
+## D-723: the DMD over the play area is see-through — 2026-11-29
+- **Context (director):** the DMD over Redline Zero's play area (D-722) was solid: its shader writes its own alpha, so the 75 % set on its box did nothing.
+- **Decision:** `dmd_dots.gdshader` has `solid`: how solid the panel is where no dot is lit. Lit dots stay fully solid, so the figures do not fade with the panel. D-722's layout sets it to 0.75; everywhere else it is 1.
+- **Status:** Accepted
+
+## D-724: Redline Zero: the alarm sounds while the jet smokes — 2026-11-29
+- **Decision (director):** while the jet's wings burn and smoke (its shield nearly gone, D-563), the cockpit's alarm (the crash's synth alarm, D-599) plays over and over, until it crashes or wins a shield back. It stops at once then; the crash starts its own alarm and the EJECT voice as before.
+- **Status:** Accepted
+
+## D-725: Redline Zero: brighter rocks — 2026-11-29
+- **Context (director):** the group of three rocks (at sea, and in the desert, jungle and forest) was too dark, nearly black-brown.
+- **Decision:** its colour is raised 1.9 times, the way the pines were (D-685). The figure is a proposal.
+- **Status:** Accepted
+
+## D-726: Redline Zero: brighter models; a destroyed boss is carried down the screen — 2026-11-29
+- **Context (director):** many models are lit too dark (enemy jets, stealth bombers, helicopters, turrets). And a destroyed boss stopped moving but kept its place on the screen while the ground ran on under it.
+- **Decision:** the scene's light is raised for everything lit: ambient 0.95 (was 0.6), the sun 1.05 (was 0.9). The rocks' own gain (D-725) comes down to 1.5 with it. Figures are a proposal.
+- **Decision (director):** a destroyed boss moves down the screen with the ground from the moment it dies, while it sinks; one from the air comes down onto the ground as it runs by, and its crater is left there.
+- **Status:** Accepted
+
+## D-727: Redline Zero: a strip of lights marks the perfect landing — 2026-11-29
+- **Decision (director):** a strip of lights on the deck (the carrier's and the airstrip's) shows where a perfect landing is; they light up one after the other.
+- **Decision:** nine green lights along the line of the landing spot, from astern up to it, shown during the approach only; a run of light goes up them towards the spot, about one pass every 0.85 s. Count, spacing, colour and speed are a proposal.
+- **Status:** Accepted
+
+## D-728: Redline Zero: the bomber dives in from high up — 2026-11-30
+- **Decision (director):** the stealth bomber is first seen half way up the screen, high above (big, nose down), and dives quickly (1.1 s) to its place three quarters of the way up the screen (`BOMBER_HOLD_Y` -4.0; was -2.2, coming down from the top edge). Out of the fight while it dives, like the diving fighters (D-583). Then it flies slowly on ahead as before (D-627).
+- **Note:** "75 %" is read as three quarters up from the bottom; from the top it would be on the jet.
+- **Status:** Accepted
+
+## D-729: Redline Zero on one landscape screen: the whole field, no radar — 2026-11-30
+- **Decision (director):** on a landscape single screen the play area covers the whole width of the field (13.5 x 16), not the 9-wide slice that follows the jet, and the radar is gone (everything is on screen). The sim's `view_half` is the field's half width then, so the view does not pan and enemies anywhere across it are "on screen" (they fire). The HUD keeps its size and goes to the wider field's corners; the DMD over it (D-722) is 70 % of this wider area.
+- **Unchanged:** the cabinet and a portrait screen: the 9:16 slice and the radar.
+- **Status:** Accepted
+
+## D-730: Redline Zero on one screen: the DMD at the bottom, between the HUD's panels — 2026-11-30
+- **Decision (director, from a marked-up picture):** on a landscape single screen the DMD lies at the bottom middle of the play area, between the bombs' panel and the shield's (38.5 % of the play area's width, a small gap to the bottom edge), and is more see-through: 40 % solid where no dot is lit (was 75 %). Supersedes D-722's place at the top; the boss's bar, the score and the song's title are back at the top.
+- **Status:** Accepted
+
+## D-731: Redline Zero: the stage 4 boss is the director's gunship — 2026-11-30
+- **Context (director):** `heliboss.glb`, a helicopter with room for a small turret on each wing and no rotor (to be drawn by a shader), replaces one of the repeated bosses.
+- **Decision:** it replaces the second fortress (stage 4, the forest): the last boss left from D-652's repeats, and the one the director found too easy. Kind `heli_boss`, an air boss over the forest, nose towards the jet (the other bosses travel our way): 1000 hit points and the fortress's attacks (D-721): its nose gun fires the fans and the beam, the small turret in the ring at each wing tip the streams. 5 units long. Shot down, it comes down and leaves a crater (D-686).
+- **Rotor:** `rotor.gdshader` (the drones', D-670) with two new uniforms, `blades` (4) and `strength`, on a 5.4-wide disc over its mast.
+- **Open (the director's):** its name ("STORM GUNSHIP" is a placeholder); whether it should be another stage's boss; its attacks are the fortress's, not its own yet. The fortress's model and code stay, unused.
+- **Status:** Accepted
+
+## D-732: Redline Zero: the helicopters' sound — 2026-11-30
+- **Decision (director):** `helicopter.mp3` loops while the gunship is there; the other helicopters use it too, at low volume (-19 dB against -5 dB; one loop however many there are). It fades in and out.
+- **Status:** Accepted
+
+## D-733: Redline Zero: the gunship side-slips and keeps its nose on the jet — 2026-11-30
+- **Decision (director):** the gunship makes sideways evasive moves while it targets the player. It does not sway like the other bosses: every 1 to 2 s (sooner when half shot) it slips quickly to a spot 2.2 to 4 units to one side of the jet, away from it when the jet is in line; it leans into the slip. Its nose turns to follow the jet (2.2 rad/s), and its nose gun and wing turrets fire where the nose points (the sim turns their mounts with it). It holds still, nose down the screen, while its beam is on. As for every boss, not for the first 5 s (D-710).
+- **Status:** Accepted (the figures are a proposal)

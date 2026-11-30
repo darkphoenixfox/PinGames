@@ -35,6 +35,8 @@ func _initialize() -> void:
 	test_racer_roadblock()
 	test_shmup_sim()
 	test_shmup_field()
+	test_shmup_bomb_wipe()
+	test_well_sim()
 	test_music_files()
 	test_setup_wizard()
 	test_window_places()
@@ -879,6 +881,14 @@ func test_breakout_difficulty(Sim) -> void:
 	tp.step_two(1.0 / 60.0, [false, false, false, 0], [false, false, false, 0])
 	check(tp.balls_left == lives - 1 and tp.server == 1 and tp.player_get(1, "padup") == "",
 		"2P: a drain costs a shared life, ends both power-ups and passes the serve")
+	# D-655: the serve is player 2's, but player 1 may launch too: from their own ship.
+	for i in int(3.0 * 60.0):
+		tp.step_two(1.0 / 60.0, [false, false, false, 0], [false, false, false, 0])
+	check(tp.state == Sim.State.SERVE and tp.server == 1, "2P: the ball waits on player 2's ship")
+	tp.step_two(1.0 / 60.0, [false, false, true, 0], [false, false, false, 0])
+	check(tp.state == Sim.State.PLAY and tp.server == 0
+		and absf(tp.ball_pos.x - float(tp.player_get(0, "paddle_x"))) < 0.5,
+		"2P: the other player may launch, from their own ship (D-655)")
 	n.set_difficulty("hard", 3)
 	check(n.balls_left == 2 and n.balls_total == 2 and n.ball_speed == 10.0 and n.level == 1, "picking later keeps the level")
 
@@ -1614,6 +1624,263 @@ func test_setup_wizard() -> void:
 
 ## D-362: every radio station has a song, a title, a credit, a frequency and
 ## a join point, and both of Tilt Breaker's gameplay tracks are there.
+func test_shmup_bomb_wipe() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	# D-665: a boss lets go a P at each third of its life lost.
+	var bp = Sim.new()
+	bp.setup(3)
+	bp.pickups.clear()
+	var fake := {"id": 1, "kind": "battleship", "boss": true, "entering": false, "hp": 300, "max_hp": 300, "flash": 0.0,
+		"pos": Vector2(0, -3), "score": 0, "ground": true, "medals": 0, "group": 0}
+	bp.enemies.append(fake)
+	bp._hurt(fake, 99)
+	var p0: int = bp.pickups.size()
+	bp._hurt(fake, 2)
+	var p1: int = bp.pickups.size()
+	bp._hurt(fake, 100)
+	check(p0 == 0 and p1 == 1 and bp.pickups.size() == 2 and str(bp.pickups[0].kind) == "P",
+		"D-665: a boss drops a P at each third of its life lost (%d, %d, %d)" % [p0, p1, bp.pickups.size()])
+	# D-663: stage 6 played with nothing shot down: never more than two big planes at once.
+	var bg = Sim.new()
+	bg.setup(3, "hard", 6)
+	bg.god = true
+	var most := 0
+	for i in 60 * 70:
+		bg.step(1.0 / 60.0, false, false)
+		var n := 0
+		for e in bg.enemies:
+			n += 1 if str(e.kind) in Sim.BIG_KINDS else 0
+		most = maxi(most, n)
+	check(most == 2, "D-663: stage 6: at most two big planes on screen (%d)" % most)
+	# D-658: big planes come alone or as a pair of one kind at one moment, then 9 s without another.
+	for si in Sim.STAGES.size():
+		var last_t := -99.0
+		var last_kind := ""
+		var ok := true
+		for wv in Sim.STAGES[si].waves:
+			if str(wv[1]) in ["bomber", "raider"]:
+				var t := float(wv[0])
+				var pair: bool = is_equal_approx(t, last_t) and str(wv[1]) == last_kind
+				ok = ok and (pair or t - last_t >= (9.0 if si >= 2 else 0.0) or si < 2)
+				if si >= 2 and not pair and t - last_t < 4.0:
+					ok = false
+				last_t = t
+				last_kind = str(wv[1])
+		check(ok, "stage %d: its big planes are spaced out (D-658)" % (si + 1))
+	var b = Sim.new()
+	b.setup(3)
+	b.enemies.clear()
+	for k in ["fighter", "heli", "tank", "artillery", "drone", "bomber", "raider"]:
+		var e: Dictionary = b._spawn(k, Vector2(0.0, -2.0), "line")
+		e.hp = int(e.hp) * 3   # a late stage's toughness
+		e.entering = false
+	b.bullets.append({"id": 9000, "pos": Vector2(0, 0), "vel": Vector2(0, 1), "r": 0.1, "kind": 0})
+	b._bomb_blast()
+	var left := []
+	for e in b.enemies:
+		left.append(str(e.kind))
+	left.sort()
+	check(left == ["bomber", "raider"] and b.bullets.is_empty(),
+		"D-657: a bomb wipes bullets and all but the big ones, however tough (%s left)" % [left])
+
+
+func test_well_sim() -> void:
+	var Sim = load("res://games/well/sim.gd")
+	var dt := 1.0 / 60.0
+	# Every well has the right number of rim points, all different, inside the frame.
+	for i in Sim.WELLS.size():
+		var def: Array = Sim.WELLS[i]
+		var pts: PackedVector2Array = Sim.web_points(str(def[0]), int(def[1]), bool(def[2]))
+		var apart := true
+		var inside := true
+		for a in pts.size():
+			inside = inside and pts[a].length() < 1.5
+			for b in a:
+				apart = apart and pts[a].distance_to(pts[b]) > 0.08
+		check(pts.size() == int(def[1]) + (0 if bool(def[2]) else 1) and apart and inside,
+			"well %s: %d rim points, apart and inside" % [def[0], pts.size()])
+	var w = Sim.new()
+	w.setup(3)
+	check(w.phase == "intro" and w.lanes == 12 and w.closed, "well 1: a closed ring of 12, with an intro")
+	w._wave = [[9999.0, "crawler", 0]]   # (nothing comes up, and the well is not clear)
+	# Steps: one a press, round the ring; held, it keeps going.
+	w.step(dt, true, false, false)
+	check(w.lane == 11, "a press to the left steps one lane, round the ring (lane %d)" % w.lane)
+	for i in 30:
+		w.step(dt, true, false, false)
+	check(w.lane < 9, "held, it keeps stepping (lane %d)" % w.lane)
+	w.step(dt, false, false, false)
+	# FLIP: both together, to the lane opposite; the first button's own step is undone.
+	w.lane = 2
+	w.step(dt, false, true, false)
+	w.step(dt, true, true, false)
+	check(w.lane == 8, "both flippers: the lane opposite the one it was in (lane %d)" % w.lane)
+	w.step(dt, false, false, false)
+	for i in 120:
+		w.step(dt, false, false, false)
+	check(w.phase == "play", "the intro ends by itself")
+	# A crawler in its lane is shot (the gun fires by itself), leaves a core; a dive takes it.
+	w.enemies.clear()
+	w.cores.clear()
+	var c: Dictionary = w._add_enemy("crawler", w.lane, 0.5)
+	var killed := false
+	for i in 60:
+		w.step(dt, false, false, false)
+		for e in w.events:
+			killed = killed or (e[0] == "enemy_dead" and e[1] == c.id)
+	check(killed and w.cores.size() == 1 and w.score == 100, "its own gun kills a crawler: 100, and a core (score %d)" % w.score)
+	w.dive = 1.0
+	w.step(dt, false, false, true)
+	check(w.dive_t >= 0.0, "LAUNCH with a full charge: a dive")
+	for i in 60:
+		w.step(dt, false, false, false)
+	check(w.cores.is_empty() and w.mult == 2 and w.dive_t < 0.0, "the dive takes the core: multiplier 2 (%d)" % w.mult)
+	# The multiplier runs down.
+	for i in int(Sim.MULT_HOLD / dt) + 5:
+		w.step(dt, false, false, false)
+	check(w.mult == 1, "no core for a while: the multiplier drops")
+	# No charge: no dive.
+	w.dive = 0.2
+	w.step(dt, false, false, true)
+	check(w.dive_t < 0.0, "no dive without a full charge")
+	w.step(dt, false, false, false)
+	# A crawler that reaches the rim walks round it to the rider, and that costs a life...
+	w.enemies.clear()
+	w.safe_t = 0.0
+	var far: int = (w.lane + 3) % w.lanes
+	var walker: Dictionary = w._add_enemy("crawler", far, 0.01)
+	var lives0: int = w.lives
+	for i in 240:
+		w.step(dt, false, false, false)
+		if not w.alive:
+			break
+	check(str(walker.state) != "rim" and w.lives == lives0 - 1 and not w.alive,
+		"a rim walker reaches the rider: a life (%d -> %d), and it falls back in" % [lives0, w.lives])
+	for i in 240:
+		w.step(dt, false, false, false)
+	check(w.alive and w.dive == 1.0, "the rider is back, with a full charge")
+	# ...unless the rider surfaces from a dive beside it.
+	w.enemies.clear()
+	w.safe_t = 0.0
+	w.dive = 1.0
+	var beside: Dictionary = w._add_enemy("crawler", (w.lane + 1) % w.lanes, 0.0)
+	beside.state = "rim"
+	beside.t = 9.0
+	beside["life"] = 9.0
+	w.step(dt, false, false, true)
+	var burst := false
+	for i in 70:
+		w.step(dt, false, false, false)
+		for e in w.events:
+			burst = burst or (e[0] == "enemy_dead" and e[5] == "burst")
+	check(burst and w.alive, "surfacing from a dive clears the rim walker beside it")
+	# A mine sets off what is round it, and another mine.
+	w.enemies.clear()
+	w.cores.clear()
+	w.mult = 1
+	var s0: int = w.score
+	w._add_enemy("mine", w.lane, 0.5)
+	w._add_enemy("crawler", (w.lane + 1) % w.lanes, 0.55)
+	w._add_enemy("mine", (w.lane + 1) % w.lanes, 0.4)
+	w._add_enemy("crawler", (w.lane + 2) % w.lanes, 0.45)
+	w._add_enemy("crawler", (w.lane + 5) % w.lanes, 0.5)
+	var chain := 0
+	for i in 40:
+		w.step(dt, false, false, false)
+		for e in w.events:
+			if e[0] == "chain":
+				chain = e[1]
+	check(chain == 3 and w.enemies.size() == 1 and w.score - s0 == 100 + 200 + 300 + 400,
+		"a mine's blast chains: 3 more go, each worth more (%d, +%d)" % [chain, w.score - s0])
+	# A twin splits in two.
+	w.enemies.clear()
+	w._add_enemy("twin", w.lane, 0.5)
+	for i in 30:
+		w.step(dt, false, false, false)
+	var kids := 0
+	for e in w.enemies:
+		kids += 1 if str(e.kind) == "kid" else 0
+	check(kids == 2, "a twin shot: two kids, one each side (%d)" % kids)
+	# A bolt coming up the rider's lane costs a life; stepping aside does not.
+	w.enemies.clear()
+	w.safe_t = 0.0
+	w.bolts.append({"id": 9000, "lane": w.lane, "z": 0.05})
+	w.step(dt, false, true, false)
+	for i in 10:
+		w.step(dt, false, false, false)
+	check(w.alive, "stepping out of a bolt's lane saves the rider")
+	# The well clears when its wave is out and dead; the next well is another shape.
+	w._wave.clear()
+	w.enemies.clear()
+	var cleared := false
+	for i in 30:
+		w.step(dt, false, false, false)
+		for e in w.events:
+			cleared = cleared or e[0] == "well_clear"
+	check(cleared and w.phase == "warp", "wave out and dead: the well is clear, and it warps")
+	for i in int(Sim.WARP_TIME / dt) + 5:
+		w.step(dt, false, false, false)
+	check(w.well == 2 and w.lanes == int(Sim.WELLS[1][1]), "the next well")
+	# The boss: plates in the way; a dive on a plate breaks it, a dive in a gap wounds it.
+	var b = Sim.new()
+	b.setup(3, "arcade", Sim.BOSS_EVERY)
+	check(not b.boss.is_empty() and b._wave.is_empty(), "every tenth well has a boss, and no wave")
+	for i in 100:
+		b.step(dt, false, false, false)
+	b.boss.spawn_t = 999.0
+	b.boss.turn = 999.0   # it stands still for the test
+	b.enemies.clear()
+	var hp0: int = b.boss.hp
+	var plate: int = b._plate_at(b.lane)
+	for i in 120:
+		b.step(dt, false, false, false)
+	check(int(b.boss.plates[plate]) == 0, "its own gun breaks the plate over the lane")
+	b.dive = 1.0
+	b.step(dt, false, false, true)
+	for i in 60:
+		b.step(dt, false, false, false)
+	check(int(b.boss.hp) == hp0 - 1 and int(b.boss.plates[plate]) == 2, "a dive through the gap wounds it, and the gap half shuts")
+	b.boss.hp = 1
+	b.boss.plates[plate] = 0
+	b.dive = 1.0
+	b.step(dt, false, false, true)
+	var boss_dead := false
+	for i in 60:
+		b.step(dt, false, false, false)
+		for e in b.events:
+			boss_dead = boss_dead or e[0] == "boss_dead"
+	check(boss_dead and b.boss.is_empty(), "its last wound kills it")
+	# RUSH: the clock; a death costs time, not a life. IRON: one life.
+	var r = Sim.new()
+	r.setup(3, "rush")
+	for i in 120:
+		r.step(dt, false, false, false)
+	r.enemies.clear()
+	r.safe_t = 0.0
+	var t0: float = r.time_left
+	r._die("walker")
+	check(r.phase != "over" and t0 - r.time_left >= Sim.RUSH_DEATH_COST - 0.01, "rush: a death costs time, not the game")
+	r.time_left = 0.05
+	for i in 10:
+		r.step(dt, false, false, false)
+	check(r.phase == "over", "rush: the clock runs out, the game ends")
+	var iron = Sim.new()
+	iron.setup(3, "iron")
+	iron.safe_t = 0.0
+	iron._die("walker")
+	check(iron.lives == 0 and iron.phase == "over", "iron: one life")
+	# The autopilot plays: it scores, clears wells, and lasts a while.
+	var a = Sim.new()
+	a.setup(3)
+	var steps := 0
+	while a.phase != "over" and steps < 60 * 150:
+		var inp: Dictionary = a.auto_input()
+		a.step(dt, inp.left, inp.right, inp.dive)
+		steps += 1
+	check(a.well >= 3 and a.score > 5000, "the autopilot reaches well 3 or more (well %d, %d points, %d s)" % [a.well, a.score, steps / 60])
+	print("  well autopilot: well %d, score %d, lives %d, best mult %d, %d s" % [a.well, a.score, a.lives, a.best_mult, steps / 60])
+
+
 func test_music_files() -> void:
 	var Racer = load("res://games/racer/game.gd")
 	var n: int = Racer.MUSIC_RACE.size()
@@ -1623,7 +1890,7 @@ func test_music_files() -> void:
 		check(ResourceLoader.exists(path), "radio: %s exists" % path)
 	check(ResourceLoader.exists(Racer.MUSIC_PURSUIT), "turbo run: the chase theme exists")   # D-363
 	var Breaker = load("res://games/breakout/game.gd")
-	for path in [Breaker.MUSIC, Breaker.MUSIC_2]:
+	for path in [Breaker.MUSIC, Breaker.MUSIC_2, Breaker.MUSIC_B, Breaker.MUSIC_BOSS]:
 		check(ResourceLoader.exists(path), "tilt breaker: %s exists" % path)
 
 
@@ -3154,6 +3421,56 @@ func test_shmup_sim() -> void:
 			ordered = ordered and float(w[0]) >= last
 			last = float(w[0])
 		check(ordered and str(st.waves[-1][1]) == "boss", "stage %s: waves in order, boss last" % st.scenery)
+		# D-675: as played: half as long again, still in order, and quiet before the boss.
+		var played: Array = Sim.stretched(st.waves)
+		var in_order := true
+		for i in range(1, played.size()):
+			in_order = in_order and float(played[i][0]) >= float(played[i - 1][0])
+		check(in_order and played.size() > st.waves.size() and str(played[-1][1]) == "boss"
+			and float(played[-1][0]) >= float(st.waves[-1][0]) * 1.5 - 0.01
+			and float(played[-1][0]) - float(played[-2][0]) >= Sim.BOSS_QUIET - 0.01,
+			"stage %s: played half as long again, a quiet stretch before its boss" % st.scenery)
+	# D-650: the kamikaze drones and the raider.
+	var dr = Sim.new()
+	dr.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		dr.step(dt, false, false)
+	dr._wave_i = 9999
+	dr._flank_t = 9999.0
+	dr.god = true
+	dr.enemies.clear()
+	dr._wave("drones", 0.0, {})
+	var drone_n: int = dr.enemies.size()
+	var d0: Dictionary = dr.enemies[0]
+	var shot_by_drones := 0
+	for n in 100:
+		dr.shots.clear()
+		shot_by_drones += dr.bullets.size()
+		dr.bullets.clear()
+		dr.step(dt, false, true)
+	check(drone_n >= 6 and shot_by_drones == 0 and float(d0.pos.x) > 0.3,
+		"drones: six come, none shoots, they turn onto the jet (x %.2f)" % float(d0.pos.x))
+	dr.enemies.clear()
+	dr._wave("raider", 0.0, {})
+	var rd: Dictionary = dr.enemies[0]
+	var from_below: bool = float(rd.pos.y) > Sim.HALF_H
+	var rd_fired := 0
+	dr.god = false
+	var lives0: int = dr.lives
+	var shield0: float = dr.shield
+	for n in 150:   # it comes up past us: nothing is lost
+		dr.shots.clear()
+		dr.bullets.clear()
+		dr.step(dt, false, false)
+	var unhurt: bool = dr.lives == lives0 and dr.shield == shield0
+	dr.god = true
+	for n in 300:
+		dr.shots.clear()
+		rd_fired += dr.bullets.size()
+		dr.bullets.clear()
+		dr.step(dt, false, false)
+	check(from_below and unhurt and int(rd.phase) >= 1 and float(rd.pos.y) < 0.0 and rd_fired > 6,
+		"raider: comes up from behind without ramming, holds ahead and fires back (%d bullets)" % rd_fired)
 	check(Sim.BOSSES.size() == Sim.STAGES.size(), "a boss for every stage")
 	# Take-off, then play on autopilot with nothing able to hurt it, up to stage 2.
 	var sim = Sim.new()
@@ -3192,6 +3509,15 @@ func test_shmup_sim() -> void:
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
 		p.step(dt, false, false)
 	check(p.state == Sim.State.PLAY and p.alt == 1.0, "airborne after take-off")
+	var tk = Sim.new()   # D-607: nothing steers it through the take-off loop, the stick included
+	tk.setup(3)
+	tk.axis = 1.0
+	for i in int(Sim.TAKEOFF_TIME / dt) - 2:
+		tk.step(dt, false, true)
+	check(tk.state == Sim.State.TAKEOFF and absf(tk.player_x) < 0.001, "no steering through the take-off loop, by button or stick (%.2f)" % tk.player_x)
+	for i in 30:
+		tk.step(dt, false, true)
+	check(tk.player_x > 0.5, "and then it steers")
 	p._wave_i = 9999
 	p.shots.clear()
 	p._fire_t = 0.0
@@ -3300,7 +3626,7 @@ func test_shmup_sim() -> void:
 		turned += absf(wrapf(float(cork.heading) - h0, -PI, PI))
 	check(turned > TAU * 0.95, "a corkscrew flies a full hard turn (%.1f rad)" % turned)
 	# Diving in from above (D-583): out of the fight until it is down.
-	var diver: Dictionary = dg._spawn("fighter", Vector2(0.0, -5.0), "hunt", {"speed": 4.6, "phase": 1, "entering": true, "dive": Sim.DIVE_TIME})
+	var diver: Dictionary = dg._spawn("fighter", Vector2(0.0, -5.0), "hunt", {"speed": 4.6, "phase": 1, "entering": true, "dive": Sim.DIVE_TIME, "heading": -PI * 0.5})
 	dg.god = false
 	dg.safe_t = 0.0
 	dg.bullets.clear()
@@ -3311,10 +3637,11 @@ func test_shmup_sim() -> void:
 		dg.step(dt, false, false)
 		total += absf(wrapf(float(diver.heading) - h0, -PI, PI))
 	check(dg.enemies.has(diver) and diver.entering and not dg._targetable(diver) and dg.bullets.is_empty(), "a diving fighter is out of reach and holds its fire")
-	check(total > TAU * 0.9, "it corkscrews down (%.1f rad)" % total)
+	check(total > PI * 0.85 and total < PI * 1.05, "it comes down in one half turn (%.1f rad)" % total)
 	for i in 6:
 		dg.step(dt, false, false)
 	check(not diver.entering, "and then it is in the fight")
+	check(absf(wrapf(float(diver.heading) - PI * 0.5, -PI, PI)) < 0.6, "nose down the screen (%.2f rad)" % float(diver.heading))
 	# Wingmen are shot down one at a time (D-573).
 	var w = Sim.new()
 	w.setup(3)
@@ -3325,9 +3652,16 @@ func test_shmup_sim() -> void:
 	w._bullet(Vector2(w.player_x - Sim.SIDEKICK_X, Sim.PLAYER_Y + Sim.SIDEKICK_Y - 0.4), Vector2(0, 5.0))
 	for i in 12:
 		w.step(dt, false, false)
-	check(not w.kicks[0] and w.kicks[1] and w.shield == 3.0 and w.bullets.is_empty(), "a bullet shoots down the left wingman only")
+	check(w.kicks[0] and w.kick_hp[0] == Sim.KICK_HP - 1 and w.bullets.is_empty(), "D-658: a bullet hurts the left wingman, it flies on")
+	for n in Sim.KICK_HP - 1:
+		for i in 30:
+			w.step(dt, false, false)
+		w._bullet(Vector2(w.player_x - Sim.SIDEKICK_X, Sim.PLAYER_Y + Sim.SIDEKICK_Y - 0.4), Vector2(0, 5.0))
+		for i in 12:
+			w.step(dt, false, false)
+	check(not w.kicks[0] and w.kicks[1] and w.shield == 3.0 and w.bullets.is_empty(), "three bullets shoot down the left wingman only")
 	w.give("K")
-	check(w.kicks[0] and w.kicks[1], "a K capsule brings the lost wingman back")
+	check(w.kicks[0] and w.kicks[1] and w.kick_hp[0] == Sim.KICK_HP, "a K capsule brings the lost wingman back, whole")
 	# Bombs: holding both flippers for BOMB_HOLD drops one; it clears bullets and hurts everything.
 	var b = Sim.new()
 	b.setup(3)
@@ -3344,7 +3678,11 @@ func test_shmup_sim() -> void:
 	check(b.bombs == Sim.START_BOMBS and b.bomb_hold == 0.0, "letting go early cancels it at no cost")
 	for i in int(Sim.BOMB_HOLD / dt) + 3:
 		b.step(dt, true, true)
-	check(b.bombs == Sim.START_BOMBS - 1 and b.bullets.is_empty() and not b.enemies.has(tank), "the bomb drops, clears bullets and destroys a tank")
+	check(b.bombs == Sim.START_BOMBS - 1 and b.enemies.has(tank) and b.bomb_up > 0.0, "the bomb is let go: the jet climbs, nothing has gone off yet (D-604)")
+	for i in int((Sim.BOMB_CLIMB + Sim.BOMB_FALL) / dt) + 2:
+		b.step(dt, true, true)
+	check(b.bullets.is_empty() and not b.enemies.has(tank), "it goes off in the middle: clears bullets and destroys a tank")
+	check(b.safe_t > 0.0, "nothing can touch the jet meanwhile")
 	check(absf(b.player_x - x0) < 0.01, "the jet holds still while both flippers are held")
 	for i in 30:
 		b.step(dt, true, true)
@@ -3355,6 +3693,214 @@ func test_shmup_sim() -> void:
 	b.bomb_t = 0.0
 	b.step(dt, false, false, true)
 	check(b.bombs == 0, "no bombs left: nothing drops")
+	# D-609: no S for a full shield; no steering at the end of the approach;
+	# flights from the sides; the boss's spiral and beam.
+	var hd = Sim.new()
+	hd.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		hd.step(dt, false, false)
+	hd._drop_i = 2   # the cycle's first S
+	check(hd._next_drop() == "P", "a full shield: the S capsule is a P")
+	hd._drop_i = 2
+	hd.shield = 1.5
+	hd.shield_cap = 2
+	check(hd._next_drop() == "S", "a worn shield still gets its S")
+	hd.shield = 3.0
+	hd.shield_cap = 3
+	hd.god = true
+	hd.enemies.clear()
+	hd._flank_t = 0.01
+	hd.step(dt, false, false)
+	var outside := 0
+	for e in hd.enemies:
+		if absf(e.pos.x) > Sim.HALF_W:
+			outside += 1
+	check(outside >= 3, "a flight comes in from the side (%d)" % outside)
+	for i in int(3.2 / dt):
+		hd.shots.clear()   # (they cross the jet's line of fire)
+		hd.step(dt, false, false)
+	var inside := 0
+	for e in hd.enemies:
+		if e.path in ["flank", "hunt"] and absf(e.pos.x) < Sim.HALF_W:
+			inside += 1
+	check(inside >= 2, "and flies into the fight, one well behind the other (%d)" % inside)
+	hd.debug_boss()
+	var hurt_early := false
+	for i in 900:
+		hd.step(dt, false, false)
+		hd.player_x = 0.0   # under it, firing all the way
+		if not hd.boss.is_empty() and hd.boss.entering:
+			hd._hurt(hd.boss, 50)
+			hurt_early = hurt_early or int(hd.boss.hp) < int(hd.boss.max_hp)
+		if not hd.boss.is_empty() and not hd.boss.entering:
+			break
+	check(not hurt_early and int(hd.boss.hp) == int(hd.boss.max_hp), "a boss can't be hurt while it comes in (D-616)")
+	hd._hurt(hd.boss, 5)
+	check(int(hd.boss.hp) == int(hd.boss.max_hp) - 5, "once in place it can")
+	check(not hd.boss.is_empty() and not hd.boss.entering, "the boss is in place")
+	check(not (4 in hd.boss.attacks) and hd.boss.attacks.size() == 4, "the first boss has its turrets' four attacks: no beam yet (D-613)")
+	hd.step(dt, false, false)
+	check(hd.boss.aims.size() == 5 and absf(float(hd.boss.aims[0]) - float(hd.boss.aims[3])) > 0.001, "each of its five turrets aims on its own (D-613)")
+	hd.boss.attacks = [5]
+	hd.boss.fire = 0.0
+	hd.bullets.clear()
+	hd.step(dt, false, false)
+	var shells := 0
+	for bl in hd.bullets:
+		if bl.kind == "shell": shells += 1
+	check(shells == 6, "the bow turrets fire three shells each (%d)" % shells)
+	var tip: Vector2 = hd.boss_mouth()
+	var turret: Vector2 = hd.boss.pos + hd.boss.gun
+	check(absf(tip.distance_to(turret) - float(hd.boss.reach)) < 0.01 and float(hd.boss.reach) > 1.0, "it fires from the tips of its barrels (D-611)")
+	hd.boss.attacks = [3]
+	hd.boss.phase = 0
+	hd.boss.burst = 0
+	hd.boss.fire = 0.0
+	hd.bullets.clear()
+	for i in 70:
+		hd.step(dt, false, false)
+	var up := 0
+	var down := 0
+	for bl in hd.bullets:
+		if bl.vel.y < 0.0: up += 1
+		else: down += 1
+	check(up >= 3 and down >= 3, "the boss fires a spiral, all the way round (%d up, %d down)" % [up, down])
+	hd.boss.attacks = [4]
+	hd.boss.phase = 0
+	hd.boss.burst = 0
+	hd.boss.fire = 0.0
+	hd.god = false
+	hd.step(dt, false, false)
+	check(int(hd.boss.beam) == 1, "then its beam charges")
+	for i in int(Sim.BEAM_CHARGE / dt) - 4:
+		hd.bullets.clear()
+		hd.safe_t = 0.0
+		hd.player_x = hd.boss_mouth().x
+		hd.step(dt, false, false)
+	check(int(hd.boss.beam) == 1 and hd.shield == 3.0, "the charge hurts nothing")
+	for i in 12:
+		hd.bullets.clear()
+		hd.player_x = hd.boss_mouth().x
+		hd.step(dt, false, false)
+	check(int(hd.boss.beam) == 2 and hd.shield < 3.0, "the beam burns what is under it (shield %.1f)" % hd.shield)
+	hd.god = true
+	for i in int(Sim.BEAM_TIME / dt) + 2:
+		hd.step(dt, false, false)
+	check(int(hd.boss.beam) == 0, "and stops")
+	var ld = Sim.new()
+	ld.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		ld.step(dt, false, false)
+	ld._wave_i = 9999
+	ld.state = Sim.State.LANDING
+	ld._land_from = ld.scroll
+	ld.zone_s = ld.scroll + Sim.ZONE_AHEAD
+	ld.state_t = Sim.LANDING_TIME * 0.5
+	var lx: float = ld.player_x
+	for i in 6:
+		ld.step(dt, false, true)
+	check(ld.player_x > lx + 0.05, "the approach is steered")
+	ld.state_t = Sim.LANDING_TIME * (Sim.LAND_LOCK + 0.03)
+	ld.player_vx = 0.0
+	lx = ld.player_x
+	for i in 6:
+		ld.step(dt, false, true)
+	check(ld.state == Sim.State.LANDING and absf(ld.player_x - lx) < 0.001, "but not its end: the jet is committed before it is down")
+	# D-629: a bomber shot down after a jet is lost drops a 1UP, once a stage.
+	var oneup = Sim.new()
+	oneup.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		oneup.step(dt, false, false)
+	oneup._wave_i = 9999
+	oneup._flank_t = 9999.0
+	var rates: Array = []
+	for lost in 3:
+		oneup.lives = oneup.lives_total - lost
+		var ones := 0
+		for n in 2000:
+			if oneup._next_drop() == "L": ones += 1
+		rates.append(ones / 2000.0)
+	check(rates[0] == 0.0 and absf(rates[1] - 0.1) < 0.03 and absf(rates[2] - 0.3) < 0.04,
+		"1UPs: never with every jet, 1 in 10 with one lost, 3 in 10 with two lost (%.2f, %.2f, %.2f)" % rates)
+	oneup.lives = oneup.lives_total
+	oneup.give("L")
+	check(oneup.lives == oneup.lives_total + 1, "a 1UP is a jet more, past what the game started with (D-674)")
+	for n in 6:
+		oneup.give("L")
+	check(oneup.lives == Sim.LIVES_MAX, "but never more than LIVES_MAX")
+	# D-627: a bomber comes down to its place, then flies slowly on ahead.
+	var bm = Sim.new()
+	bm.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		bm.step(dt, false, false)
+	bm._wave_i = 9999
+	bm._flank_t = 9999.0
+	bm.god = true
+	var big: Dictionary = bm._spawn("bomber", Vector2(3.0, -8.6), "bomber")
+	var low_y := -99.0
+	for i in int(9.0 / dt):
+		bm.step(dt, false, false)
+		bm.shots.clear()
+		low_y = maxf(low_y, big.pos.y)
+	check(absf(low_y - Sim.BOMBER_HOLD_Y) < 0.3 and big.pos.y < low_y - 0.5 and absf(float(big.heading) + PI * 0.5) < 0.01,
+		"a bomber comes down the screen, then flies slowly on ahead, nose forward (%.1f, then %.1f)" % [low_y, big.pos.y])
+	# D-624: no steering while the bomb's sequence runs.
+	var bl = Sim.new()
+	bl.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		bl.step(dt, false, false)
+	bl._wave_i = 9999
+	bl.bombs = 1
+	bl.step(dt, false, false, true)
+	for i in 10:
+		bl.step(dt, false, false)
+	var held: float = bl.player_x
+	var moved := 0.0
+	for i in int(Sim.BOMB_TOTAL / dt) - 14:
+		bl.step(dt, false, true)
+		moved = maxf(moved, absf(bl.player_x - held))
+	check(bl.bomb_t > 0.0 and moved < 0.3, "the stick does nothing while the bomb is dropped (moved %.2f)" % moved)
+	for i in int(1.0 / dt):
+		bl.step(dt, false, true)
+	check(bl.player_x - held > 1.0, "and works again after it")
+	# D-615: a power-up stays at the bottom of the screen, circling, then falls away.
+	var ob = Sim.new()
+	ob.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		ob.step(dt, false, false)
+	ob._wave_i = 9999
+	ob.player_x = -5.5
+	ob.spawn_pickup("P", Vector2(3.0, 0.0))
+	var lo_y := 99.0
+	var hi_y := -99.0
+	for i in int(8.0 / dt):
+		ob.step(dt, false, false)
+		ob.player_x = -5.5
+		if i > int(4.0 / dt) and not ob.pickups.is_empty():
+			lo_y = minf(lo_y, ob.pickups[0].pos.y)
+			hi_y = maxf(hi_y, ob.pickups[0].pos.y)
+	check(ob.pickups.size() == 1 and hi_y < Sim.HALF_H and hi_y - lo_y > 1.5 and lo_y > 0.0,
+		"a power-up circles at the bottom of the screen (y %.1f to %.1f)" % [lo_y, hi_y])
+	for i in int((Sim.ORBIT_STAY - 2.0) / dt):
+		ob.step(dt, false, false)
+		ob.player_x = -5.5
+	check(ob.pickups.is_empty(), "and falls away in the end")
+	# D-610: the carrier's landing strip and catapult are apart: it lands aft and taxis forward.
+	var cvn = Sim.new()
+	cvn.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		cvn.step(dt, false, false)
+	cvn.debug_clear()
+	for i in int((Sim.CLEAR_TIME + Sim.LANDING_TIME + 0.3) / dt):
+		cvn.step(dt, cvn.auto_dir() < 0, cvn.auto_dir() > 0)
+	var aft: float = Sim.ZONE_LAND["carrier"].y
+	check(cvn.state == Sim.State.LANDED and cvn.zone == "carrier" and absf(cvn.carrier_y - (Sim.PLAYER_Y - aft)) < 0.01,
+		"it lands on the carrier's strip, the catapult %.1f ahead (%.2f)" % [aft, Sim.PLAYER_Y - cvn.carrier_y])
+	check(absf(cvn.player_x - cvn.land_x()) < Sim.DECK_HALF, "on the strip (%.2f off)" % absf(cvn.player_x - cvn.land_x()))
+	for i in int((Sim.TAXI_TO - 0.2) / dt):
+		cvn.step(dt, false, false)
+	check(cvn.state == Sim.State.LANDED and absf(cvn.carrier_y - Sim.PLAYER_Y) < 0.01 and absf(cvn.player_x - cvn.carrier_x) < 0.01
+		and absf(cvn.deck_yaw) < 0.01, "and taxis to the catapult, nose ahead")
 	# Landing: lined up is PERFECT, off the deck is waved off; then the next stage.
 	for want in ["perfect", "miss"]:
 		var l = Sim.new()
@@ -3367,7 +3913,7 @@ func test_shmup_sim() -> void:
 		for i in int((Sim.CLEAR_TIME + Sim.LANDING_TIME + 1.0) / dt):
 			var d := 0
 			if l.state == Sim.State.LANDING:
-				var tx: float = l.carrier_x if want == "perfect" else (-4.0 if l.carrier_x > 0.0 else 4.0)
+				var tx: float = l.land_x() if want == "perfect" else (-4.0 if l.land_x() > 0.0 else 4.0)
 				d = 0 if absf(tx - l.player_x) < 0.1 else (1 if tx > l.player_x else -1)
 			l.step(dt, d < 0, d > 0)
 			for e in l.events:
@@ -3399,7 +3945,7 @@ func test_shmup_sim() -> void:
 	e2.setup(3, "easy")
 	var h2 = Sim.new()
 	h2.setup(3, "hard")
-	check(float(Sim.DIFFICULTIES.easy.damage) < 1.0 and float(Sim.DIFFICULTIES.hard.damage) > 1.0 and h2._bullet_speed() > e2._bullet_speed(), "easy has a stronger shield and slower bullets than hard")
+	check(float(Sim.DIFFICULTIES.easy.damage) < float(Sim.DIFFICULTIES.normal.damage) and float(Sim.DIFFICULTIES.normal.damage) <= float(Sim.DIFFICULTIES.hard.damage) and h2._bullet_speed() > e2._bullet_speed(), "easy has a stronger shield and slower bullets than hard")
 	var lp = Sim.new()
 	lp.setup(3, "normal", Sim.STAGES.size() + 1)
 	check(lp.loop() == 1 and lp.stage_def().scenery == Sim.STAGES[0].scenery and lp._rate() > 1.0, "after the last stage the first returns, tougher")
@@ -3433,6 +3979,15 @@ func test_shmup_field() -> void:
 	s._speed_target = 0.0
 	s.step(dt, false, false)
 	check(s.bullets.is_empty(), "an enemy off the side of the screen holds its fire")
+	# D-671: a tank drives over the ground and steers, its turret on the jet.
+	var driver: Dictionary = s._spawn("tank", Vector2(0.0, -6.0), "ground")
+	driver.fire = 99.0
+	var turned := 0.0
+	for i in 240:
+		s.step(dt, false, false)
+		turned = maxf(turned, absf(float(driver.heading) - PI * 0.5))
+	check(float(driver.pos.y) > -6.0 + Sim.TANK_SPEED * 2.0 and turned > 0.3, "a tank drives forward and turns (%.2f rad)" % turned)
+	check(is_equal_approx(float(driver.aim), (Vector2(s.player_x, Sim.PLAYER_Y) - (driver.pos as Vector2)).angle()), "its turret stays on the jet")
 	s.enemies.clear()
 	# Stage speeds: the cruise follows the script, with an event for the afterburner.
 	var cruise := float(Sim.STAGES[0].speed)
@@ -3487,27 +4042,33 @@ func test_shmup_field() -> void:
 		r.step(dt, false, false)
 	r._wave_i = 9999
 	r.safe_t = 0.0
+	check(r.rolls == 2 and Sim.DIFFICULTIES.hard.rolls == 3 and Sim.DIFFICULTIES.easy.rolls == 1, "D-661: rolls held: 1, 2, 3 by the difficulty")
+	r.rolls = 1
 	r.step(dt, false, false, false, true)
-	check(r.roll_t > 0.0 and is_equal_approx(r.roll_cd, Sim.ROLL_COOLDOWN - dt), "START rolls the jet")
+	check(r.roll_t > 0.0 and is_equal_approx(r.roll_cd, r.roll_cooldown() - dt) and r.roll_cooldown() == 8.0, "START rolls the jet")
 	r._bullet(Vector2(r.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
 	for i in 12:
 		r.step(dt, false, false)
-	check(r.alive and r.shield == 3.0, "a bullet passes through a rolling jet")
+	var thrown := false
+	for sh in r.shots:
+		thrown = thrown or sh.get("back", false)
+	check(r.alive and r.shield == 3.0 and r.bullets.is_empty() and thrown, "D-659: a rolling jet throws a bullet back")
 	for i in int(Sim.ROLL_TIME / dt):
 		r.step(dt, false, false)
 	r.step(dt, false, false, false, true)
-	check(r.roll_t == 0.0 and r.roll_cd > 3.0, "no second roll while it recovers")
+	check(r.roll_t == 0.0 and r.roll_cd > 2.5, "no second roll while it recovers")
 	r._bullet(Vector2(r.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
 	for i in 12:
 		r.step(dt, false, false)
-	check(r.shield < 3.0, "and then a bullet hits as usual")
+	check(r.shield < 3.0 and r.safe_t > 1.0, "and then a bullet hits as usual, and the jet is safe for 1.5 s (D-661, D-717)")
 	var q = Sim.new()
 	q.setup(3)
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
 		q.step(dt, false, false)
 	q._wave_i = 9999
 	q.step(dt, false, false, false, true)
-	for i in int(Sim.ROLL_COOLDOWN / dt) + 2:
+	q.rolls = 0
+	for i in int(q.roll_cooldown() / dt) + 2:
 		q.step(dt, false, false)
 	q.step(dt, false, false, false, true)
 	check(q.roll_t > 0.0, "ready again after %d s" % int(Sim.ROLL_COOLDOWN))

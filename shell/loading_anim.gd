@@ -6,6 +6,9 @@
 ##             a mini car runs along a track bar to a chequered flag.
 ##   breakout: a plasma ball bouncing off a paddle, breaking a row of bricks
 ##             that empties as loading goes on.
+##   shmup:    the jet over the sea, shooting down a flight of bandits, one
+##             after the other (D-719); a little jet flies its route to the
+##             carrier as loading goes on.
 ##   others:   a pinball bouncing across.
 extends Control
 
@@ -37,6 +40,8 @@ func _draw() -> void:
 			_draw_racer()
 		"breakout":
 			_draw_breakout()
+		"shmup":
+			_draw_shmup()
 		_:
 			_draw_pinball()
 
@@ -268,6 +273,140 @@ func _draw_plain_bar(y: float) -> void:
 	draw_rect(Rect2(240, y + 4, 600 * progress, 20), accent)
 
 
+# --- Redline Zero (D-719) ----------------------------------------------------------------
+## The jet over the sea, as dots on a 128x32 grid (the DMD's own sprites of the
+## game's models): clouds drift by, bandits come in from the right one after
+## the other, its fire reaches each and it blows up. Drawn on the DMD and, as
+## a big dot panel, on the TABLE.
+const JET_LOOP := 6.0
+const JET_SPRITES := "res://assets/textures/shmup/dmd/%s.png"
+const JET_RED := Color(1.0, 0.2, 0.22)
+static var _jet_imgs := {}
+
+
+static func _jet_img(sprite: String) -> Image:
+	if not _jet_imgs.has(sprite):
+		var img: Image = null
+		var tex := load(JET_SPRITES % sprite) as Texture2D
+		if tex != null:
+			img = tex.get_image()
+			if img.is_compressed():
+				img.decompress()
+		_jet_imgs[sprite] = img
+	return _jet_imgs[sprite]
+
+
+static func _jet_put(put: Callable, sprite: String, x: int, y: int, flip := false, glow := 0.0) -> void:
+	var img := _jet_img(sprite)
+	if img == null:
+		return
+	var w := img.get_width()
+	for r in img.get_height():
+		for c in w:
+			var px := img.get_pixel(c, r)
+			if px.a > 0.5:
+				put.call(x + (w - 1 - c if flip else c), y + r, Color(px.r, px.g, px.b).lerp(Color(1.0, 0.8, 0.4), glow))
+
+
+static func _jet_hash(n: float) -> float:
+	return fposmod(sin(n * 127.1) * 43758.5453, 1.0)
+
+
+## Calls put(x, y, colour) for every lit dot of the scene at time t.
+static func shmup_scene(put: Callable, t: float) -> void:
+	var lt := fmod(t, JET_LOOP)
+	# The sea, running by, and two clouds.
+	for x in range(0, 128):
+		if _jet_hash(floorf(x + t * 36.0)) > 0.72:
+			put.call(x, 30 + (int(x + t * 36.0) % 2), Color(0.1, 0.3, 0.62))
+	for i in 2:
+		var cx := int(fposmod(150.0 + i * 74.0 - t * (9.0 + i * 4.0), 170.0)) - 22
+		var cy := 3 + i * 15
+		for r in 3:
+			for c in range(4 if r == 0 else 0, 12 if r == 0 else 16):
+				put.call(cx + c, cy + r, Color(0.2, 0.22, 0.28))
+	# The jet, riding the air.
+	var jx := 6
+	var jy := 9 + int(roundf(sin(t * 2.4) * 2.0))
+	for k in 6:   # its flame
+		if _jet_hash(k + floorf(t * 30.0)) > 0.25:
+			put.call(jx - 1 - k, jy + 5, Color(1.0, 0.95, 0.7) if k < 2 else (Color(1.0, 0.6, 0.15) if k < 4 else JET_RED))
+	_jet_put(put, "hero", jx, jy)
+	# Three bandits, one after the other: in from the right, hit, gone.
+	for i in 3:
+		var t0 := 0.4 + i * 1.8
+		var k := lt - t0
+		if k < 0.0 or k > 1.7:
+			continue
+		var by: int = [4, 18, 10][i]
+		var bx := 132.0 - k * 46.0
+		var hit_at := 0.95
+		if k < hit_at + 0.06:
+			_jet_put(put, "bandit", int(bx), by, true, 1.0 if k > hit_at - 0.08 else 0.0)
+		else:   # it blows up: a ring opening out, and its white heart
+			var e := (k - hit_at) / 0.7
+			var ex := 132.0 - hit_at * 46.0 + 10.0
+			var ey := by + 4.0
+			var rad := 2.0 + e * 11.0
+			for n in 22:
+				var a := TAU * n / 22.0 + i
+				if _jet_hash(n + i * 9.0) > e * 0.9:
+					put.call(int(ex + cos(a) * rad * 1.3), int(ey + sin(a) * rad * 0.75), Color(1.0, 0.95, 0.6) if e < 0.3 else (Color(1.0, 0.55, 0.12) if e < 0.65 else Color(0.35, 0.33, 0.36)))
+			if e < 0.35:
+				for dy in range(-2, 3):
+					for dx in range(-3, 4):
+						if dx * dx + dy * dy * 2 < 10:
+							put.call(int(ex) + dx, int(ey) + dy, Color.WHITE)
+		# The jet's fire, towards it, while it is there to be hit.
+		if k > 0.15 and k < hit_at:
+			var gun := Vector2(jx + 31.0, jy + 6.0)
+			var aim := Vector2(132.0 - hit_at * 46.0 + 6.0, by + 4.0)
+			for n in 5:
+				var f := fposmod(k * 2.6 + n * 0.2, 1.0)
+				var at := gun.lerp(aim, f)
+				if at.x < bx:
+					put.call(int(at.x), int(at.y), JET_RED)
+					put.call(int(at.x) + 1, int(at.y), Color.WHITE)
+					put.call(int(at.x) + 2, int(at.y), JET_RED)
+
+
+func _draw_shmup() -> void:
+	var pitch := 7.0
+	var panel := Rect2(540.0 - 64.0 * pitch, 1040.0, 128.0 * pitch, 32.0 * pitch)
+	draw_rect(panel.grow(10.0), Color(0.1, 0.1, 0.13))
+	draw_rect(panel, Color(0.02, 0.02, 0.04))
+	var dot := _dot_texture()
+	draw_texture_rect_region(dot, panel, Rect2(0, 0, 128 * DOT_PX, 32 * DOT_PX), Color(0.05, 0.06, 0.09))
+	var lit := Vector2(pitch, pitch) * (0.42 / DOT_FILL)
+	shmup_scene(func(x: int, y: int, c: Color) -> void:
+		if x >= 0 and x < 128 and y >= 0 and y < 32:
+			draw_texture_rect(dot, Rect2(panel.position + Vector2(x + 0.5, y + 0.5) * pitch - lit * 0.5, lit), false, c), _t)
+	_draw_flight_bar(1360.0)
+
+
+## Progress as a flight home: a dashed route, the carrier at its end and a
+## little jet flying along it.
+func _draw_flight_bar(y: float) -> void:
+	var a := 160.0
+	var b := 880.0
+	var mx := lerpf(a, b, progress)
+	var x := a
+	while x < b:
+		draw_line(Vector2(x, y), Vector2(minf(x + 14.0, b), y), accent if x < mx else Color(0.3, 0.3, 0.38), 6.0)
+		x += 24.0
+	# The carrier: its hull, its deck and its island.
+	draw_colored_polygon(PackedVector2Array([Vector2(b + 6, y + 6), Vector2(b + 96, y + 6), Vector2(b + 84, y + 22), Vector2(b + 16, y + 22)]), Color(0.45, 0.47, 0.52))
+	draw_rect(Rect2(b + 2, y, 100, 6), Color(0.75, 0.77, 0.82))
+	draw_rect(Rect2(b + 66, y - 16, 16, 16), Color(0.6, 0.62, 0.68))
+	draw_rect(Rect2(b + 72, y - 26, 3, 10), Color(0.6, 0.62, 0.68))
+	# The jet: fuselage, wing, fin, and its flame.
+	var jy := y - 20.0 + sin(_t * 5.0) * 3.0
+	draw_colored_polygon(PackedVector2Array([Vector2(mx + 26, jy), Vector2(mx - 18, jy - 6), Vector2(mx - 18, jy + 6)]), Color(0.78, 0.8, 0.86))
+	draw_colored_polygon(PackedVector2Array([Vector2(mx + 2, jy), Vector2(mx - 14, jy + 14), Vector2(mx - 6, jy)]), Color(0.55, 0.57, 0.63))
+	draw_colored_polygon(PackedVector2Array([Vector2(mx - 10, jy - 4), Vector2(mx - 20, jy - 16), Vector2(mx - 18, jy - 4)]), accent)
+	draw_colored_polygon(PackedVector2Array([Vector2(mx - 18, jy - 4), Vector2(mx - 30 - fmod(_t * 60.0, 8.0), jy), Vector2(mx - 18, jy + 4)]), Color(1.0, 0.7, 0.25))
+
+
 # --- any other game ----------------------------------------------------------------------
 func _draw_pinball() -> void:
 	var bx := 540.0 + sin(_t * 2.1) * 300.0
@@ -302,6 +441,11 @@ static func dmd_anim(id: String, color: Color) -> Callable:
 				var px := clampf(bx - 7.0, 0.0, w - 14.0)
 				p.block(px, 30, 14, 1, color)
 				p.text_center("LOADING", 12, 1, Color(1.0, 1.0, 1.0, 0.85 if fmod(t, 1.0) < 0.7 else 0.35))
+		"shmup":
+			return func(p, t: float) -> void:
+				# D-719: the jet shoots down a flight of bandits.
+				shmup_scene(func(x: int, y: int, c: Color) -> void: p.dot(x, y, c), t)
+				p.text("LOADING", 84, 25, 1, Color(1.0, 0.3, 0.3) if fmod(t, 1.0) < 0.7 else Color(0.45, 0.12, 0.12))
 	return func(p, t: float) -> void:
 		p.text_center("LOADING", 12, 1, color)
 		p.disc(64.0 + sin(t * 3.0) * 50.0, 25.0, 2.0, Color(0.8, 0.8, 0.85))

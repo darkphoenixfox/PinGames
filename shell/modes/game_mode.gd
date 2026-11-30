@@ -10,6 +10,7 @@ extends "res://shell/modes/mode.gd"
 
 const ASSET_EXT := ["png", "jpg", "webp", "glb", "ogg", "wav", "mp3", "gdshader", "tres", "res", "ttf"]
 const WARMUP_FRAMES := 24   # 4 light phases x 6 frames (D-179)
+const WARMUP_FRAMES_UNLIT := 8   # D-666: a game with no point or spot lights has one phase
 
 ## Loaded resources per game, kept so later load() calls hit the cache.
 static var _cache := {}
@@ -72,7 +73,8 @@ func enter() -> void:
 		for n in warm:
 			if n is OmniLight3D: omni = n
 			elif n is SpotLight3D: spot = n
-		for i in WARMUP_FRAMES:
+		var frames := WARMUP_FRAMES if omni != null else WARMUP_FRAMES_UNLIT
+		for i in frames:
 			var phase := i * 4 / WARMUP_FRAMES
 			if omni: omni.visible = phase == 1 or phase == 2
 			if spot: spot.visible = phase == 2 or phase == 3
@@ -124,6 +126,26 @@ func _warmup_nodes() -> Array[Node]:
 		for c in r.find_children("*", "Camera3D", true, false):
 			if (c as Camera3D).current and cam == null:
 				cam = c
+	# D-666: the copies go in the middle of what the camera really sees. A
+	# camera with an off-centre view (Redline Zero's) does not look down its
+	# own axis: copies placed there were never drawn, so nothing was compiled.
+	_slot_at = Vector3(0.0, 0.0, -6.0)
+	_slot_span = Vector2(1.4, 0.7)
+	if cam != null:
+		var depth := maxf(6.0, cam.near * 3.0)
+		var vp := cam.get_viewport().get_visible_rect().size
+		_slot_at = cam.to_local(cam.project_position(vp * 0.5, depth))
+		var right := cam.to_local(cam.project_position(Vector2(vp.x, vp.y * 0.5), depth))
+		var top := cam.to_local(cam.project_position(Vector2(vp.x * 0.5, 0.0), depth))
+		_slot_span = Vector2(absf(right.x - _slot_at.x), absf(top.y - _slot_at.y)) * 0.7
+		# (`project_position` is wrong for a frustum camera: it leaves out the
+		# offset and takes the size for an angle. Worked out by hand.)
+		if cam.projection == Camera3D.PROJECTION_FRUSTUM:
+			var k := depth / cam.near
+			_slot_at = Vector3(cam.frustum_offset.x * k, cam.frustum_offset.y * k, -depth)
+			var half := cam.size * 0.5 * k
+			var wide := cam.keep_aspect == Camera3D.KEEP_WIDTH
+			_slot_span = Vector2(half if wide else half * vp.x / vp.y, half * vp.y / vp.x if wide else half) * 0.7
 	var holder3d := Node3D.new()
 	var holder2d := Control.new()
 	holder2d.modulate.a = 0.02          # drawn, but invisible even if peeked at
@@ -133,7 +155,7 @@ func _warmup_nodes() -> Array[Node]:
 		if r is PackedScene and cam != null:
 			var inst: Node = (r as PackedScene).instantiate()
 			if inst is Node3D:
-				(inst as Node3D).position = Vector3(float(i % 5) - 2.0, 0.0, 0.0)
+				(inst as Node3D).position = _slot(i)
 				holder3d.add_child(inst)
 			else:
 				inst.free()
@@ -157,6 +179,7 @@ func _warmup_nodes() -> Array[Node]:
 				holder2d.add_child(cr)
 			elif (r as Shader).get_mode() == Shader.MODE_SPATIAL and cam != null:
 				holder3d.add_child(_quad(i, sm))
+				holder3d.add_child(_instanced(_quad(i, sm)))
 		i += 1
 	# Every mesh + material the game built at start, hidden ones included
 	# (pooled cars, night lights, flashers): one copy each (D-178).
@@ -178,8 +201,7 @@ func _warmup_nodes() -> Array[Node]:
 					dup.remove_child(ch)
 					ch.free()
 				dup.visible = true
-				dup.transform = Transform3D(Basis().scaled(Vector3.ONE * 0.2),
-					Vector3(float(i % 9) * 0.5 - 2.0, float(i / 9 % 6) * 0.5 - 1.2, -1.0))
+				dup.transform = Transform3D(Basis().scaled(Vector3.ONE * 0.2), _slot(i) + Vector3(0.0, 0.0, -1.0))
 				holder3d.add_child(dup)
 				# Warm-up copies only compile shaders: local space, since a
 				# world-space emitter (the weather, D-217) reads its global
@@ -189,7 +211,18 @@ func _warmup_nodes() -> Array[Node]:
 					(dup as CPUParticles3D).one_shot = false
 					(dup as CPUParticles3D).emitting = true
 				i += 1
-				continue
+				# D-666: a multimesh with nothing in it yet (bullets, smoke puffs)
+				# draws nothing as a copy: its mesh and material are drawn as a
+				# plain mesh below as well.
+				if not (g is MultiMeshInstance3D):
+					continue
+				for pair in _mesh_materials(g):   # and as one instance of a multimesh
+					var one := MeshInstance3D.new()
+					one.mesh = pair[0]
+					one.material_override = pair[1]
+					one.position = _slot(i) + Vector3(0.0, 0.0, -1.0)
+					one.scale = Vector3.ONE * 0.1
+					holder3d.add_child(_instanced(one))
 			for pair in _mesh_materials(g):
 				var key := "%d:%d" % [pair[0].get_instance_id(), pair[1].get_instance_id() if pair[1] != null else 0]
 				if seen.has(key) or seen.size() >= 300:
@@ -199,7 +232,7 @@ func _warmup_nodes() -> Array[Node]:
 				mi.mesh = pair[0]
 				if pair[1] != null:
 					mi.material_override = pair[1]
-				mi.position = Vector3(float(i % 9) * 0.5 - 2.0, float(i / 9 % 6) * 0.5 - 1.2, -1.0)
+				mi.position = _slot(i) + Vector3(0.0, 0.0, -1.0)
 				mi.scale = Vector3.ONE * 0.1
 				holder3d.add_child(mi)
 				i += 1
@@ -208,7 +241,7 @@ func _warmup_nodes() -> Array[Node]:
 		for n in module.warmup_nodes():
 			out.append(n)
 	if cam != null and holder3d.get_child_count() > 0:
-		holder3d.position = Vector3(0, 0, -6)   # in front of the camera
+		holder3d.position = _slot_at   # in front of the camera, in its view
 		cam.add_child(holder3d)
 		out.append(holder3d)
 	# Lit materials need a shader variant per light type, compiled the first
@@ -216,7 +249,8 @@ func _warmup_nodes() -> Array[Node]:
 	# flashers). A dim point light and spotlight that reach everything the
 	# camera sees compile those variants now, for the warm-up copies and the
 	# game's own scene.
-	if cam != null:
+	# (D-666: not for a game that says it has no such lights: `warmup_lights()` false.)
+	if cam != null and not (module.has_method("warmup_lights") and not module.warmup_lights()):
 		var omni := OmniLight3D.new()
 		omni.omni_range = 4096.0
 		omni.light_energy = 0.05
@@ -228,7 +262,7 @@ func _warmup_nodes() -> Array[Node]:
 		spot.light_energy = 0.05
 		cam.add_child(spot)
 		out.append(spot)
-	else:
+	if cam == null:
 		holder3d.free()
 	# Under the loading overlay (which is on top of the TABLE).
 	Screens.table.add_child(holder2d)
@@ -338,8 +372,38 @@ func _quad(i: int, mat: Material) -> MeshInstance3D:
 	q.size = Vector2(0.3, 0.3)
 	m.mesh = q
 	m.material_override = mat
-	m.position = Vector3(float(i % 9) * 0.35 - 1.4, float(i / 9 % 5) * 0.35 - 0.7, 0.5)
+	m.position = _slot(i) + Vector3(0.0, 0.0, 0.5)
 	return m
+
+
+## D-666: `m` again as the one instance of a multimesh (`m` itself is freed).
+## What is drawn instanced (bullets, particles, puffs) compiles a shader
+## variant of its own under some settings (fog), which a plain mesh does not.
+func _instanced(m: MeshInstance3D) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = m.mesh
+	mm.instance_count = 1
+	mm.set_instance_transform(0, Transform3D())
+	mm.set_instance_color(0, Color.WHITE)
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.material_override = m.material_override
+	mmi.transform = m.transform
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	m.free()
+	return mmi
+
+
+var _slot_at := Vector3(0.0, 0.0, -6.0)   # D-666: the middle of the camera's view, in its own space
+var _slot_span := Vector2(1.4, 0.7)       # and how far from it a copy may be
+
+
+## Where warm-up copy `i` goes, from the holder: a grid inside the view.
+func _slot(i: int) -> Vector3:
+	return Vector3((float(i % 9) / 8.0 - 0.5) * 2.0 * _slot_span.x,
+		(float(i / 9 % 6) / 5.0 - 0.5) * 2.0 * _slot_span.y, 0.0)
 
 
 func _std_mat(tex: Texture2D) -> StandardMaterial3D:

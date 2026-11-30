@@ -39,7 +39,7 @@ func _ready() -> void:
 		if JavaScriptBridge.pwa_needs_update():
 			_on_pwa_update()
 	# D-379: the first run starts with the controls setup.
-	if Setup.wanted():
+	if Setup.wanted() and not Config.cli.has("no-setup"):   # dev: measuring runs skip it
 		switch_to(Setup.new())
 		return
 	_start()

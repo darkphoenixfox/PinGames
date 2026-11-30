@@ -14,38 +14,100 @@ const Sim = preload("res://games/shmup/sim.gd")
 const UI = preload("res://core/ui/ui.gd")
 const Synth = preload("res://core/util/synth.gd")
 const ScoreTable = preload("res://core/util/score_table.gd")
+const SFX_FALL := "res://assets/audio/sfx/shmup/jet_fall.ogg"   # D-601: the director's jet, going down
+## D-603: the director's explosion, cut to several lengths (3 small, 2 big).
+const SFX_BOOM := "res://assets/audio/sfx/shmup/boom_%s.ogg"
+const BOOMS := 3
+const BIG_BOOMS := 2
 const GROUND_SHADER = preload("res://games/shmup/shaders/ground.gdshader")
 const BULLET_SHADER = preload("res://games/shmup/shaders/bullet.gdshader")
 const EXPLOSION_SHADER = preload("res://games/shmup/shaders/explosion.gdshader")
 const RING_SHADER = preload("res://games/shmup/shaders/ring.gdshader")
+const BEAM_SHADER = preload("res://games/shmup/shaders/beam.gdshader")              # D-609
+const BLAST_SHADER = preload("res://games/shmup/shaders/bomb_blast.gdshader")       # D-604
+const SHOCK_SHADER = preload("res://games/shmup/shaders/shockwave.gdshader")        # D-604
+const BLAST_SHEET := "res://assets/textures/shmup/bomb_blast.png"                   # the director's sprite sheet
+const SFX_BLASTER := "res://assets/audio/sfx/shmup/blaster.ogg"   # D-630: the director's: the hero's guns
+const SFX_SHOT := "res://assets/audio/sfx/shmup/shot.ogg"         # D-630: the director's: missiles and big guns
+const SFX_BLASTER2 := "res://assets/audio/sfx/shmup/blaster2.ogg"   # D-632: the director's: the enemies' guns
+const SFX_BOMB := "res://assets/audio/sfx/shmup/bomb.ogg"                           # the director's recording
+const BOMB_CLIMB_H := 19.0    # D-604: how far up the jet goes to drop a bomb (the camera is at 34)
 const CLOUD_SHADER = preload("res://games/shmup/shaders/cloud.gdshader")
 const HitFx = preload("res://games/shmup/hit_fx.gd")
+const DmdAnims = preload("res://games/shmup/dmd_anims.gd")   # D-653
 
 const ACCENT := Color("ff4f6d")
-const TITLE_FONT := "squadron"
+const TITLE_FONT := "squadron"   # the shell's (its menu entry)
+const MSG_FONT := "metal_red"   # D-642: the same letters in red (D-639: "metal")
+const PLANE_SIZE := 1.1          # D-627: every aircraft is drawn this much bigger, the hero too
+const BOMBER_SIZE := 1.1         # and bombers this much on top of that
 const MODELS := "res://assets/models/shmup/%s.glb"
 ## D-572: the director's jets stand in for these placeholders.
-const MODEL_OF := {"player": "hero", "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat"}
+const MODEL_OF := {"player": "hero", "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat",
+	"bomber": "heavy_bomber",   # D-608
+	"carrier": "hero_carrier",   # D-610
+	"battleship": "battleship_boss",   # D-613
+	"bomb": "energy_bomb",   # D-619
+	"airstrip": "airfield",   # D-628
+	"island": "isle", "tank": "tank_hull",   # D-649: the director's
+	"drone": "drone_blue", "raider": "raider_jet",   # D-650, D-651
+	"tree": "tree_oak", "pine": "pine_tree", "cactus": "cactus_tall",
+	"palm": "palm_tree", "artillery": "turret_aa", "flying_wing": "wing_boss", "heli_boss": "heli_boss",
+	"rocket": "boss_rocket",   # D-698
+	"fortress": "fortress_boss", "desert_tank": "desert_tank_boss", "mecha_tank": "mecha_base", "hovertank": "hovertank_boss", "rock": "rocks", "bunker": "bunker_post", "hangar": "hangar_shed",
+	"ruin_a": "ruin_block", "ruin_b": "ruin_tower", "ruin_c": "ruin_wrecks", "snow_rock": "snow_crag", "cabin": "snow_cabin"}   # D-651: made from the racing game's palm and the director's picture
 
 const CAM_HEIGHT := 34.0      # above the play plane
 const CAM_Z := 12.0           # the camera stands below the bottom of the field
 const GROUND_Y := -5.0
 const KG := (CAM_HEIGHT - GROUND_Y) / CAM_HEIGHT   # ground things are this much bigger, to look their size
 const CLOUD_Y := -2.2
-const DECK_Y := {"carrier": 0.9, "strip": 0.07}   # the landing zones' deck heights (their models')
-const ZONE_HALF := {"carrier": Vector2(3.0, 8.5), "strip": Vector2(6.5, 17.5)}   # kept clear of scenery (world units)
-const TERRAINS := {"ocean": 0, "desert": 1, "jungle": 2}
+const PICKUP_LEAN := 0.95      # rad the P and S spheres lean back, to show their letter (D-647)
+const CLOUD_HIGH_Y := 3.0      # D-646: a few big faint ones above the jets
+const CLOUD_HIGH_DRIFT := 1.3  # u/s they slide down faster than the ground
+const CLOUD_TEX := "res://assets/textures/shmup/clouds/cloud_%d.png"   # D-646: the director's, 1 to 3
+const STRIP_SKIRT_SHADER = preload("res://games/shmup/shaders/strip_skirt.gdshader")
+const STRIP_SKIRT := Vector2(19.0, 44.0)   # D-675 (the airfield's own units)
+const DECK_Y := {"carrier": 1.0, "strip": 0.1}   # the landing zones' deck heights (their models')
+const ZONE_HALF := {"carrier": Vector2(4.2, 8.2), "strip": Vector2(7.2, 14.8)}   # kept clear of scenery (world units)
+## D-610: the middle of each zone's model from its origin (the take-off spot): x right, y astern.
+const ZONE_MID := {"carrier": Vector2(-1.02, 1.8), "strip": Vector2(-1.64, -4.8)}
+## D-628: the director's airfield, from its origin (x right, z astern): the
+## doors of its three hangars (left of the runway, facing it), nearest first,
+## where a spare jet stands half out; and where helicopters are parked on the
+## apron on the other side.
+const HANGAR_DOORS := [Vector3(-3.5, 0.0, 1.01), Vector3(-3.5, 0.0, -4.8), Vector3(-3.5, 0.0, -10.61)]
+const APRON_HELIS := [Vector3(2.4, 0.0, -2.2), Vector3(2.4, 0.0, -7.4)]
+## D-610: the director's carrier: its three lifts, from its origin (x right, z astern).
+## A helicopter stands on the port one; a jet on each starboard one for each spare jet.
+const LIFT_PORT := Vector3(-2.8, 0.0, 5.85)
+const LIFTS_STARBOARD := [Vector3(1.05, 0.0, 2.2), Vector3(0.94, 0.0, 0.47)]
+const TERRAINS := {"ocean": 0, "desert": 1, "jungle": 2, "forest": 3, "city": 4, "snow": 5}   # D-652
+const GROUND_TEX := "res://assets/textures/shmup/ground/%s.png"   # D-652: a painted ground for each land
+## D-652: what stands on each land, picked at random (a name more than once: more of it),
+## how many to a row of the route, and how big.
+const LAND_PROPS := {
+	"desert": [["rock", "cactus", "cactus", "rock", "palm", "cactus", "bunker", "hangar"], Vector2i(2, 4), Vector2(0.9, 1.4)],
+	"jungle": [["tree", "tree", "tree", "tree", "rock", "palm", "palm", "bunker"], Vector2i(4, 8), Vector2(1.0, 1.7)],
+	"forest": [["tree", "pine", "tree", "pine", "pine", "tree", "pine", "rock", "bunker"], Vector2i(8, 13), Vector2(1.0, 1.7)],
+	"city": [["ruin_a", "ruin_b", "ruin_a", "ruin_b", "ruin_c", "ruin_c", "bunker"], Vector2i(3, 5), Vector2(1.0, 1.5)],
+	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_rock", "snow_rock", "cabin", "bunker"], Vector2i(3, 6), Vector2(1.0, 1.6)],
+}
+const DUST := {"desert": Color(0.78, 0.64, 0.4, 0.7), "city": Color(0.5, 0.5, 0.5, 0.7), "snow": Color(0.95, 0.97, 1.0, 0.8)}   # what a crash throws up
+const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c"]   # never scaled past their own size
 const CAM_NEAR := 2.0
 const FIELD_PX := 9.0 / 16.0  # the field's width as a share of the TABLE's height
 
-const PU_COLOURS := {"P": Color(1.0, 0.25, 0.2), "S": Color(0.25, 0.6, 1.0), "K": Color(0.3, 0.9, 0.4),
-	"B": Color(1.0, 0.8, 0.2), "H": Color(0.75, 0.4, 1.0)}
-const PU_NAMES := {"P": "SS_PU_P", "S": "SS_PU_S", "K": "SS_PU_K", "B": "SS_PU_B", "H": "SS_PU_H"}
-const SCENERY_NAMES := {"ocean": "SS_SCENERY_OCEAN", "desert": "SS_SCENERY_DESERT", "jungle": "SS_SCENERY_JUNGLE"}
-const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "flying_wing": "SS_BOSS_WING"}
+const PU_COLOURS := {"P": Color(1.0, 0.25, 0.2), "S": Color(0.25, 0.6, 1.0), "K": Color(0.7, 0.35, 1.0),
+	"B": Color(0.95, 0.1, 0.25), "H": Color(1.0, 0.5, 0.1), "L": Color(0.8, 0.95, 1.0)}   # D-627: H is orange, like its canister
+const VOICES := {"P": "ss_voice_power_up", "S": "ss_voice_shields_up", "H": "ss_voice_missiles", "B": "ss_voice_plasma_bomb", "K": "ss_voice_drones"}   # D-637, D-638: the director's voice, by pick-up
+const PU_NAMES := {"P": "SS_PU_P", "S": "SS_PU_S", "K": "SS_PU_K", "B": "SS_PU_B", "H": "SS_PU_H", "L": "SS_PU_L"}
+const SCENERY_NAMES := {"ocean": "SS_SCENERY_OCEAN", "desert": "SS_SCENERY_DESERT", "jungle": "SS_SCENERY_JUNGLE",
+	"forest": "SS_SCENERY_FOREST", "city": "SS_SCENERY_CITY", "snow": "SS_SCENERY_SNOW"}   # D-652
+const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "desert_tank": "SS_BOSS_DESERT_TANK", "mecha_tank": "SS_BOSS_MECHA_TANK", "hovertank": "SS_BOSS_HOVERTANK", "flying_wing": "SS_BOSS_WING", "heli_boss": "SS_BOSS_HELI"}
 const LAND_NAMES := {"perfect": "SS_LAND_PERFECT", "good": "SS_LAND_GOOD", "rough": "SS_LAND_ROUGH", "miss": "SS_LAND_MISS"}
 const DIFF_NAMES := {"easy": "SS_DIFF_EASY", "normal": "SS_DIFF_NORMAL", "hard": "SS_DIFF_HARD"}
-const UP_SCREEN := ["gunboat", "battleship", "fortress", "flying_wing"]   # these travel the way we do
+const UP_SCREEN := ["gunboat", "battleship", "fortress", "desert_tank", "mecha_tank", "hovertank", "flying_wing", "raider"]   # these travel the way we do
 
 const SELECT_IDLE_SECONDS := 30.0
 const OVER_TEXT_AT := 1.6
@@ -55,13 +117,6 @@ const ECHO := [0.085, 0.3, 0.5]
 const SOUNDS := {
 	"ss_shot": {"voices": [[{"f": [1500.0, 500.0], "t": 0.05, "w": "pulse25", "v": 0.07}]]},
 	"ss_hit": {"voices": [[{"f": [900.0, 600.0], "t": 0.04, "w": "lfsr", "v": 0.12}]]},
-	"ss_boom": {"voices": [
-		[{"f": [220.0, 50.0], "t": 0.28, "w": "triangle", "v": 0.4}],
-		[{"f": [2400.0, 300.0], "t": 0.26, "w": "noise", "v": 0.26, "lp": 0.35}]]},
-	"ss_boom_big": {"voices": [
-		[{"f": [160.0, 30.0], "t": 0.9, "w": "sine", "v": 0.6}],
-		[{"f": [1800.0, 120.0], "t": 0.85, "w": "noise", "v": 0.4, "lp": 0.45}],
-		[{"f": [90.0, 45.0], "t": 0.7, "w": "saw", "v": 0.2, "lp": 0.5}]], "reverb": [0.9, 0.3]},
 	"ss_enemy_fire": {"voices": [[{"f": [420.0, 260.0], "t": 0.07, "w": "square", "v": 0.07}]]},
 	"ss_pickup": {"voices": [[{"f": [660.0, 660.0], "t": 0.06, "w": "pulse25", "v": 0.2, "env": "hold"},
 		{"f": [990.0, 990.0], "t": 0.06, "w": "pulse25", "v": 0.2, "env": "hold"},
@@ -69,10 +124,13 @@ const SOUNDS := {
 	"ss_medal": {"voices": [[{"f": [1568.0, 1568.0], "t": 0.04, "w": "triangle", "v": 0.25, "env": "hold"},
 		{"f": [2093.0, 2093.0], "t": 0.14, "w": "triangle", "v": 0.25}]]},
 	"ss_charge": {"voices": [[{"f": [180.0, 1200.0], "t": 1.0, "w": "saw", "v": 0.2, "lp": 0.3, "env": "hold"}]]},
-	"ss_bomb": {"voices": [
-		[{"f": [1200.0, 60.0], "t": 0.5, "w": "saw", "v": 0.3, "lp": 0.3},
-		 {"f": [70.0, 28.0], "t": 1.1, "w": "sine", "v": 0.65}],
-		[{"f": [3000.0, 150.0], "t": 1.5, "w": "noise", "v": 0.4, "lp": 0.5}]], "reverb": [1.2, 0.35]},
+	"ss_boss_charge": {"voices": [   # D-609: a boss's beam charging
+		[{"f": [110.0, 1500.0], "t": 1.5, "w": "saw", "v": 0.2, "lp": 0.3, "env": "hold"}],
+		[{"f": [220.0, 3000.0], "t": 1.5, "w": "pulse25", "v": 0.06, "env": "hold", "vib": [22.0, 0.3]}]]},
+	"ss_beam": {"voices": [   # D-609: and burning
+		[{"f": [95.0, 70.0], "t": 1.3, "w": "saw", "v": 0.34, "lp": 0.5, "a": 0.03}],
+		[{"f": [1500.0, 900.0], "t": 1.3, "w": "noise", "v": 0.24, "lp": 0.4, "a": 0.03}],
+		[{"f": [660.0, 620.0], "t": 1.3, "w": "pulse25", "v": 0.08, "vib": [30.0, 0.3]}]]},
 	"ss_no_bombs": {"voices": [[{"f": [220.0, 220.0], "t": 0.08, "w": "pulse25", "v": 0.2, "env": "hold", "gap": 0.04},
 		{"f": [165.0, 165.0], "t": 0.16, "w": "pulse25", "v": 0.2}]]},
 	"ss_shield": {"voices": [
@@ -94,22 +152,8 @@ const SOUNDS := {
 	"ss_missile": {"voices": [[{"f": [2600.0, 700.0], "t": 0.22, "w": "noise", "v": 0.14, "lp": 0.3}]]},
 	"ss_roll": {"voices": [[{"f": [500.0, 2400.0], "t": 0.22, "w": "noise", "v": 0.22, "lp": 0.35, "a": 0.04},
 		{"f": [2400.0, 400.0], "t": 0.36, "w": "noise", "v": 0.2, "lp": 0.35}]]},
-	"ss_fall": {"voices": [   # D-599: the dive siren: the take-off's engine, three times as long, higher, falling
-		[{"f": [1100.0, 2300.0], "t": 0.6, "w": "saw", "v": 0.2, "lp": 0.45, "a": 0.2, "env": "hold"},
-		 {"f": [2300.0, 520.0], "t": 6.0, "w": "saw", "v": 0.2, "lp": 0.45, "vib": [13.0, 0.35]}],
-		[{"f": [1650.0, 3450.0], "t": 0.6, "w": "pulse25", "v": 0.07, "a": 0.2, "env": "hold"},
-		 {"f": [3450.0, 780.0], "t": 6.0, "w": "pulse25", "v": 0.07, "vib": [13.0, 0.35]}],
-		[{"f": [6000.0, 1200.0], "t": 6.6, "w": "noise", "v": 0.14, "lp": 0.4, "a": 0.5}]]},
 	"ss_alarm": {"voices": [   # D-599: the cockpit's master alarm, while the jet goes down
-		[{"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07},
-		 {"f": [1480.0, 1480.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}, {"f": [1110.0, 1110.0], "t": 0.11, "w": "square", "v": 0.13, "env": "hold", "gap": 0.07}],
+		# D-643: the quick two-tone beep that played over it is gone.
 		[{"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"}, {"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"},
 		 {"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"}, {"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"},
 		 {"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"}, {"f": [620.0, 880.0], "t": 0.5, "w": "saw", "v": 0.08, "lp": 0.25, "env": "hold"}]]},
@@ -119,7 +163,7 @@ const SOUNDS := {
 		{"f": [1319.0, 1319.0], "t": 0.08, "w": "square", "v": 0.2, "env": "hold"},
 		{"f": [1568.0, 1568.0], "t": 0.3, "w": "square", "v": 0.22}]], "echo": ECHO},
 }
-const MENU_SFX := ["start", "select", "move", "error"]
+const MENU_SFX := ["start", "select", "move", "error", "ss_confirm"]
 
 var sim: Sim
 var _phase := "attract"       # attract | select | play | over
@@ -137,6 +181,8 @@ var _view_x := 0.0            # the middle of the slice of the field on screen
 var _zone_at := Vector3(0, 0, 1.0e6)   # the landing zone's spot in the world
 var _strip: Node3D
 var _hit_fx: Node3D
+var _anims := DmdAnims.new()   # D-653: the DMD's scenes
+var _anim_prio := -1           # the priority of the scene playing (see DmdAnims.PRIORITY)
 const LOOP_PEAK := CAM_HEIGHT * 0.8   # D-574: at the top of the take-off loop the jet is 5 times its size on screen
 const DIVE_FROM := CAM_HEIGHT * 1.1   # D-583: the height a diving fighter starts from (above the camera)
 const LOOP_WIDEN := 1.3              # D-579: at the top of the loop it covers this much more of the screen than at the bottom
@@ -146,10 +192,15 @@ const JET_WOBBLE_TIME := 0.7
 const JET_WOBBLE_DEG := 30.0   # D-568: seen from straight above, less than this hardly shows
 var _jet_shake := 0.0         # s of turbulence left after a hit
 var _wing_fires: Array = []
+var _low_alarm: AudioStreamPlayer   # D-724
+var _low_stream: AudioStream
 var _burn := 0.0              # the afterburner's flash, 1 fading to 0
 var _mm_rockets: MultiMesh
+const ROCKET_SIZE := 0.8      # D-717: of the boss's rocket
+var _rocket_fix := Transform3D.IDENTITY
 var _player_colours: Array = []
 var _props: Node3D
+var _high_clouds: Array = []   # D-646
 var _prop_d := 0.0
 var _prop_rng := RandomNumberGenerator.new()
 var _island_in := 6.0
@@ -166,11 +217,17 @@ var _pickup_nodes := {}
 var _flash_mat: StandardMaterial3D
 var _mm_shots: MultiMesh
 var _mm_balls: MultiMesh
+var _mm_back: MultiMesh
+const SHOT_RED := Color(1.0, 0.12, 0.15)     # D-693: the jet's shots are red (they were blue)
+const BULLET_BLUE := Color(0.4, 0.78, 1.0)   # ... and the enemy's bullets light blue (they were red)
+var _mm_back_shells: MultiMesh
 var _mm_shells: MultiMesh
 var _fx: Array = []           # {node, mat, t, life, kind}
 var _fx_root: Node3D
 var _scenes := {}
 var _bomb := false
+var _fire_snd_at := 0          # D-632: and a small one
+var _shell_snd_at := 0         # D-630: when a big gun was last heard (ms)
 var _roll := false
 var _shot_n := 0
 var _shake := 0.0
@@ -189,6 +246,9 @@ var _attract_left := 0.0
 var _select_ui: Control
 var _select_rows: Array = []
 var _select_index := 1
+var _select_from := false     # D-707: its third page: from the stage's start, or straight to its boss
+var _picked_stage := 1
+var _from_boss := false
 var _select_stage := false    # D-589: the menu's second page: which stage to start on
 var _picked_difficulty := "normal"
 var _over_t := -1.0
@@ -196,19 +256,50 @@ var _over_ui: Control
 var _stage_label: Label
 var _charge_sound: AudioStreamPlayer
 var _shown_score := -1
+var _score_label: Label        # D-644
+var _score_shown := -1
 
 
 func get_info() -> Dictionary:
 	return {"id": "shmup", "title_key": "GAME_SHMUP_TITLE", "color": ACCENT, "font": TITLE_FONT, "buttons_min": 3, "logo": LOGO, "dmd_logo": DMD_LOGO, "backglass": BACKGLASS}
 
 
+## D-701: started with UP held on the pad, the jet flies up and down as well.
+var _vertical := false
+
+
 func start(_players: int) -> void:
+	_vertical = CabinetInput.lift_axis() < -0.5 or Config.cli.has("ss-vertical")
 	# Like Tilt Breaker (D-262, D-265): a portrait playfield; on a landscape
 	# single screen the DMD and BACKGLASS sit in boxes beside it.
 	_portrait_req = true
 	Screens.want_side_panels(true, null, self)
+	Screens.want_dmd_over_play(true)   # D-722
 	for s in SOUNDS:
 		Audio.register_sfx(s, Synth.make(SOUNDS[s]))
+	Audio.register_sfx("ss_fall", load(SFX_FALL))
+	Audio.register_sfx("ss_dive", load(SFX_FALL))   # D-602: the same jet, played lower
+	Audio.register_sfx("ss_bomb", load(SFX_BOMB))
+	Audio.register_sfx("ss_shot", load(SFX_BLASTER))     # D-630 (they replace the synth sounds of these names)
+	Audio.register_sfx("ss_missile", load(SFX_SHOT))
+	Audio.register_sfx("ss_shell", load(SFX_SHOT))
+	Audio.register_sfx("ss_voice_plasma_bomb", load("res://assets/audio/sfx/shmup/voice_plasma_bomb.ogg"))   # D-640
+	Audio.register_sfx("ss_voice_drones", load("res://assets/audio/sfx/shmup/voice_drones.ogg"))   # D-705
+	Audio.register_sfx("ss_voice_warning", load("res://assets/audio/sfx/shmup/voice_warning.ogg"))   # D-711
+	Audio.register_sfx("ss_voice_eject", load("res://assets/audio/sfx/shmup/voice_eject.ogg"))   # D-713
+	Audio.register_sfx("ss_voice_missiles", load("res://assets/audio/sfx/shmup/voice_missiles.ogg"))     # D-638
+	Audio.register_sfx("ss_voice_shields_up", load("res://assets/audio/sfx/shmup/voice_shields_up.ogg"))   # D-638
+	Audio.register_sfx("ss_voice_power_up", load("res://assets/audio/sfx/shmup/voice_power_up.ogg"))   # D-637: the director's voice
+	Audio.register_sfx("ss_boss_charge", load("res://assets/audio/sfx/shmup/beam_charge.ogg"))   # D-636: the director's: a boss's beam charging
+	Audio.register_sfx("ss_warning", load("res://assets/audio/sfx/shmup/boss_alert.ogg"))   # D-635: the director's alert, three times (it replaces the synth one)
+	Audio.register_sfx("ss_power_up", load("res://assets/audio/sfx/shmup/powerup.ogg"))   # D-634: the same, backwards
+	Audio.register_sfx("ss_power_down", load("res://assets/audio/sfx/shmup/powerdown.ogg"))   # D-634: the director's: the weapon loses a level
+	Audio.register_sfx("ss_confirm", load("res://assets/audio/sfx/shmup/confirm.ogg"))   # D-633: the director's: menu confirmations
+	Audio.register_sfx("ss_enemy_fire", load(SFX_BLASTER2))   # D-632
+	for i in BOOMS:
+		Audio.register_sfx("ss_boom_%d" % (i + 1), load(SFX_BOOM % ("%d" % (i + 1))))
+	for i in BIG_BOOMS:
+		Audio.register_sfx("ss_boom_big_%d" % (i + 1), load(SFX_BOOM % ("big_%d" % (i + 1))))
 	sim = Sim.new()
 	sim.setup(int(Config.get_value("operator", "balls_per_game")), _start_difficulty(),
 		int(str(Config.cli.get("ss-stage", "1"))))
@@ -278,6 +369,8 @@ func _process(delta: float) -> void:
 			_music_tick(delta)
 			_dev_hooks()
 			sim.axis = CabinetInput.steer_axis()
+			sim.vertical = _vertical   # D-701
+			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis()
 			var l := CabinetInput.is_down(&"flip_l")
 			var r := CabinetInput.is_down(&"flip_r")
 			if Config.cli.has("ss-auto"):   # dev: the autopilot flies
@@ -295,6 +388,8 @@ func _process(delta: float) -> void:
 
 
 func _sfx(sound_name: String) -> AudioStreamPlayer:
+	if _warming:   # D-666: the warm-up builds effects, silently
+		return null
 	# D-302, D-304: attract and selection screens play menu sounds only.
 	if (_phase == "attract" or _phase == "select") and not (sound_name in MENU_SFX):
 		return null
@@ -307,14 +402,56 @@ func _dev_hooks() -> void:
 	var cli: Dictionary = Config.cli
 	if cli.has("ss-god"):
 		sim.god = true
+	# --ss-dmd=scene[:kind]: that DMD scene, over and over (D-653).
+	if cli.has("ss-dmd") and (not Dmd.is_animating() or str(cli["ss-dmd"]) == "sheet"):
+		var want := str(cli["ss-dmd"]).split(":")
+		var k := want[1] if want.size() > 1 else ""
+		var land := k if k != "" else "desert"
+		var boss_kind := k if k != "" else "battleship"
+		var samples := {
+			"takeoff": [tr("SS_STAGE") % 4, tr("SS_SCENERY_FOREST"), k == "", land], "pickup": [k if k != "" else "P", tr("SS_PU_P"), Color(1.0, 0.25, 0.2)],
+			"medal": ["2,000"], "bomb": [tr("SS_BOMB")], "bomb_blast": [tr("SS_BOMB")], "no_bombs": [tr("SS_NO_BOMBS")],
+			"hit": [], "shield_lost": [tr("SS_SHIELD_LOST")], "dead": [tr("SS_DMD_DOWN"), k == ""],
+			"weapon_down": [tr("SS_POWER_DOWN"), 2, 5], "shield_up": [tr("SS_EXTRA_LIFE")],
+			"warning": [tr("SS_WARNING"), tr(BOSS_NAMES[boss_kind]), boss_kind], "boss_dead": [tr("SS_STAGE_CLEAR"), boss_kind],
+			"approach": [tr("SS_LAND_TITLE"), k == "", land], "landed": [tr(LAND_NAMES[k if k != "" else "perfect"]), k if k != "" else "perfect", true, land],
+			"game_over": [tr("DMD_GAME_OVER"), "1,234,500"], "roll": [tr("SS_DMD_ROLL")], "beam": [tr("SS_DMD_BEAM"), boss_kind],
+			"wingman_lost": [tr("SS_DMD_WINGMAN")], "flight_down": [tr("SS_DMD_FLIGHT")], "kill": [k if k != "" else "bomber", "1,500"],
+		}
+		_anim_prio = -1
+		if want[0] == "sheet":   # every scene, four moments of each, saved as dots to user://dmd_sheet/
+			var n: int = get_meta("dmd_sheet", 0)
+			var names: Array = samples.keys()
+			if n >= 2 and (n - 2) / 8 < names.size():
+				var was: String = names[((n - 2) / 2) / 4]
+				DirAccess.make_dir_recursive_absolute("user://dmd_sheet")
+				if n % 2 == 1:
+					Dmd.viewport.get_texture().get_image().save_png("user://dmd_sheet/%s_%d.png" % [was, ((n - 2) / 2) % 4])
+			set_meta("dmd_sheet", n + 1)
+			var shot := (n - 1) / 2
+			if n >= 1 and shot < names.size() * 4:
+				var nm: String = names[shot / 4]
+				_scene(nm, samples[nm])
+				Dmd._anim_t = DmdAnims.DURATIONS[nm] * [0.15, 0.4, 0.65, 0.9][shot % 4]
+			return
+		_scene(want[0], samples[want[0]])
+	# --ss-drop=P,S,H: those pick-ups, floating, 6 s into play (D-647).
+	if cli.has("ss-drop") and _phase_t >= 6.0 and not has_meta("dev_drop"):
+		set_meta("dev_drop", true)
+		var kinds := str(cli["ss-drop"]).split(",")
+		sim.events.clear()
+		for i in kinds.size():
+			sim.spawn_pickup(kinds[i], Vector2((i - (kinds.size() - 1) * 0.5) * 1.6, -1.0))
+		_handle_events()   # raised between steps: handle now
 	if cli.has("ss-give") and not has_meta("dev_give"):
 		set_meta("dev_give", true)
 		for k in str(cli["ss-give"]).split(","):
 			sim.give(k)
 	if sim.state != Sim.State.PLAY:
 		return
-	if cli.has("ss-boss") and not has_meta("dev_boss"):
+	if (cli.has("ss-boss") or _from_boss) and not has_meta("dev_boss"):
 		set_meta("dev_boss", true)
+		_from_boss = false
 		sim.debug_boss()
 		_handle_events()
 	if cli.has("ss-clear-at") and _phase_t >= float(str(cli["ss-clear-at"])) and not has_meta("dev_clear"):
@@ -350,6 +487,10 @@ func _on_debug_action(action: StringName) -> void:
 	match action:
 		&"powerup":
 			sim.spawn_pickup(sim._next_drop(), Vector2(sim.player_x, -2.0))
+		&"all_powerups":   # D-669: one of each, in a row above the jet
+			var kinds := ["P", "S", "K", "B", "H", "L"]
+			for i in kinds.size():
+				sim.spawn_pickup(kinds[i], Vector2(_view_x + (i - (kinds.size() - 1) * 0.5) * 1.2, -2.0))
 		&"clear_level", &"skip_stage":
 			sim.debug_clear()
 		&"fire_line":
@@ -374,13 +515,18 @@ func _handle_events() -> void:
 			"fire":
 				_shot_n += 1
 				if _shot_n % 3 == 0:
-					_sfx("ss_shot")
+					_sfx("ss_shot")   # D-632: always at its own pitch
 			"shot_hit":
-				_explode(_to_world(e[1], 0.3), 0.35, 0.16)
+				# D-708: what is hit no longer flashes: a burst of energy where the shot struck.
+				var hit_y := float(_enemy_nodes[e[2]].y) + 0.6 if _enemy_nodes.has(e[2]) else 0.3
+				var splash := _fx_quad(IMPACT_SHADER, IMPACT_SIZE * randf_range(0.85, 1.2), 3)
+				splash.position = _to_world(e[1], hit_y)
+				splash.rotation.y = randf_range(-0.25, 0.25)
+				(splash.material_override as ShaderMaterial).set_shader_parameter("seed", randf() * 100.0)
+				_fx.append({"node": splash, "mat": splash.material_override, "t": 0.0, "life": IMPACT_LIFE, "kind": "wave"})
 				_sfx("ss_hit")
 				if _enemy_nodes.has(e[2]):
 					var rec: Dictionary = _enemy_nodes[e[2]]
-					rec.flash = 0.05
 					# D-553: sparks and a piece or two of it fly off (not on every
 					# shot of a stream: a few times a second each).
 					if float(rec.sparked) <= 0.0:
@@ -389,6 +535,7 @@ func _handle_events() -> void:
 						_hit_fx.sparks_at(at, 9, 5.0)
 						_hit_fx.pieces(at, rec.colours, 1, 3.5)
 			"roll":
+				_scene("roll", [tr("SS_DMD_ROLL")])
 				_sfx("ss_roll")
 				_sfx("ss_takeoff")   # D-598: the engine opening up
 			"roll_ready":
@@ -396,22 +543,38 @@ func _handle_events() -> void:
 			"no_roll":
 				_sfx("ss_no_bombs")
 			"missile_fire":
-				_sfx("ss_missile")
+				var launch := _sfx("ss_missile")
+				if launch != null:
+					launch.pitch_scale = randf_range(1.12, 1.22)   # D-630: a little higher than the big guns
 			"missile_gone":
 				if e[2]:
 					_explode(_to_world(e[1], 0.3), 0.9, 0.3)
 			"speed_change":
 				_burn = 1.0
 				_sfx("ss_burner")
-				_ring(_to_world(Vector2(sim.player_x, Sim.PLAYER_Y + 0.7), 0.1), 3.2, 0.45, Color(1.0, 0.7, 0.3))
+				_ring(_to_world(Vector2(sim.player_x, sim.player_y + 0.7), 0.1), 3.2, 0.45, Color(1.0, 0.7, 0.3))
 			"enemy_spawn":
 				_spawn_enemy_node(e[1], e[2])
+				_dive_sound(e[1])
 			"enemy_gone":
 				_free_enemy_node(e[1])
 			"enemy_dead":
 				_on_enemy_dead(e[1], e[2], e[3], e[4], e[5])
 			"enemy_fire":
-				_sfx("ss_enemy_fire")
+				if str(e[2]) == "shell" or str(e[2]) == "rocket":   # D-630: a big gun; one sound for a salvo
+					var now := Time.get_ticks_msec()
+					if now - _shell_snd_at > 70:
+						_shell_snd_at = now
+						var boom := _sfx("ss_shell")
+						if boom != null:
+							boom.pitch_scale = randf_range(0.76, 0.86)
+				else:   # D-632: the director's enemy blaster, the pitch a little different each time
+					var at := Time.get_ticks_msec()
+					if at - _fire_snd_at > 60:
+						_fire_snd_at = at
+						var zap := _sfx("ss_enemy_fire")
+						if zap != null:
+							zap.pitch_scale = randf_range(0.9, 1.12)
 			"bullet_pop":
 				_explode(_to_world(e[1], 0.5), 0.4, 0.25)
 			"pickup_spawn":
@@ -429,16 +592,29 @@ func _handle_events() -> void:
 				_stop_charge()
 			"no_bombs":
 				_sfx("ss_no_bombs")
-				Dmd.flash(tr("SS_NO_BOMBS"), 0.8, Dmd.RED)
+				_scene("no_bombs", [tr("SS_NO_BOMBS")])
 			"bomb":
+				# D-604: the jet climbs with it (afterburner); it goes off later.
 				_stop_charge()
-				_sfx("ss_bomb")
-				_shake = 0.6
-				_ring(_to_world(e[1], 0.2), 22.0, 0.9, Color(1.0, 0.85, 0.5))
-				_ring(_to_world(e[1], 0.2), 14.0, 0.7, Color(1.0, 0.5, 0.2))
-				Dmd.flash(tr("SS_BOMB"), 0.9, Dmd.YELLOW)
+				_burn = 1.0
+				_sfx("ss_burner")
+				_scene("bomb", [tr("SS_BOMB")])
+			"bomb_blast":
+				_scene("bomb_blast", [tr("SS_BOMB")])
+				_bomb_blast(e[1])
+				_bomb_crater(e[1])   # D-672
+			"boss_charge":   # D-609
+				_beam_sound = _sfx("ss_boss_charge")
+				if not sim.boss.is_empty():
+					_scene("beam", [tr("SS_DMD_BEAM"), str(sim.boss.kind)])
+				# D-636: the director's sound is as long as the charge; a faster charge plays it faster.
+				if _beam_sound != null and not sim.boss.is_empty():
+					_beam_sound.pitch_scale = clampf(1.48 / maxf(0.5, float(sim.boss.beam_t)), 1.0, 1.6)
+			"boss_beam":
+				_beam_sound = _sfx("ss_beam")
+				_shake = maxf(_shake, 0.4)
 			"player_hit":   # D-563: the shield took it: the jet and the screen shake
-				_sfx("ss_shield")
+				_boom(false)   # D-643: an explosion (was a synth zap)
 				_shake = maxf(_shake, 0.3 + 0.25 * float(e[2]))
 				_jet_shake = JET_WOBBLE_TIME
 				_hit_fx.smoke_at(_to_world(e[1], 0.4), 5 + int(e[3]) * 4, Color(0.2, 0.2, 0.22, 0.6), 0.7, 1.4)
@@ -447,15 +623,19 @@ func _handle_events() -> void:
 				_hit_fx.pieces(hit_at, _player_colours, 3 + int(e[3]) * 5, 5.0)
 				if int(e[3]) > 0:
 					_ring(_to_world(e[1], 0.2), 3.2, 0.45, Color(1.0, 0.35, 0.2))
-					Dmd.flash(tr("SS_SHIELD_LOST"), 1.0, Dmd.RED)
+					_scene("shield_lost", [tr("SS_SHIELD_LOST")])
+				else:
+					_scene("hit")
 			"player_dead":
+				_sfx("ss_voice_eject")   # D-713, D-714: "eject", three times
+				_scene("dead", [tr("SS_DMD_DOWN"), _land() == "ocean"])
 				_stop_charge()
 				# D-598: the jet goes down, burning, and crashes.
 				var down := _model("player")
 				_root.add_child(down)
 				down.global_transform = _jet.global_transform
 				_wreck_fall(down, Vector3(randf_range(-0.7, 0.7), 1.2, -0.5), true, _player_colours, true)
-				_sfx("ss_boom_big")
+				_boom(true)
 				_shake = 0.5
 				var wreck := _to_world(e[1], 0.3)
 				_hit_fx.sparks_at(wreck, 110, 11.0)
@@ -467,40 +647,71 @@ func _handle_events() -> void:
 			"respawn":
 				pass
 			"weapon_down":
-				_sfx("ss_no_bombs")
-				Dmd.flash(tr("SS_POWER_DOWN"), 1.2, Dmd.ORANGE)
+				_sfx("ss_power_down")   # D-634: the director's sound
+				_scene("weapon_down", [tr("SS_POWER_DOWN"), sim.weapon, Sim.MAX_WEAPON])
 			"extra_life":
 				_sfx("ss_extra")
-				Dmd.flash(tr("SS_EXTRA_LIFE"), 1.5, Dmd.GREEN)
+				_scene("shield_up", [tr("SS_EXTRA_LIFE")])
 			"boss_warning":
 				# D-552: the boss's own scenery from here on, for as long as the fight lasts.
 				_go_terrain(sim.boss_scenery(), 20.0)
 				_sfx("ss_warning")
+				_sfx("ss_voice_warning")   # D-711: and the director's voice, three times
 				_say(tr("SS_WARNING"), tr(BOSS_NAMES.get(e[1], "SS_WARNING")), 3.0, true)
-				Dmd.flash(tr("SS_WARNING"), 2.5, Dmd.RED)
+				_scene("warning", [tr("SS_WARNING"), tr(BOSS_NAMES.get(e[1], "SS_WARNING")), str(e[1])])
 			"boss_dead":
 				Audio.stop_music(3.0)   # D-573: the song fades out; the jingle waits for the landing
-				_sfx("ss_boom_big")
+				_boom(true)
 				_shake = 0.9
 				_say(tr("SS_STAGE_CLEAR"), "", 3.0)
-				Dmd.flash(tr("SS_STAGE_CLEAR"), 2.5, Dmd.GREEN)
+				_scene("boss_dead", [tr("SS_STAGE_CLEAR"), str(sim.boss_def().kind)])
+			"group_clear":
+				_scene("flight_down", [tr("SS_DMD_FLIGHT")])
+			"reflect":   # D-659: a bullet thrown back by the roll
+				_sfx("ss_hit")
+				_hit_fx.pieces(_to_world(e[1], 0.6), [Color(1.0, 0.3, 0.25), Color(1.0, 0.9, 0.8)], 2, 3.0)
+			"kick_hit":   # D-658: a wingman hit, still flying
+				_sfx("ss_hit")
+				_hit_fx.pieces(_to_world(e[1], 0.0), _player_colours, 3, 4.0)
 			"kick_dead":   # D-573: a wingman shot down
-				_sfx("ss_boom")
+				_scene("wingman_lost", [tr("SS_DMD_WINGMAN")])
+				_boom(false)
 				_explode(_to_world(e[1], 0.0), 1.0, 0.5)
 				_hit_fx.pieces(_to_world(e[1], 0.0), _player_colours, 8, 5.0)
 			"landing_start":
 				Audio.play_music(JINGLE_CLEAR, 0.0, true, false)   # D-570, D-573: 11 s, the length of the landing and the tally
 				_update_zone()
 				_clear_zone()
+				_scene("approach", [tr("SS_LAND_TITLE"), e[2] == "carrier", sim.boss_scenery()])
 				_say(tr("SS_LAND_TITLE"), tr("SS_LAND_HINT" if e[2] == "carrier" else "SS_LAND_HINT_STRIP"), 3.5)
 			"landed":
 				_sfx("ss_landed")
 				var t: Dictionary = e[2]
 				_say(tr(LAND_NAMES[e[1]]), tr("SS_TALLY") % [ScoreTable.format_score(int(t.landing_bonus)),
 					int(t.bombs), ScoreTable.format_score(int(t.bomb_bonus))], Sim.LANDED_TIME - 0.6)
-				Dmd.flash(tr(LAND_NAMES[e[1]]), 2.5, Dmd.GREEN if e[1] != "miss" else Dmd.RED)
+				_scene("landed", [tr(LAND_NAMES[e[1]]), str(e[1]), sim.zone == "carrier", sim.boss_scenery()])
 			"game_over":
 				_begin_over()
+
+
+## D-653: plays a DMD scene, unless a more important one is playing (two of
+## the smallest never cut each other short either).
+func _scene(scene: String, args: Array = []) -> void:
+	var prio: int = DmdAnims.PRIORITY[scene]
+	if Dmd.is_animating() and (prio < _anim_prio or (prio == 0 and _anim_prio == 0)):
+		return
+	_anim_prio = prio
+	Dmd.clear_flash()
+	Dmd.play(Callable(_anims, scene).bindv(args), DmdAnims.DURATIONS[scene])
+
+
+## The land the jet takes off from: the one the last stage's boss was fought over.
+func _prev_land() -> String:
+	return str(Sim.BOSSES[posmod(sim.stage - 2, Sim.BOSSES.size())].arena) if sim.stage > 1 else "ocean"
+
+
+func _land() -> String:
+	return str(sim.stage_def().scenery)
 
 
 ## The scenery changes to `terrain`, `ahead` world units up the route (D-552).
@@ -510,6 +721,10 @@ func _go_terrain(terrain: String, ahead: float) -> void:
 	_terr_a = _terr_b
 	_terr_b = terrain
 	_edge_d = _scroll_w + ahead
+	if terrain == "jungle":   # D-720: the river turns in after this edge...
+		_river_span = Vector2(_edge_d, 1.0e6)
+	elif _terr_a == "jungle":   # ... and away before this one
+		_river_span.y = _edge_d
 
 
 func _on_stage_start() -> void:
@@ -524,11 +739,15 @@ func _on_stage_start() -> void:
 	if _phase == "play":
 		_sfx("ss_takeoff")
 		_say(tr("SS_STAGE") % sim.stage, tr(SCENERY_NAMES.get(terrain, "SS_SCENERY_OCEAN")), 2.6)
+		_scene("takeoff", [tr("SS_STAGE") % sim.stage, tr(SCENERY_NAMES.get(terrain, "SS_SCENERY_OCEAN")),
+			sim.zone == "carrier", _prev_land()])
 	if is_instance_valid(_stage_label):
 		_stage_label.text = tr("SS_STAGE") % sim.stage
 
 
 func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: bool) -> void:
+	if DmdAnims.KILL_SPRITE.has(kind) and not boss:   # D-653
+		_scene("kill", [kind, ScoreTable.format_score(int(Sim.KINDS[kind].score))])
 	var y := GROUND_Y + 0.4 if ground else 0.3
 	var big := boss or kind == "bomber" or kind == "gunboat"
 	# D-553: what Turbo Run's crashes throw out: sparks, pieces of it, smoke.
@@ -543,33 +762,112 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 			_explode(_to_world(pos + Vector2(randf_range(-1.6, 1.6), randf_range(-2.4, 2.4)), y),
 				randf_range(2.0, 4.5), randf_range(0.7, 1.3), i * 0.16)
 	elif big:
-		_sfx("ss_boom_big")
+		_boom(true)
 		for i in 4:
 			_explode(_to_world(pos + Vector2(randf_range(-0.6, 0.6), randf_range(-0.6, 0.6)), y),
 				randf_range(1.4, 2.4), randf_range(0.5, 0.9), i * 0.08)
 	else:
-		_sfx("ss_boom")
+		_boom(false)
 		_explode(_to_world(pos, y), 1.3 if kind == "fighter" else 1.7, 0.5)
-	# D-598: a bomber doesn't vanish: what is left of it goes down, smoking, and crashes.
-	if kind == "bomber" and _enemy_nodes.has(id):
+	# D-598: a bomber doesn't vanish: what is left of it goes down, smoking, and crashes. D-687: the raider too.
+	if (kind == "bomber" or kind == "raider") and _enemy_nodes.has(id):
 		var hulk: Node3D = _enemy_nodes[id].root
 		_enemy_nodes.erase(id)
-		_wreck_fall(hulk, -hulk.global_transform.basis.z.normalized() * 0.7 + Vector3(0.0, 0.0, sim.speed * 0.25), true, colours)
+		# D-689: the bomber's model sits tail first in its node (it flies up the
+		# screen with its node turned round): its nose is its +Z, and it dives that way.
+		var tail_first := kind == "bomber"
+		var nose := hulk.global_transform.basis.z.normalized() * (1.0 if tail_first else -1.0)
+		_wreck_fall(hulk, nose * (1.3 if tail_first else 0.7) + Vector3(0.0, 0.0, sim.speed * (0.0 if tail_first else 0.25)), true, colours, false, tail_first)
 	# D-594: what is destroyed on land leaves a burnt-out crater, smoking, with cinders.
 	if ground and not boss and not WAKE_OF.has(kind):
 		var gd := _scroll_w - at.z
 		var terr: String = _terr_b if gd >= _edge_d else _terr_a
 		if terr != "ocean" and not (terr == "jungle" and _in_river(at.x, gd)):
 			_scorch(at, 0.75, 7.0, true)
+	# D-677: a boss does not vanish: it goes down while it blows up.
+	if boss and _enemy_nodes.has(id):
+		var rec: Dictionary = _enemy_nodes[id]
+		_enemy_nodes.erase(id)
+		for c in rec.meshes:
+			(c as MeshInstance3D).material_overlay = null
+		if kind in BLOWN_APART:
+			# D-706: it does not go down: it is blown to pieces where it stands, and leaves a crater.
+			_shake = maxf(_shake, 0.9)
+			for i in 5:
+				var by := at + Vector3(randf_range(-1.5, 1.5), 0.6, randf_range(-1.8, 1.8))
+				_hit_fx.pieces(by, colours, 34, 12.0)
+				_hit_fx.sparks_at(by, 90, 14.0)
+			_hit_fx.smoke_at(at, 18, Color(0.3, 0.3, 0.33, 0.4), 1.8, 3.0)
+			_bomb_crater(pos)
+			(rec.root as Node3D).queue_free()
+			_free_enemy_node(id)
+			return
+		_sinking.append({"node": rec.root, "t": 0.0, "y0": (rec.root as Node3D).position.y, "ground": ground,
+			"from": (rec.root as Node3D).position, "pos": pos, "scroll": _scroll_w,
+			"list": randf_range(0.16, 0.3) * (1.0 if randf() < 0.5 else -1.0)})
 	_free_enemy_node(id)
+
+
+## D-677: a boss shot down sinks while its explosions go off: a ship or a
+## ground boss down through the surface, heeling over, and then it is gone.
+## D-686: one in the air comes down, rolling, hits the ground and blows up
+## there, leaving the bomb's crater (or its wave, on water).
+const SINK_TIME := 3.0
+const SINK_DEPTH := 3.4       # a ground boss: under the surface by the end
+const CRASH_FALL := 2.2       # D-686: s one in the air takes to come down
+var _sinking: Array = []
+
+
+const BLOWN_APART := ["mecha_tank"]   # D-706
+
+
+func _animate_sinking(delta: float) -> void:
+	var keep: Array = []
+	for sk in _sinking:
+		var n: Node3D = sk.node
+		if not is_instance_valid(n):
+			continue
+		sk.t = float(sk.t) + delta
+		var k := clampf(float(sk.t) / (SINK_TIME if sk.ground else CRASH_FALL), 0.0, 1.0)
+		var down := k * k
+		# D-726: destroyed, it no longer drives: the ground carries it down the screen.
+		var gone := Vector3(0.0, 0.0, _scroll_w - float(sk.scroll))
+		if sk.ground:
+			n.position.y = float(sk.y0) - down * SINK_DEPTH
+			n.position.z = (sk.from as Vector3).z + gone.z
+		else:   # D-686: one in the air comes down onto the ground under it
+			n.position = (sk.from as Vector3).lerp(_to_world(sk.pos, GROUND_Y + 0.4) + gone, down)
+		n.rotation.z = float(sk.list) * down * (1.0 if sk.ground else 2.2)
+		n.rotation.x = (0.12 if sk.ground else -0.5) * down
+		for i in _hit_fx.owed("sink%d" % n.get_instance_id(), 16.0, delta):
+			var shade := randf_range(0.1, 0.25)
+			_hit_fx.puff(n.global_position + Vector3(randf_range(-1.4, 1.4), 0.6, randf_range(-2.0, 2.0)), Vector3(randf_range(-0.3, 0.3), 0.9, 0.0),
+				Color(shade, shade, shade, 0.5), randf_range(0.3, 0.45), Vector2(1.0, 3.0), randf_range(1.0, 1.6), 0.4, 0.8)
+		if k >= 1.0:
+			if not sk.ground:   # D-686: it hits the ground: a last great explosion, and a crater (a wave on water)
+				var hit := _to_world(sk.pos, GROUND_Y + 0.4) + gone
+				_boom(true)
+				_shake = maxf(_shake, 0.8)
+				_hit_fx.sparks_at(hit, 150, 14.0)
+				_hit_fx.smoke_at(hit, 14, Color(0.3, 0.3, 0.33, 0.4), 1.6, 2.2)
+				for i in 6:
+					_explode(hit + Vector3(randf_range(-1.6, 1.6), 0.0, randf_range(-1.4, 1.4)), randf_range(2.5, 5.0), randf_range(0.7, 1.2), i * 0.07)
+				_bomb_crater((sk.pos as Vector2) + Vector2(0.0, gone.z / KG))
+			n.queue_free()
+		else:
+			keep.append(sk)
+	_sinking = keep
 
 
 func _on_pickup(kind: String, pos: Vector2, gain: int) -> void:
 	if kind == "M":
 		_sfx("ss_medal")
 		_popup(ScoreTable.format_score(gain), pos, Color(1.0, 0.85, 0.3))
+		_scene("medal", [ScoreTable.format_score(gain)])
 		return
-	_sfx("ss_pickup")
+	_sfx("ss_power_up" if kind == "P" else "ss_pickup")   # D-634: the power down sound, backwards, for a P
+	if VOICES.has(kind):   # D-637, D-638: and the director's voice
+		_sfx(VOICES[kind])
 	var col: Color = PU_COLOURS.get(kind, Color.WHITE)
 	var text: String = tr(PU_NAMES.get(kind, "SS_PU_P"))
 	if gain > 0:
@@ -577,7 +875,7 @@ func _on_pickup(kind: String, pos: Vector2, gain: int) -> void:
 	elif kind == "P" and sim.weapon >= Sim.MAX_WEAPON:
 		text = tr("SS_MAX_POWER")
 	_popup(text, pos, col)
-	Dmd.flash(text, 1.0, col)
+	_scene("pickup", [kind if kind != "L" else "1", text, col])
 	_ring(_to_world(pos, 0.2), 2.4, 0.35, col)
 
 
@@ -585,6 +883,152 @@ func _stop_charge() -> void:
 	if is_instance_valid(_charge_sound):
 		Audio.stop_sfx(_charge_sound, "ss_charge")
 	_charge_sound = null
+
+
+# --- warm-up --------------------------------------------------------------------------
+var _warming := false
+
+
+## D-666: the sun is the only light here: no point or spot light variants to compile.
+func warmup_lights() -> bool:
+	return false
+
+
+## Shader warm-up (D-178, D-666): one of everything that is otherwise built
+## only when it comes up, made the way the game makes it (so its materials
+## are the very ones it will draw with), in view behind the loading screen.
+## It also reads each model's paints (`_colours_of`), which in a browser is
+## a slow read back from the graphics card the first time. The shell frees
+## the returned nodes; what frees itself (explosions, sparks) is left to.
+func warmup_nodes() -> Array[Node]:
+	var out: Array[Node] = []
+	_warming = true
+	var fx0 := _fx.size()
+	var burns0 := _burns.size()
+	var n := 0
+	# Every enemy and boss, and the three ways a flight is painted.
+	var list: Array = []
+	var kinds: Array = Sim.KINDS.keys()
+	for b in Sim.BOSSES:
+		if not kinds.has(b.kind):
+			kinds.append(b.kind)
+	for kind in kinds:
+		list.append([kind, {}])
+	list.append(["fighter", {"red": true}])
+	list.append(["fighter", {"dive": 1.0}])
+	list.append(["heli", {"red": true}])
+	for v in list:
+		var id := -1000 - n
+		var fake := {"id": id}
+		fake.merge(v[1])
+		sim.enemies.append(fake)
+		_spawn_enemy_node(id, v[0])
+		sim.enemies.erase(fake)
+		var rec: Dictionary = _enemy_nodes[id]
+		_enemy_nodes.erase(id)
+		(rec.root as Node3D).position = _warm_at(n)
+		if n == 0:   # the white flash of a hit
+			for c in rec.meshes:
+				(c as MeshInstance3D).material_overlay = _flash_mat
+		out.append(rec.root)
+		n += 1
+	# Every pick-up.
+	for kind in ["M", "P", "S", "L", "H", "B", "K"]:
+		var id := -2000 - n
+		_spawn_pickup_node(id, kind)
+		var pu: Node3D = _pickup_nodes[id]
+		_pickup_nodes.erase(id)
+		pu.position = _warm_at(n)
+		out.append(pu)
+		n += 1
+	# The jet as it is in a roll (red lightning), and the scenery of every land.
+	var roller := _model("player")
+	_root.add_child(roller)
+	roller.position = _warm_at(n)
+	if _roll_mat == null:
+		_roll_mat = ShaderMaterial.new()
+		_roll_mat.shader = ROLL_SHADER
+	for c in roller.find_children("*", "MeshInstance3D", true, false):
+		(c as MeshInstance3D).material_overlay = _roll_mat
+	out.append(roller)
+	n += 1
+	var props := {"cloud": true, "island": true, "rock": true}
+	for land in LAND_PROPS:
+		for kind in (LAND_PROPS[land] as Array)[0]:
+			props[kind] = true
+	for kind in props:
+		var before := _props.get_child_count()
+		_prop(kind, 0.0, 0.0, CLOUD_Y if kind == "cloud" else GROUND_Y, 1.0)
+		if _props.get_child_count() > before:
+			var prop := _props.get_child(before) as Node3D
+			_props.remove_child(prop)
+			_root.add_child(prop)
+			prop.position = _warm_at(n)
+			out.append(prop)
+			n += 1
+	# The effects: hits, kills, the bomb, the boss's beam, burnt ground, score pop-ups.
+	var at := Vector2(0.0, 0.0)
+	var w := _to_world(at, 0.3)
+	_explode(w, 1.0, 0.3)
+	_hit_fx.sparks_at(w, 12, 5.0)
+	_hit_fx.pieces(w, [Color(0.5, 0.5, 0.55), Color(0.9, 0.2, 0.15)], 3, 3.0)
+	_hit_fx.smoke_at(w, 3, Color(0.3, 0.3, 0.33, 0.4), 0.9, 1.2)
+	_ring(w, 2.4, 0.3, Color(1.0, 0.7, 0.3))
+	_bomb_blast(at)
+	var land_a := _terr_a   # D-672: the crater (it is only left on land)
+	var land_b := _terr_b
+	_terr_a = "desert"
+	_terr_b = "desert"
+	_bomb_crater(at)
+	_terr_a = "ocean"   # D-673: and the wave it makes on water
+	_terr_b = "ocean"
+	_bomb_crater(at)
+	_terr_a = land_a
+	_terr_b = land_b
+	_shake = 0.0
+	_flash_a = 0.0
+	_scorch(_to_world(Vector2(1.5, 0.0), GROUND_Y), 0.75, 1.0, true)
+	_scorch(_to_world(Vector2(-1.5, 0.0), GROUND_Y), 0.5, 1.0, false)
+	_popup("100", at, Color(1.0, 0.85, 0.3))
+	for f in _fx.slice(fx0):   # ours: shown at once, and freed by the shell, not left to play
+		(f.node as Node3D).visible = true
+		out.append(f.node)
+	_fx.resize(fx0)
+	for bn in _burns.slice(burns0):
+		out.append(bn.node)
+	_burns.resize(burns0)
+	var tracked := {}   # D-671: a strip of tank track
+	_lay_track(tracked, _to_world(Vector2(2.0, 1.0), GROUND_Y), 0.62)
+	var was := _terr_a
+	var was_b := _terr_b
+	_terr_a = "desert"
+	_terr_b = "desert"
+	var strips := _props.get_child_count()
+	_lay_track(tracked, _to_world(Vector2(2.0, 2.0), GROUND_Y), 0.62)
+	_terr_a = was
+	_terr_b = was_b
+	if _props.get_child_count() > strips:
+		var strip := _props.get_child(strips)
+		_props.remove_child(strip)
+		_root.add_child(strip)
+		(strip as Node3D).position = _to_world(Vector2(2.0, 1.5), GROUND_Y + 0.02)
+		out.append(strip)
+	var beam := _fx_quad(BEAM_SHADER, 1.0, 4)
+	beam.position = _to_world(Vector2(0.0, 2.0), 0.3)
+	out.append(beam)
+	for smoke in [true, false]:
+		var em := _wing_emitter(smoke)
+		_root.add_child(em)
+		em.position = _to_world(Vector2(0.0, -2.0), 0.3)
+		em.emitting = true
+		out.append(em)
+	_warming = false
+	return out
+
+
+## Where the warm-up's thing `n` stands: a grid over the field, in view.
+func _warm_at(n: int) -> Vector3:
+	return _to_world(Vector2(_view_x + (float(n % 5) - 2.0) * 1.2, (float(n / 5 % 7) - 3.0) * 1.8), 0.0)
 
 
 # --- world ----------------------------------------------------------------------------
@@ -605,7 +1049,7 @@ func _build_world() -> void:
 	env.environment.background_color = Color(0.03, 0.2, 0.45)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	env.environment.ambient_light_color = Color(0.75, 0.82, 0.95)
-	env.environment.ambient_light_energy = 0.6
+	env.environment.ambient_light_energy = 0.95   # D-726: the models were too dark (0.6)
 	env.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR   # arcade colours stay saturated (D-040)
 	env.environment.glow_enabled = true
 	env.environment.glow_intensity = 0.4
@@ -617,7 +1061,7 @@ func _build_world() -> void:
 	# a little down and to the right, which is what gives it height.
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-68, 28, 0)
-	sun.light_energy = 0.9
+	sun.light_energy = 1.05   # D-726 (0.9)
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sun.directional_shadow_max_distance = CAM_HEIGHT + 30.0
@@ -638,6 +1082,8 @@ func _build_world() -> void:
 	ground.position = Vector3(0, GROUND_Y, -4.0)
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = GROUND_SHADER
+	for land in ["desert", "jungle", "forest", "city", "snow"]:   # D-652
+		_ground_mat.set_shader_parameter("tex_" + land, load(GROUND_TEX % land))
 	ground.material_override = _ground_mat
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(ground)
@@ -652,8 +1098,55 @@ func _build_world() -> void:
 	_carrier = _model("carrier")
 	_carrier.scale = Vector3.ONE * KG
 	_root.add_child(_carrier)
+	# D-610: what stands on its lifts.
+	var heli := _model("heli")
+	var rotor := _rotor()   # blades only, and still
+	rotor.get_child(1).queue_free()
+	rotor.rotation.y = PI * 0.25   # D-643: the blades as an X
+	heli.add_child(rotor)
+	heli.rotation.y = 0.5
+	_park(heli, LIFT_PORT)
+	for at in LIFTS_STARBOARD:
+		var spare := _model("player")
+		spare.rotation.y = 0.45
+		# D-627: exactly the size the hero's jet is, standing on this deck
+		# (the carrier's own scale taken out again).
+		var on_deck := GROUND_Y + float(DECK_Y["carrier"]) * KG + 0.22
+		spare.scale = Vector3.ONE * (((CAM_HEIGHT - on_deck) / CAM_HEIGHT) * 0.82 * PLANE_SIZE / KG)
+		_park(spare, at)
+		_deck_jets.append(spare)
 	_strip = _model("airstrip")
 	_strip.scale = Vector3.ONE * KG
+	# D-675: the ground round it: gravel at its edges, the runway's overrun at each end.
+	var skirt := MeshInstance3D.new()
+	var skirt_quad := PlaneMesh.new()
+	skirt_quad.size = STRIP_SKIRT
+	skirt.mesh = skirt_quad
+	var skirt_mat := ShaderMaterial.new()
+	skirt_mat.shader = STRIP_SKIRT_SHADER
+	skirt_mat.set_shader_parameter("quad", STRIP_SKIRT)
+	skirt_mat.render_priority = -2
+	skirt.material_override = skirt_mat
+	skirt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	skirt.position = Vector3(-1.39, 0.03, -4.78)   # the slab's middle (the model's)
+	_strip.add_child(skirt)
+	# D-628: a spare jet half out of each hangar's door, nose to the runway
+	# (the hangar hides its tail), and helicopters parked across the runway.
+	var on_strip := GROUND_Y + float(DECK_Y["strip"]) * KG + 0.22
+	for at in HANGAR_DOORS:
+		var spare := _model("player")
+		spare.rotation.y = -PI * 0.5
+		spare.scale = Vector3.ONE * (((CAM_HEIGHT - on_strip) / CAM_HEIGHT) * 0.82 * PLANE_SIZE / KG)
+		_park(spare, at, "strip")
+		_strip_jets.append(spare)
+	for i in APRON_HELIS.size():
+		var parked := _model("heli")
+		var blades := _rotor()   # blades only, and still
+		blades.get_child(1).queue_free()
+		blades.rotation.y = PI * 0.25   # D-643
+		parked.add_child(blades)
+		parked.rotation.y = 0.35 - 0.6 * i
+		_park(parked, APRON_HELIS[i], "strip")
 	_strip.visible = false
 	_root.add_child(_strip)
 	_hit_fx = HitFx.new()
@@ -664,15 +1157,40 @@ func _build_world() -> void:
 
 	_flash_mat = StandardMaterial3D.new()
 	_flash_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_flash_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.3)
+	_flash_mat.albedo_color = Color(1.0, 0.95, 0.8, 0.15)   # D-676: half as bright
 	_flash_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_flash_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 
 	_build_player()
-	_mm_shots = _multimesh(Vector2(0.16, 0.8), Color(0.1, 0.5, 1.0), 0.0, 2, 1)   # D-585: blue energy bolts
-	_mm_balls = _multimesh(Vector2(0.3, 0.42), Color(1.0, 0.16, 0.2), 1.0, 4, 2)   # D-585: small red fireballs
-	_mm_shells = _multimesh(Vector2(0.7, 0.7), Color(1.0, 0.5, 0.1), 1.0, 4)
+	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
+	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
+	# the bigger flashing shell), their colours changed over.
+	# D-695: red, like the jet's own shots (they were the enemy's blue).
+	_mm_back = _multimesh(Vector2(0.3, 0.42), SHOT_RED, 1.0, 4, 2)
+	(_mm_back.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("invert", 1.0)
+	_mm_back_shells = _multimesh(Vector2(0.3, 0.42) * 1.25, SHOT_RED, 1.0, 4, 2)
+	(_mm_back_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash_dark", Color(0.45, 0.0, 0.02))
+	(_mm_back_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)
+	(_mm_back_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("invert", 1.0)
+	_mm_balls = _multimesh(Vector2(0.3, 0.42), BULLET_BLUE, 1.0, 4, 2)   # D-585: small red fireballs
+	# D-611: shells are the fireball too, a quarter bigger, flashing red, orange and white.
+	_mm_shells = _multimesh(Vector2(0.3, 0.42) * 1.25, BULLET_BLUE, 1.0, 4, 2)
+	(_mm_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)
 	_mm_rockets = _multimesh(Vector2(0.2, 0.62), Color(0.8, 0.9, 1.0), 0.0, 2)
+	# D-717: the jet's homing missiles are the director's rocket (the desert tank's), in white.
+	var rocket := _model("rocket")
+	for c in rocket.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		var mesh := mi.mesh.duplicate() as Mesh
+		var skin := mi.get_active_material(0) as BaseMaterial3D
+		if skin != null:
+			skin = skin.duplicate()
+			skin.albedo_texture = load("res://assets/textures/shmup/rocket_white.png")
+			skin.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mesh.surface_set_material(0, skin)
+		_mm_rockets.mesh = mesh
+		_rocket_fix = Transform3D(mi.transform.basis.scaled(Vector3.ONE * ROCKET_SIZE), mi.transform.origin * ROCKET_SIZE)
+	rocket.free()
 
 
 ## The camera looks at the slice of the field around x (D-551). It doesn't
@@ -732,10 +1250,11 @@ func _build_player() -> void:
 	_charge_mat = _charge_ring.material_override
 	_player.add_child(_charge_ring)
 	for sx in [-Sim.SIDEKICK_X, Sim.SIDEKICK_X]:
-		var k := _model("player")
-		k.scale = Vector3.ONE * 0.55
+		var k := _model("drone_red")   # D-651: the director's quadcopter (they were small jets)
+		k.scale = Vector3.ONE * 1.2
 		k.position = Vector3(sx, 0, 0.5)
 		k.visible = false
+		_drone_rotors(k)   # D-670
 		_player.add_child(k)
 		_kicks.append(k)
 
@@ -802,6 +1321,38 @@ const ROTOR_R := 0.95
 var _rotor_parts: Array = []
 
 
+## D-670: the drones' rotors turn: a blurred disc (`rotor.gdshader`) over each
+## of the four hubs of the director's quadcopter, turning opposite ways on
+## each diagonal as a real one's do.
+const ROTOR_SHADER = preload("res://games/shmup/shaders/rotor.gdshader")
+const HELI_BOSS_HUB := Vector3(0.0, 0.47, -0.6)   # D-731: the gunship's mast top, on the prepared model
+const HELI_BOSS_ROTOR_R := 2.7
+const DRONE_HUBS := [Vector3(-0.248, 0.13, -0.146), Vector3(0.248, 0.13, -0.146), Vector3(-0.226, 0.13, 0.204), Vector3(0.226, 0.13, 0.204)]
+const DRONE_ROTOR_R := 0.17
+var _drone_rotor_parts: Array = []
+
+
+func _drone_rotors(n: Node3D) -> void:
+	if _drone_rotor_parts.is_empty():
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE * DRONE_ROTOR_R * 2.0
+		_drone_rotor_parts.append(pm)
+		for way in [1.0, -1.0]:
+			var mat := ShaderMaterial.new()
+			mat.shader = ROTOR_SHADER
+			mat.set_shader_parameter("speed", 38.0 * way)
+			mat.set_shader_parameter("phase", 0.0 if way > 0.0 else 1.1)
+			mat.render_priority = 1
+			_drone_rotor_parts.append(mat)
+	for i in DRONE_HUBS.size():
+		var d := MeshInstance3D.new()
+		d.mesh = _drone_rotor_parts[0]
+		d.material_override = _drone_rotor_parts[1 + (i % 2 if i < 2 else (i + 1) % 2)]
+		d.position = DRONE_HUBS[i]
+		d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(d)
+
+
 func _rotor() -> MeshInstance3D:
 	if _rotor_parts.is_empty():
 		var blade := BoxMesh.new()
@@ -839,9 +1390,40 @@ func _rotor() -> MeshInstance3D:
 ## D-582: where the director's turret (`turret.glb`, reusable) sits on each
 ## model that carries it: [place, size]. Its mesh is named "turret", so it
 ## is aimed like the placeholders' turrets.
+const TURRET_CAMO := "res://assets/textures/shmup/turret_desert_camo.png"   # D-697
+var _camo_skin: BaseMaterial3D
 const TURRETS := {
 	"gunboat": [[Vector3(0.0, 0.29, -0.72), 0.62], [Vector3(0.0, 0.33, 1.02), 0.5]],
+	"tank": [[Vector3(0.0, 0.34, -0.08), 0.8]],
+	# D-651: the wing: its main turret amidships and one out on each wing (the sim's "gun" and "side").
+	# D-731: the gunship: a small turret in the ring at each wing tip (the sim's "side"); its nose gun is the model's.
+	"heli_boss": [[Vector3(1.59, -0.05, -0.17), 0.62], [Vector3(-1.59, -0.05, -0.17), 0.62]],
+	"flying_wing": [[Vector3(0.0, 0.3, -0.1), 1.25], [Vector3(1.9, 0.14, 0.35), 0.85], [Vector3(-1.9, 0.14, 0.35), 0.85]],
+	# D-651: the fortress: the main turret on its tower, one in each corner pit (the front two are the sim's "side").
+	"mecha_tank": [[Vector3(0.0, 1.1, 0.0), 1.0, "mecha_top"]],   # D-704: the robot, in the base's ring
+	"fortress": [[Vector3(0.0, 3.0, 0.0), 1.2], [Vector3(1.26, 1.1, 1.26), 0.85], [Vector3(-1.26, 1.1, 1.26), 0.85],
+		[Vector3(1.26, 1.1, -1.26), 0.85], [Vector3(-1.26, 1.1, -1.26), 0.85]],
+	# D-672: the hovercraft: the triple turret in its middle ring, a gun in each corner ring (the front two are the sim's "side").
+	# (D-673: all of it 25% bigger.)
+	"hovertank": [[Vector3(0.0, 1.0, 0.0), 1.25, "tri_turret"], [Vector3(0.975, 0.775, 1.84), 1.0], [Vector3(-0.975, 0.775, 1.84), 1.0],
+		[Vector3(0.975, 0.775, -1.84), 1.0], [Vector3(-0.975, 0.775, -1.84), 1.0]],
+	# D-697: the desert tank: its own main turret in the middle ring, a small turret in desert camouflage in each corner ring.
+	# (Measured on the model: the rings are 0.94 up, the middle one's floor 1.05; the hull is not quite the same left and right.)
+	"desert_tank": [[Vector3(0.0, 1.05, 0.0), 1.0, "desert_turret"], [Vector3(1.2, 0.94, 1.23), 1.0, "turret_camo"], [Vector3(-1.19, 0.94, 1.23), 1.0, "turret_camo"],
+		[Vector3(1.2, 0.94, -1.22), 1.0, "turret_camo"], [Vector3(-1.19, 0.94, -1.22), 1.0, "turret_camo"]],   # D-712: measured again
+	# D-613: the stage 1 boss, on its red circles, in the order of the sim's
+	# "mounts" (each is aimed on its own): [place, size, model].
+	# D-617: the bow turrets stand on raised platforms ([.., the deck's height
+	# under it]), the foremost the higher, so each fires aft over what is
+	# behind it: the other turret, then the bridge (2.1 high at its front).
+	"battleship": [[Vector3(0.0, 2.3, -2.49), 1.4, "tri_turret", 0.79], [Vector3(0.0, 1.75, -1.47), 1.4, "tri_turret", 1.05],
+		[Vector3(0.0, 0.73, 2.84), 1.4, "tri_turret"], # D-642: the small ones were half sunk in the superstructure: bigger, and on posts of their own.
+		[Vector3(0.76, 1.62, 0.45), 0.85, "turret", 1.2], [Vector3(-0.76, 1.62, 0.45), 0.85, "turret", 1.2]],
 }
+
+
+const ELITE_SKIN := Color(1.0, 0.72, 0.18)    # D-681: over a painted model's skin
+const ELITE_PAINT := Color(0.85, 0.6, 0.12)   # ... and for one with no skin
 
 
 func _spawn_enemy_node(id: int, kind: String) -> void:
@@ -850,24 +1432,90 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 		red = red or (e.id == id and e.get("red", false))
 	# D-578: a power-up flight of fighters is the director's red bandit.
 	var own_red := red and kind == "fighter"
-	var n := _model("red_bandit" if own_red else kind)
+	# D-619: the fast ones (the dive-ins and the flights from the sides) are the director's second bandit.
+	var fast := false
+	for e in sim.enemies:
+		if e.id == id and kind == "fighter":
+			fast = float(e.get("dive", 0.0)) > 0.0 or str(e.get("path", "")) == "flank"
+	var n := _model("red_bandit" if own_red else ("bandit2" if fast else kind))
+	if kind == "drone":   # D-658: half the size
+		n.scale = Vector3.ONE * 0.5
 	_root.add_child(n)
+	var guns: Array = []
 	for mount in TURRETS.get(kind, []):   # D-582: the director's turret, on its mounts
-		var gun := _model("turret")
+		var gun_model := str(mount[2]) if (mount as Array).size() > 2 else "turret"
+		var gun := _model("turret" if gun_model == "turret_camo" else gun_model)
+		if gun_model == "turret_camo":   # D-697: the small turret, in digital desert camouflage
+			for c in gun.find_children("*", "MeshInstance3D", true, false):
+				var skin := (c as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+				if skin != null:
+					if _camo_skin == null:
+						_camo_skin = skin.duplicate()
+						_camo_skin.albedo_texture = load(TURRET_CAMO)
+					(c as MeshInstance3D).set_surface_override_material(0, _camo_skin)
 		gun.position = mount[0]
 		gun.scale = Vector3.ONE * float(mount[1])
 		n.add_child(gun)
+		guns.append(gun)
+		if (mount as Array).size() > 3:   # D-617: on a raised platform
+			var deck := float(mount[3])
+			var post := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.3 * float(mount[1])
+			cm.bottom_radius = 0.36 * float(mount[1])
+			cm.height = (mount[0] as Vector3).y - deck
+			cm.radial_segments = 10
+			var steel := StandardMaterial3D.new()
+			steel.albedo_color = Color(0.33, 0.37, 0.42)
+			steel.metallic = 0.4
+			steel.roughness = 0.55
+			cm.material = steel
+			post.mesh = cm
+			post.position = Vector3((mount[0] as Vector3).x, deck + cm.height * 0.5, (mount[0] as Vector3).z)
+			n.add_child(post)
 	if kind == "heli":   # D-581: the director's helicopter comes without rotor blades
 		n.add_child(_rotor())
 	var rec := {"root": n, "kind": kind, "flash": 0.0, "lit": false, "meshes": [], "turrets": [], "rotor": null,
-		"colours": _colours_of(n), "sparked": 0.0, "y": 0.0}
+		"colours": _colours_of(n), "sparked": 0.0, "y": 0.0, "guns": guns}
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		rec.meshes.append(c)
 		var cn := String(c.name)
-		if cn.begins_with("turret"):
+		if cn.begins_with("turret") or cn.begins_with("desert_turret") or cn.begins_with("mecha_top"):   # D-700: the rocket turret turns too
 			rec.turrets.append(c)
 		elif cn.begins_with("rotor"):
 			rec.rotor = c
+	# (Added after the meshes are listed: these are not part of the hull, and do not flash when it is hit.)
+	if kind == "hovertank":   # D-672: no tracks: its fans blow the snow out from under it
+		var spray := MeshInstance3D.new()
+		var sq := PlaneMesh.new()
+		sq.size = Vector2(9.5, 11.75)
+		spray.mesh = sq
+		var sm := ShaderMaterial.new()
+		sm.shader = SNOW_SPRAY_SHADER
+		sm.set_shader_parameter("quad", sq.size)
+		spray.material_override = sm
+		spray.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		spray.position.y = 0.02
+		spray.name = "spray"
+		n.add_child(spray)
+	if kind == "heli_boss":   # D-731: its rotor, drawn by a shader (the model has none)
+		var disc := MeshInstance3D.new()
+		var dq := PlaneMesh.new()
+		dq.size = Vector2.ONE * HELI_BOSS_ROTOR_R * 2.0
+		disc.mesh = dq
+		var dm := ShaderMaterial.new()
+		dm.shader = ROTOR_SHADER
+		dm.set_shader_parameter("speed", 24.0)
+		dm.set_shader_parameter("blades", 4.0)
+		dm.set_shader_parameter("strength", 1.3)
+		dm.render_priority = 1
+		disc.material_override = dm
+		disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		disc.position = HELI_BOSS_HUB
+		disc.name = "disc"
+		n.add_child(disc)
+	if kind == "drone":   # D-670: its rotors turn
+		_drone_rotors(n)
 	if kind == "fighter":   # D-580: enemy jets have plumes too
 		for x in [-NOZZLE.x * 0.8, NOZZLE.x * 0.8]:
 			var f := _plume(0.04)
@@ -875,20 +1523,257 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 			_set_plume(f, NOZZLE.z * 0.8, 0.75)
 			n.add_child(f)
 	for e in sim.enemies:
-		if e.id == id and e.get("red", false) and not own_red:   # other power-up flights are tinted red
+		# D-681: the harder kind of an ordinary enemy wears other colours: black and gold.
+		var elite: bool = e.id == id and e.get("elite", false)
+		if (e.id == id and e.get("red", false) and not own_red) or elite:   # other power-up flights are tinted red
 			var tint := StandardMaterial3D.new()
-			tint.albedo_color = Color(0.9, 0.16, 0.12)
+			tint.albedo_color = ELITE_PAINT if elite else Color(0.9, 0.16, 0.12)
 			tint.roughness = 0.5
 			for c in rec.meshes:
+				# D-702: not its rotor: the see-through disc of the blades came out a solid gold plate.
+				if String(c.name).begins_with("rotor") or String(c.get_parent().name).begins_with("rotor"):
+					continue
 				var skin := (c as MeshInstance3D).get_active_material(0) as BaseMaterial3D
 				if skin != null and skin.albedo_texture != null:   # D-572: a painted model keeps its skin, tinted
 					skin = skin.duplicate()
-					skin.albedo_color = Color(1.0, 0.3, 0.25)
+					skin.albedo_color = ELITE_SKIN if elite else Color(1.0, 0.3, 0.25)
 					(c as MeshInstance3D).set_surface_override_material(0, skin)
 				else:
 					(c as MeshInstance3D).set_surface_override_material(0, tint)
-			rec.colours = [tint.albedo_color, Color(0.5, 0.1, 0.08)]
+			rec.colours = [tint.albedo_color, Color(0.15, 0.12, 0.05) if elite else Color(0.5, 0.1, 0.08)]
 	_enemy_nodes[id] = rec
+
+
+## D-603: an explosion: one of the cuts of the director's recording, at a
+## random pitch, so no two sound alike in length or in tone.
+func _boom(big: bool) -> void:
+	var snd := _sfx("ss_boom_big_%d" % randi_range(1, BIG_BOOMS) if big else "ss_boom_%d" % randi_range(1, BOOMS))
+	if snd != null:
+		snd.pitch_scale = randf_range(0.7, 0.95) if big else randf_range(0.85, 1.3)
+
+
+## D-604: the bomb goes off: the director's sprite sheet (a ring of energy
+## opening out), a shock wave that bends the picture as it runs out, two
+## rings of light, and the sound, which starts as the blast starts to grow.
+func _bomb_blast(at2: Vector2) -> void:
+	_sfx("ss_bomb")
+	_shake = 0.7
+	_flash_a = 0.6   # D-609: the screen flashes (D-694: less, and redder: the white flash washed the blast out)
+	# D-606: all of it is under the jet, which is high above: these are depth
+	# tested (the other effects are not) and drawn before the jet's flames.
+	var at := _to_world(at2, 0.2)
+	var shock := _fx_quad(SHOCK_SHADER, 44.0, 0)
+	shock.position = at - Vector3(0.0, 0.05, 0.0)
+	_fx.append({"node": shock, "mat": shock.material_override, "t": 0.0, "life": 1.1, "kind": "shock"})
+	var blast := _fx_quad(BLAST_SHADER, 30.0, 0)
+	(blast.material_override as ShaderMaterial).set_shader_parameter("sheet", load(BLAST_SHEET))
+	blast.position = at
+	blast.rotation.y = randf() * TAU
+	_fx.append({"node": blast, "mat": blast.material_override, "t": 0.0, "life": 1.25, "kind": "blast"})
+	_ring(at, 26.0, 0.8, Color(1.0, 0.55, 0.4), true)   # D-684: red (they were blue)
+	_ring(at, 16.0, 0.6, Color(1.0, 0.25, 0.15), true)
+
+
+const IMPACT_SHADER = preload("res://games/shmup/shaders/shot_impact.gdshader")   # D-708
+const IMPACT_SIZE := 2.8
+const IMPACT_LIFE := 0.3
+
+
+func _fx_quad(shader: Shader, size: float, priority: int) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(size, size)
+	m.mesh = pm
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	mat.render_priority = priority
+	m.material_override = mat
+	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_fx_root.add_child(m)
+	return m
+
+
+## D-604: the bomb itself, from the jet (high up) down to where it goes off.
+const PICKUP_SIZE := 0.94   # D-625: the pick-ups, a quarter smaller (was 1.25)
+const GLOW_SHADER = preload("res://games/shmup/shaders/bomb_glow.gdshader")   # D-619
+const ROLL_SHADER = preload("res://games/shmup/shaders/roll_lightning.gdshader")   # D-645
+var _roll_mat: ShaderMaterial
+var _roll_lit := false
+var _bomb_node: Node3D
+var _bomb_from := Vector3.ZERO
+var _bomb_up_was := 0.0
+var _bomb_side := 0.0          # D-614: which way it swings out as it climbs
+const BOMB_SWING := 3.2        # how far (field units)
+
+
+func _animate_bomb(delta: float) -> void:
+	var el := sim.bomb_elapsed()
+	var falling := sim.bomb_t > 0.0 and el >= Sim.BOMB_CLIMB and el < Sim.BOMB_CLIMB + Sim.BOMB_FALL
+	if not falling:
+		if is_instance_valid(_bomb_node):
+			_bomb_node.visible = false
+		return
+	if not is_instance_valid(_bomb_node):
+		_bomb_node = _model("bomb")   # D-619: the director's bomb, glowing blue
+		_bomb_node.scale = Vector3.ONE * 0.9
+		_paint_red(_bomb_node)
+		_glow_blue(_bomb_node, 1.1, BOMB_GLOW)   # D-688: red
+		_bomb_node.visible = false
+		_root.add_child(_bomb_node)
+	if not _bomb_node.visible:
+		_bomb_node.visible = true
+		_bomb_from = _player.position
+		_bomb_node.position = _bomb_from
+	var k := (el - Sim.BOMB_CLIMB) / Sim.BOMB_FALL
+	var to := _to_world(sim.bomb_at, 0.2)
+	var was := _bomb_node.position
+	# It goes on ahead as it leaves the jet, and falls faster all the way.
+	var flat := _bomb_from.lerp(to, k)
+	_bomb_node.position = Vector3(flat.x, lerpf(_bomb_from.y, to.y, k * k), flat.z)
+	var vel := _bomb_node.position - was
+	if vel.length() > 0.001 and delta > 0.0:   # it points the way it falls
+		_bomb_node.quaternion = Quaternion(Vector3.FORWARD, vel.normalized())
+
+
+## D-609: a boss's beam. While it charges, sparks are drawn in to its guns
+## from all round, a light swells there, and a thin line blinks where the
+## beam will be; then the beam burns down the screen from the guns.
+var _beam_node: MeshInstance3D
+var _beam_glow: MeshInstance3D
+var _beam_em: CPUParticles3D
+var _beam_em_blue: CPUParticles3D   # D-706
+var _beam_sound: AudioStreamPlayer
+var _flash: ColorRect      # D-609: the bomb's flash, over the whole TABLE
+var _flash_a := 0.0
+
+
+func _animate_beam(_delta: float) -> void:
+	var b: Dictionary = sim.boss
+	var mode := 0 if b.is_empty() else int(b.get("beam", 0))
+	if mode == 0:
+		if is_instance_valid(_beam_node) and _beam_node.visible:
+			_beam_node.visible = false
+			_beam_glow.visible = false
+			_beam_em.emitting = false
+			if is_instance_valid(_beam_em_blue):
+				_beam_em_blue.emitting = false
+			if b.is_empty() and is_instance_valid(_beam_sound) and _beam_sound.playing \
+					and _beam_sound.stream in [Audio._sounds.get("ss_beam"), Audio._sounds.get("ss_boss_charge")]:
+				_beam_sound.stop()   # the boss went down in the middle of it
+		return
+	if not is_instance_valid(_beam_node):
+		_beam_node = MeshInstance3D.new()
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE
+		_beam_node.mesh = pm
+		var mat := ShaderMaterial.new()
+		mat.shader = BEAM_SHADER
+		mat.render_priority = 4
+		_beam_node.material_override = mat
+		_beam_node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_fx_root.add_child(_beam_node)
+		_beam_glow = _ring_quad(1.0, Color(1.0, 0.45, 0.25), 0.9, 0.12, 1.0)
+		(_beam_glow.material_override as ShaderMaterial).render_priority = 5
+		_fx_root.add_child(_beam_glow)
+		_beam_em = _wing_emitter(false)
+		_beam_em.local_coords = true
+		_beam_em.amount = 90
+		_beam_em.scale_amount_min = 1.6
+		_beam_em.scale_amount_max = 2.6
+		_beam_em.lifetime = 0.45
+		_beam_em.lifetime_randomness = 0.2
+		_beam_em.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		_beam_em.emission_ring_axis = Vector3.UP
+		_beam_em.emission_ring_radius = 2.6
+		_beam_em.emission_ring_inner_radius = 2.0
+		_beam_em.emission_ring_height = 0.0
+		_beam_em.initial_velocity_min = 0.0
+		_beam_em.initial_velocity_max = 0.0
+		_beam_em.radial_accel_min = -26.0   # drawn in to the middle
+		_beam_em.radial_accel_max = -20.0
+		_fx_root.add_child(_beam_em)
+	# D-704: the robot's shoulder laser is blue; the others' beams are red.
+	var blue: bool = b.kind == "mecha_tank"
+	if blue and not is_instance_valid(_beam_em_blue):
+		# D-706: its charge: small blue motes, from in front of the cannon into its mouth.
+		_beam_em_blue = _wing_emitter(false)
+		_beam_em_blue.local_coords = true
+		_beam_em_blue.amount = 70
+		_beam_em_blue.scale_amount_min = 0.5
+		_beam_em_blue.scale_amount_max = 0.9
+		_beam_em_blue.lifetime = 0.4
+		_beam_em_blue.lifetime_randomness = 0.25
+		var from := PackedVector3Array()
+		for i in 48:   # a fan ahead of the muzzle (down the screen)
+			var a := lerpf(-0.6, 0.6, (i % 12) / 11.0)
+			var r := 1.3 + 0.25 * (i / 12)
+			from.append(Vector3(sin(a) * r, 0.0, cos(a) * r))
+		_beam_em_blue.emission_shape = CPUParticles3D.EMISSION_SHAPE_POINTS
+		_beam_em_blue.emission_points = from
+		_beam_em_blue.initial_velocity_min = 0.0
+		_beam_em_blue.initial_velocity_max = 0.0
+		_beam_em_blue.radial_accel_min = -24.0   # drawn in to the mouth
+		_beam_em_blue.radial_accel_max = -16.0
+		var ramp := Gradient.new()
+		ramp.offsets = PackedFloat32Array([0.0, 0.3, 1.0])
+		ramp.colors = PackedColorArray([Color(0.2, 0.5, 1.0, 0.0), Color(0.35, 0.7, 1.0, 1.0), Color(0.85, 0.95, 1.0, 1.0)])
+		_beam_em_blue.color_ramp = ramp
+		_fx_root.add_child(_beam_em_blue)
+	(_beam_node.material_override as ShaderMaterial).set_shader_parameter("tint", Color(0.15, 0.45, 1.0) if blue else Color(1.0, 0.22, 0.12))
+	(_beam_glow.material_override as ShaderMaterial).set_shader_parameter("tint", Color(0.3, 0.6, 1.0) if blue else Color(1.0, 0.45, 0.25))
+	var mouth := sim.boss_mouth()
+	var at := _to_world(mouth, 0.15)
+	var far := _to_world(Vector2(mouth.x, Sim.HALF_H + 1.5), 0.15)
+	var firing := mode == 2
+	var k := 1.0 if firing else clampf(1.0 - float(b.beam_t) / Sim.BEAM_CHARGE, 0.0, 1.0)
+	_beam_node.visible = true
+	_beam_node.position = (at + far) * 0.5
+	# (the picture is wider than what hurts: the sheath round the core)
+	_beam_node.scale = Vector3(Sim.BEAM_HALF * (3.2 if firing else 2.0), 1.0, far.z - at.z)
+	(_beam_node.material_override as ShaderMaterial).set_shader_parameter("power", 1.0 if firing else 0.0)
+	_beam_glow.visible = true
+	_beam_glow.position = at + Vector3(0.0, 0.05, 0.0)
+	_beam_glow.scale = Vector3.ONE * (lerpf(0.8, 3.4, k) if not firing else 3.8 + 0.4 * sin(sim.time * 40.0))
+	_beam_em.position = at
+	_beam_em.emitting = not firing and not blue
+	if is_instance_valid(_beam_em_blue):
+		_beam_em_blue.position = at
+		_beam_em_blue.emitting = not firing and blue
+	if firing:
+		_shake = maxf(_shake, 0.12)
+
+
+## D-602: a flight diving in is heard coming: the jet recording, lower than
+## a jet going down (D-601), once for the flight, a little different each time.
+var _dive_snd_at := -10.0
+
+
+func _dive_sound(id: int) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _dive_snd_at < 1.5:
+		return
+	for e in sim.enemies:
+		if e.id == id and e.entering and not e.boss:
+			_dive_snd_at = now
+			var snd := _sfx("ss_dive")
+			if snd != null:
+				snd.pitch_scale = randf_range(0.64, 0.74)
+
+
+## D-610: stands a model on the carrier's deck at `at` (the carrier's own
+## units), its lowest point on the deck.
+var _deck_jets: Array = []
+var _strip_jets: Array = []   # D-628
+
+
+func _park(n: Node3D, at: Vector3, zone: String = "carrier") -> void:
+	var low := 0.0
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.mesh != null and mi.name != "rotor" and mi.get_parent().name != "rotor":
+			low = minf(low, (mi.transform * mi.mesh.get_aabb()).position.y)
+	n.position = Vector3(at.x, float(DECK_Y[zone]) - low * n.scale.y, at.z)
+	(_carrier if zone == "carrier" else _strip).add_child(n)
 
 
 func _free_enemy_node(id: int) -> void:
@@ -908,22 +1793,44 @@ func _animate_enemies(delta: float) -> void:
 		rec.y = y
 		rec.sparked = maxf(0.0, float(rec.sparked) - delta)
 		var size := (CAM_HEIGHT - y) / CAM_HEIGHT
+		if e.kind == "fighter":   # D-627
+			size *= PLANE_SIZE
+		elif e.kind == "bomber":
+			size *= PLANE_SIZE * BOMBER_SIZE
 		# D-583: diving in from above: it starts over the camera and comes down
 		# past it (so it really is close and big), nose down.
 		var dive := clampf(float(e.get("dive", 0.0)) / Sim.DIVE_TIME, 0.0, 1.4) if e.entering and not e.boss else 0.0
+		if dive > 0.0 and e.kind == "bomber":   # D-728: from high up, in its short dive
+			dive = 0.72 * float(e.dive) / Sim.BOMBER_DIVE
 		y += DIVE_FROM * pow(dive, 1.6)
 		n.position = _to_world(e.pos, y)
 		n.scale = Vector3.ONE * size
 		n.rotation.x = -0.75 * minf(dive * 1.6, 1.0)
 		var heading: float = -PI * 0.5 if rec.kind in UP_SCREEN else float(e.heading)
+		# D-678: a boss on the ground steers: its nose follows its way over the
+		# ground (its sway across, the scroll along), not straight up the screen.
+		if e.boss and ground:   # (D-703: the sim's, so its shots leave from where its turrets are)
+			heading += float(e.get("steer", 0.0))
 		var yaw := -heading - PI * 0.5
 		n.rotation.y = yaw
+		if e.has("bank"):   # D-733: the gunship leans into its side-slips
+			n.rotation.z = -float(e.bank) * 0.5
 		if e.kind == "fighter":   # D-580: it banks as hard as it turns, wings near upright in a hard turn
 			n.rotation.z = lerp_angle(n.rotation.z, clampf(-float(e.get("turn", 0.0)) * 0.32, -1.3, 1.3), minf(1.0, delta * 9.0))
-		for t in rec.turrets:
-			(t as Node3D).rotation.y = (-float(e.aim) - PI * 0.5) - yaw
+		if e.has("aims") and (rec.guns as Array).size() == (e.aims as Array).size():
+			for i in (rec.guns as Array).size():   # D-613: each turret on its own aim
+				(rec.guns[i] as Node3D).rotation.y = (-float(e.aims[i]) - PI * 0.5) - yaw
+		else:
+			for t in rec.turrets:
+				(t as Node3D).rotation.y = (-float(e.aim) - PI * 0.5) - yaw
 		if rec.rotor != null:
 			(rec.rotor as Node3D).rotation.y += delta * 30.0
+		if rec.kind == "rocket":   # D-698: its trail of smoke
+			var tail := n.position - Vector3(cos(heading), 0.0, sin(heading)) * 0.42
+			for i in _hit_fx.owed("rk%d" % int(e.id), 45.0, delta):
+				_hit_fx.puff(tail, Vector3.ZERO, Color(0.88, 0.86, 0.82, 0.5), 0.26, Vector2(0.8, 2.0), 0.55, 0.0, 0.0)
+		if TRACK_WIDTH.has(rec.kind):   # D-671
+			_lay_track(rec, n.position, float(TRACK_WIDTH[rec.kind]))
 		rec.flash = maxf(0.0, float(rec.flash) - delta)
 		var lit: bool = rec.flash > 0.0
 		if lit != rec.lit:
@@ -932,11 +1839,87 @@ func _animate_enemies(delta: float) -> void:
 				(c as MeshInstance3D).material_overlay = _flash_mat if lit else null
 
 
+## D-671: what drives on the ground leaves tracks in the sand: a strip
+## (`track.gdshader`) laid behind it each time it has gone TRACK_STEP over
+## the ground. They lie on `_props`, so they slide away with the scenery
+## and are cleared with it. The width is the hull's, track to track.
+const TRACK_SHADER = preload("res://games/shmup/shaders/track.gdshader")
+const TRACK_WIDTH := {"tank": 0.62, "fortress": 4.3, "desert_tank": 3.85, "mecha_tank": 3.0}   # D-678: the fortress's wider (3.5), each band too
+const TRACK_STEP := 0.3
+var _track_parts: Array = []
+
+
+func _lay_track(rec: Dictionary, at: Vector3, width: float) -> void:
+	var here := Vector3(at.x, GROUND_Y + 0.015, at.z - _props.position.z)
+	if not rec.has("track_at"):
+		rec["track_at"] = here
+		return
+	var from: Vector3 = rec.track_at
+	var step := here - from
+	if step.length() < TRACK_STEP:
+		return
+	rec["track_at"] = here
+	var d := _scroll_w - at.z
+	if (_terr_b if d >= _edge_d else _terr_a) != "desert":
+		return
+	if _track_parts.is_empty():
+		var pm := PlaneMesh.new()
+		pm.size = Vector2.ONE
+		_track_parts.append(pm)
+	if not rec.has("track_mat"):
+		var mat := ShaderMaterial.new()
+		mat.shader = TRACK_SHADER
+		mat.set_shader_parameter("tread", 0.2 if width < 1.0 else 0.24)
+		mat.render_priority = -1
+		rec["track_mat"] = mat
+	var strip := MeshInstance3D.new()
+	strip.mesh = _track_parts[0]
+	strip.material_override = rec.track_mat
+	strip.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	strip.position = (from + here) * 0.5
+	strip.rotation.y = atan2(step.x, step.z)
+	strip.scale = Vector3(width, 1.0, step.length() + 0.02)
+	_props.add_child(strip)
+
+
+const CAPSULE_SKINS := {"H": "res://assets/textures/shmup/capsule_h.png", "K": "res://assets/textures/shmup/capsule_k.png",
+	"B": "res://assets/textures/shmup/capsule_b.png"}   # D-715 (scripts/tools/make_capsule_hues.py)
+var _capsule_mats := {}
+
+
 func _spawn_pickup_node(id: int, kind: String) -> void:
 	var n: Node3D
 	if kind == "M":
 		n = _model("medal")
-		n.scale = Vector3.ONE * 1.3
+		n.scale = Vector3.ONE * 0.98   # D-625: a quarter smaller (was 1.3)
+	elif kind == "P" or kind == "S":   # D-622: the director's spheres, their letter on them
+		n = _model("powerup" if kind == "P" else "shieldup")
+		n.scale = Vector3.ONE * PICKUP_SIZE * 0.9   # D-626: P and S a tenth smaller again
+		# D-647: the letter is on the sphere's far shoulder, turned away from
+		# the eye: the sphere leans back so the letter faces up.
+		n.rotation.x = PICKUP_LEAN
+		_flat_lit(n)
+	elif kind == "L":   # D-629: the director's toy jet: a 1UP
+		n = _model("toy_jet")
+		n.scale = Vector3.ONE * PICKUP_SIZE
+	elif CAPSULE_SKINS.has(kind):
+		# D-715: the missiles', the drones' and the bomb's pick-ups are the director's
+		# plain capsule, its texture's hue turned to the pick-up's colour (they were
+		# three detailed models, too fine to tell apart at this size).
+		n = _model("item_capsule")
+		n.scale = Vector3.ONE * PICKUP_SIZE
+		if not _capsule_mats.has(kind):
+			var skin: BaseMaterial3D = null
+			for c in n.find_children("*", "MeshInstance3D", true, false):
+				skin = (c as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+			if skin != null:
+				skin = skin.duplicate()
+				skin.albedo_texture = load(CAPSULE_SKINS[kind])
+			_capsule_mats[kind] = skin
+		if _capsule_mats[kind] != null:
+			for c in n.find_children("*", "MeshInstance3D", true, false):
+				(c as MeshInstance3D).set_surface_override_material(0, _capsule_mats[kind])
+		_flat_lit(n)
 	else:
 		n = _model("capsule")
 		var col: Color = PU_COLOURS.get(kind, Color.WHITE)
@@ -963,15 +1946,76 @@ func _spawn_pickup_node(id: int, kind: String) -> void:
 		l.position.y = 0.2
 		l.set_meta("letter", true)
 		n.add_child(l)
-		n.scale = Vector3.ONE * 1.25
+		n.scale = Vector3.ONE * PICKUP_SIZE
 	_root.add_child(n)
 	_pickup_nodes[id] = n
+	# D-679: its name under it, in its colour, edged white; it goes where the icon goes.
+	if PU_NAMES.has(kind) and id >= 0:
+		var tag := Label3D.new()
+		tag.text = tr(PU_NAMES[kind])
+		tag.font = load("res://assets/fonts/pinpixel.ttf")
+		tag.font_size = 36
+		tag.pixel_size = 0.0075
+		tag.no_depth_test = true
+		tag.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		tag.modulate = Color.BLACK if kind == "L" else PU_COLOURS.get(kind, Color.WHITE)   # D-688: the 1UP's is black
+		tag.outline_size = 10
+		tag.outline_modulate = Color.WHITE
+		tag.render_priority = 5
+		tag.rotation.x = -PI * 0.5
+		_root.add_child(tag)
+		_pickup_tags[id] = tag
+
+
+const BOMB_GLOW := Color(1.0, 0.04, 0.02)   # D-688, D-692: a deep red (a lighter one over the grey metal came out salmon)
+const BOMB_PAINT := Color(1.0, 0.2, 0.17)   # D-692: over the bomb's own colours
+
+
+## D-692: the bomb's metal is light grey: under a red glow it was pink. Its
+## own colours are turned red as well.
+func _paint_red(n: Node3D) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i) as BaseMaterial3D
+			if mat != null:
+				var red := mat.duplicate() as BaseMaterial3D
+				red.albedo_color = BOMB_PAINT
+				mi.set_surface_override_material(i, red)
+const PICKUP_TAG_DROP := 0.62   # D-679: how far under the icon its name is
+var _pickup_tags := {}
+
+
+## D-619: lays the blue glow over every mesh of `n`.
+func _glow_blue(n: Node3D, power: float = 1.0, tint: Color = Color(0.25, 0.7, 1.0)) -> void:
+	var mat := ShaderMaterial.new()
+	mat.shader = GLOW_SHADER
+	mat.set_shader_parameter("power", power)
+	mat.set_shader_parameter("tint", tint)
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		(c as MeshInstance3D).material_overlay = mat
+
+
+## D-648: a pick-up with a letter is drawn in its own colours only (no light,
+## no shine): the scene's highlights washed the letter out.
+func _flat_lit(n: Node3D) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i) as BaseMaterial3D
+			if mat != null:
+				var flat := mat.duplicate() as BaseMaterial3D
+				flat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+				mi.set_surface_override_material(i, flat)
 
 
 func _free_pickup_node(id: int) -> void:
 	if _pickup_nodes.has(id):
 		(_pickup_nodes[id] as Node3D).queue_free()
 		_pickup_nodes.erase(id)
+	if _pickup_tags.has(id):
+		(_pickup_tags[id] as Node3D).queue_free()
+		_pickup_tags.erase(id)
 
 
 func _animate_pickups(_delta: float) -> void:
@@ -981,10 +2025,17 @@ func _animate_pickups(_delta: float) -> void:
 			continue
 		var n: Node3D = _pickup_nodes[p.id]
 		n.position = _to_world(p.pos, 0.1)
+		if _pickup_tags.has(p.id):
+			(_pickup_tags[p.id] as Node3D).position = _to_world(p.pos + Vector2(0.0, PICKUP_TAG_DROP), 0.1)
 		if p.kind == "M":
 			n.rotation.y = t * 4.0
+		elif p.kind in ["B", "H", "L", "K"]:   # D-619, D-623, D-629, D-668: it turns slowly, flat
+			n.rotation.y = t * 1.6
+			if p.kind == "L":   # D-715: only the toy jet now: a capsule keeps its emblem up   # D-671: the canisters roll about their length as well
+				n.rotation.z = t * 1.1
+			n.scale = Vector3.ONE * (PICKUP_SIZE + 0.09 * sin(t * 7.0))
 		else:
-			var s := 1.25 + 0.12 * sin(t * 7.0)   # a slow throb, so it is seen
+			var s := (PICKUP_SIZE + 0.09 * sin(t * 7.0)) * (0.9 if p.kind in ["P", "S"] else 1.0)   # a slow throb, so it is seen
 			n.scale = Vector3.ONE * s
 
 
@@ -1011,7 +2062,7 @@ func _explode(at: Vector3, size: float, life: float, delay: float = 0.0) -> void
 ## D-586: the ships whose wakes the water draws: half width and half length
 ## on the water, before KG.
 const WAKE_OF := {"gunboat": Vector2(0.33, 1.3), "battleship": Vector2(1.1, 3.9)}
-const CARRIER_WAKE := Vector2(1.7, 6.9)
+const CARRIER_WAKE := Vector2(2.3, 6.9)
 
 
 ## D-593: a wake is a trail the ship lays, not a shape fixed to it. Every
@@ -1052,7 +2103,8 @@ func _set_wakes(delta: float) -> void:
 	for key in _wake_of:
 		_wake_of[key].alive = false
 	if _carrier.visible:
-		_wake_ship("carrier", _carrier.position, CARRIER_WAKE * KG, delta)
+		var cmid: Vector2 = (ZONE_MID["carrier"] as Vector2) * KG
+		_wake_ship("carrier", _carrier.position + Vector3(cmid.x, 0.0, cmid.y), CARRIER_WAKE * KG, delta)
 	for e in sim.enemies:
 		if WAKE_OF.has(e.kind) and _enemy_nodes.has(e.id):
 			# (Where the sim has it: its node is not yet in its place on the frame it appears.)
@@ -1111,12 +2163,15 @@ func _set_wakes(delta: float) -> void:
 var _wrecks: Array = []
 
 
-func _wreck_fall(node: Node3D, vel: Vector3, flames: bool, colours: Array, alarm: bool = false) -> void:
+func _wreck_fall(node: Node3D, vel: Vector3, flames: bool, colours: Array, alarm: bool = false, tail_first: bool = false) -> void:
 	# D-599: it takes Sim.CRASH_TIME to come down, whatever its height and start.
 	var fall := 2.0 * (node.global_position.y - GROUND_Y + vel.y * Sim.CRASH_TIME) / (Sim.CRASH_TIME * Sim.CRASH_TIME)
 	var snd := _sfx("ss_fall")
-	_wrecks.append({"node": node, "vel": vel, "fall": fall, "snd": snd, "stream": snd.stream if snd != null else null, "alarm": _sfx("ss_alarm") if alarm else null, "spin": randf_range(2.5, 4.5) * (1.0 if randf() < 0.5 else -1.0),
-		"flames": flames, "colours": colours, "t": 0.0})
+	if snd != null:
+		snd.pitch_scale = randf_range(0.94, 1.08)   # D-601: no two go down alike
+	_wrecks.append({"node": node, "vel": vel, "fall": fall, "snd": snd, "stream": snd.stream if snd != null else null, "alarm": _sfx("ss_alarm") if alarm else null,   # D-599: the synth alarm (D-714 tried the boss's alert; the director took this back)
+		 "spin": randf_range(2.5, 4.5) * (1.0 if randf() < 0.5 else -1.0),
+		"flames": flames, "colours": colours, "t": 0.0, "pitch": 0.9 if tail_first else -0.9})
 
 
 func _animate_wrecks(delta: float) -> void:
@@ -1129,7 +2184,7 @@ func _animate_wrecks(delta: float) -> void:
 		wr.t = float(wr.t) + delta
 		n.position += vel * delta
 		n.rotation.z += float(wr.spin) * 0.6 * delta
-		n.rotation.x = move_toward(n.rotation.x, -0.9, delta * 0.4)
+		n.rotation.x = move_toward(n.rotation.x, float(wr.get("pitch", -0.9)), delta * 0.4)
 		var at := n.global_position
 		var key := "wreck%d" % n.get_instance_id()
 		for i in _hit_fx.owed(key, 34.0, delta):
@@ -1151,7 +2206,7 @@ func _animate_wrecks(delta: float) -> void:
 		if is_instance_valid(alarm) and alarm.playing:
 			alarm.stop()
 		var on := Vector3(at.x, GROUND_Y + 0.3, at.z)
-		_sfx("ss_boom_big")
+		_boom(true)
 		_shake = maxf(_shake, 0.35)
 		for i in 3:
 			_explode(on + Vector3(randf_range(-0.5, 0.5), 0.0, randf_range(-0.5, 0.5)), randf_range(1.6, 2.6), randf_range(0.5, 0.9), i * 0.07)
@@ -1169,8 +2224,55 @@ func _animate_wrecks(delta: float) -> void:
 
 
 ## The jungle's river, as the ground's shader draws it (`d`: along the route).
+const RIVER_IN := 7.0       # D-720 (as in ground.gdshader)
+const RIVER_TURN := 3.2
+const RIVER_REACH := 10.0
+var _river_span := Vector2(-1.0e6, 1.0e6)   # where the jungle begins and ends along the route
+
+
 func _in_river(x: float, d: float) -> bool:
-	return absf(x - sin(d * 0.13) * 3.2 + 1.2) - 0.75 - 0.3 * sin(d * 0.5) < 0.0
+	var mid := sin(d * 0.13) * 3.2 - 1.2
+	# D-675: it bends round the airfield.
+	mid = lerpf(mid, _gap.z, smoothstep(_gap.y + RIVER_BEND, _gap.y + 2.0, absf(d - _gap.x)) * _gap.w)
+	# D-720: its turns in and out at the jungle's ends (the shader's).
+	var u := d - (_river_span.x + RIVER_IN)
+	var v := (_river_span.y - RIVER_IN) - d
+	if u <= 0.0 or v <= 0.0:
+		return false
+	var across := absf(x - mid)
+	var shift := RIVER_TURN / RIVER_REACH
+	if u < RIVER_REACH:
+		var dx := x - mid - shift
+		across = maxf(absf(dx * u + RIVER_TURN) / Vector2(u, dx).length(), dx)
+	elif v < RIVER_REACH:
+		var dx := x - mid + shift
+		across = maxf(absf(dx * v - RIVER_TURN) / Vector2(v, dx).length(), -dx)
+	return across - 0.75 - 0.3 * sin(d * 0.5) < 0.0
+
+
+## D-675: the jungle's river keeps clear of the airfield: along the strip
+## (and RIVER_BEND before and after it) it swings out past its far side.
+## `_gap`: where along the route, half how long, the x the river goes to,
+## and how much (it eases in when a strip is placed ahead, in sight).
+const RIVER_BEND := 16.0
+const RIVER_CLEAR := 3.0
+var _gap := Vector4(-1.0e6, 0.0, 0.0, 0.0)
+
+
+func _update_gap(delta: float, now: bool = false) -> void:
+	if sim.zone != "strip":
+		_gap.w = 0.0
+	else:
+		var half: Vector2 = ZONE_HALF["strip"]
+		var mid: Vector2 = (ZONE_MID["strip"] as Vector2) * KG
+		var d := _scroll_w - _zone_at.z - mid.y
+		if absf(d - _gap.x) > 1.0:
+			_gap.w = 0.0
+		_gap.x = d
+		_gap.y = half.y
+		_gap.z = _zone_at.x + mid.x + half.x + RIVER_CLEAR
+		_gap.w = 1.0 if now else minf(1.0, _gap.w + delta / 1.5)
+	_ground_mat.set_shader_parameter("strip_gap", _gap)
 
 
 ## D-594: fire on the ground at `at` (world): a scorched patch `radius`
@@ -1225,44 +2327,108 @@ func _scorch(at: Vector3, radius: float, smoke: float, crater: bool) -> void:
 		bit.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(bit)
 	if crater:
-		# Cinders: glowing specks carried up on the heat.
-		if _cinder_mesh == null:
-			_cinder_mesh = QuadMesh.new()
-			_cinder_mesh.size = Vector2(0.05, 0.05)
-			var cm := StandardMaterial3D.new()
-			cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-			cm.vertex_color_use_as_albedo = true
-			cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			cm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
-			cm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
-			cm.billboard_keep_scale = true
-			_cinder_mesh.material = cm
-		var em := CPUParticles3D.new()
-		em.mesh = _cinder_mesh
-		em.amount = 22
-		em.lifetime = 1.6
-		em.lifetime_randomness = 0.5
-		em.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
-		em.emission_sphere_radius = 0.3
-		em.direction = Vector3.UP
-		em.spread = 35.0
-		em.initial_velocity_min = 0.8
-		em.initial_velocity_max = 2.4
-		em.gravity = Vector3(0.0, 0.6, 0.0)
-		em.damping_min = 0.3
-		em.damping_max = 1.0
-		em.scale_amount_min = 0.5
-		em.scale_amount_max = 1.5
-		var heat := Gradient.new()
-		heat.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
-		heat.colors = PackedColorArray([Color(1.0, 0.85, 0.4), Color(1.0, 0.4, 0.08), Color(0.5, 0.05, 0.0, 0.0)])
-		em.color_ramp = heat
-		em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var em := _cinders(22, 0.3)
 		em.scale = Vector3.ONE / (radius * 2.0)   # (the patch is scaled; the cinders are not)
 		em.position.y = 0.05
 		n.add_child(em)
 		n.set_meta("cinders", em)
 	_burns.append({"node": n, "left": smoke, "total": smoke, "crater": crater, "mat": mat, "radius": radius, "age": 0.0})
+
+
+## Cinders: glowing specks carried up on the heat.
+func _cinders(amount: int, spread: float) -> CPUParticles3D:
+	if _cinder_mesh == null:
+		_cinder_mesh = QuadMesh.new()
+		_cinder_mesh.size = Vector2(0.05, 0.05)
+		var cm := StandardMaterial3D.new()
+		cm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		cm.vertex_color_use_as_albedo = true
+		cm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		cm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		cm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		cm.billboard_keep_scale = true
+		_cinder_mesh.material = cm
+	var em := CPUParticles3D.new()
+	em.mesh = _cinder_mesh
+	em.amount = amount
+	em.lifetime = 1.6
+	em.lifetime_randomness = 0.5
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	em.emission_sphere_radius = spread
+	em.direction = Vector3.UP
+	em.spread = 35.0
+	em.initial_velocity_min = 0.8
+	em.initial_velocity_max = 2.4
+	em.gravity = Vector3(0.0, 0.6, 0.0)
+	em.damping_min = 0.3
+	em.damping_max = 1.0
+	em.scale_amount_min = 0.5
+	em.scale_amount_max = 1.5
+	var heat := Gradient.new()
+	heat.offsets = PackedFloat32Array([0.0, 0.4, 1.0])
+	heat.colors = PackedColorArray([Color(1.0, 0.85, 0.4), Color(1.0, 0.4, 0.08), Color(0.5, 0.05, 0.0, 0.0)])
+	em.color_ramp = heat
+	em.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return em
+
+
+## D-672: where the bomb goes off over land it leaves a big round crater:
+## the director's picture, its cracks glowing and cooling, smoke over it
+## (`bomb_crater.gdshader`), with cinders and real smoke rising while it is
+## hot. It lies on the scenery and slides away with it.
+const CRATER_SHADER = preload("res://games/shmup/shaders/bomb_crater.gdshader")
+const SNOW_SPRAY_SHADER = preload("res://games/shmup/shaders/snow_spray.gdshader")
+const WAVE_SHADER = preload("res://games/shmup/shaders/bomb_wave.gdshader")
+const WAVE_SIZE := 17.0      # D-673: across, when it has spread
+const WAVE_LIFE := 2.6
+const CRATER_ART := "res://assets/textures/shmup/bomb_crater.png"
+const CRATER_SIZE := 8.75    # across, on the ground (7 at first; the director: 25% bigger)
+const BLASTED := ["tree", "pine", "palm", "cactus", "snow_pine"]   # D-674: what the bomb's crater flattens
+const CRATER_CLEARS := 0.8   # of its radius (the rest is its ragged edge)
+const CRATER_HOT := 14.0     # s it glows and smokes
+
+
+func _bomb_crater(at2: Vector2) -> void:
+	var at := _to_world(at2, GROUND_Y)
+	var d := _scroll_w - at.z
+	var terr: String = _terr_b if d >= _edge_d else _terr_a
+	if terr == "ocean" or (terr == "jungle" and _in_river(at.x, d)):
+		# D-673: over water: a round wall of water rolls out from it.
+		var wave := _fx_quad(WAVE_SHADER, WAVE_SIZE, -1)
+		(wave.material_override as ShaderMaterial).set_shader_parameter("seed", randf() * 50.0)
+		wave.position = at + Vector3(0.0, 0.04, 0.0)
+		_fx.append({"node": wave, "mat": wave.material_override, "t": 0.0, "life": WAVE_LIFE, "kind": "wave", "ground": true})
+		return
+	if _scorch_quad == null:
+		_scorch_quad = PlaneMesh.new()
+		_scorch_quad.size = Vector2.ONE
+	var n := MeshInstance3D.new()
+	n.mesh = _scorch_quad
+	var mat := ShaderMaterial.new()
+	mat.shader = CRATER_SHADER
+	mat.set_shader_parameter("art", load(CRATER_ART))
+	mat.set_shader_parameter("seed", randf() * 50.0)
+	mat.set_shader_parameter("show", 0.0)
+	mat.render_priority = -1
+	n.material_override = mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	n.position = Vector3(at.x, GROUND_Y + 0.04, at.z - _props.position.z)
+	n.scale = Vector3(CRATER_SIZE, 1.0, CRATER_SIZE)
+	n.rotation.y = randf() * TAU
+	# D-674: no tree is left standing in it.
+	for c in _props.get_children():
+		if c.has_meta("prop") and str(c.get_meta("prop")) in BLASTED:
+			var off: Vector3 = (c as Node3D).position - n.position
+			if Vector2(off.x, off.z).length() < CRATER_SIZE * 0.5 * CRATER_CLEARS:
+				c.queue_free()
+	_props.add_child(n)
+	var em := _cinders(60, CRATER_SIZE * 0.22)
+	em.scale = Vector3.ONE / CRATER_SIZE
+	em.position.y = 0.05
+	n.add_child(em)
+	n.set_meta("cinders", em)
+	_burns.append({"node": n, "left": CRATER_HOT, "total": CRATER_HOT, "crater": true, "mat": mat, "radius": CRATER_SIZE * 0.5,
+		"age": 0.0, "wide": CRATER_SIZE * 0.14})
 
 
 func _animate_burns(delta: float) -> void:
@@ -1289,7 +2455,7 @@ func _animate_burns(delta: float) -> void:
 		var big: bool = bn.crater
 		for i in _hit_fx.owed("burn%d" % (bn.node as Node).get_instance_id(), 9.0 if big else 4.0, delta):
 			var shade := randf_range(0.1, 0.24)
-			_hit_fx.puff(at + Vector3(randf_range(-0.1, 0.1), 0.1, randf_range(-0.1, 0.1)) * (2.0 if big else 1.0),
+			_hit_fx.puff(at + Vector3(randf_range(-0.1, 0.1), 0.1, randf_range(-0.1, 0.1)) * (2.0 if big else 1.0) * float(bn.get("wide", 1.0)),
 				Vector3(randf_range(-0.25, 0.25), randf_range(1.3, 2.2), sim.speed * KG + randf_range(-0.2, 0.2)),
 				Color(shade, shade, shade * 1.05, (0.5 if big else 0.36) * (0.4 + 0.6 * k)),
 				(0.34 if big else 0.2), Vector2(1.0, 3.4), randf_range(0.9, 1.5), 0.5, 0.6)
@@ -1313,7 +2479,7 @@ func _piece_landed(at: Vector3, size: float, piece: MeshInstance3D) -> bool:
 		# patch, charred bits, a first burst of dust, then smoke.
 		var k := 0.6 + size * 4.0
 		_hit_fx.puff(Vector3(at.x, GROUND_Y + 0.1, at.z), Vector3(0.0, 1.4, sim.speed * KG),
-			Color(0.78, 0.64, 0.4, 0.7) if terrain == "desert" else Color(0.3, 0.24, 0.14, 0.6), 0.3 * k, Vector2(1.0, 3.0), 0.7, 0.4, 2.5)
+			DUST.get(terrain, Color(0.3, 0.24, 0.14, 0.6)), 0.3 * k, Vector2(1.0, 3.0), 0.7, 0.4, 2.5)
 		_scorch(at, 0.32 + size * 2.4, 3.5, false)
 		# D-597: the piece itself stays: it lies flat where it fell, charred,
 		# and goes by with the ground.
@@ -1352,8 +2518,18 @@ func _set_splashes(delta: float) -> void:
 	_ground_mat.set_shader_parameter("splashes", list)
 
 
-func _ring(at: Vector3, size: float, life: float, tint: Color) -> void:
+## `under` (D-606): a ring that things above it hide (the bomb's, under the jet).
+var _ring_under_shader: Shader
+
+
+func _ring(at: Vector3, size: float, life: float, tint: Color, under: bool = false) -> void:
 	var m := _ring_quad(size, tint, 0.1, 0.07, 0.15)
+	if under:
+		if _ring_under_shader == null:
+			_ring_under_shader = Shader.new()
+			_ring_under_shader.code = RING_SHADER.code.replace("depth_test_disabled, ", "")
+		(m.material_override as ShaderMaterial).shader = _ring_under_shader
+		(m.material_override as ShaderMaterial).render_priority = 0
 	m.position = at
 	_fx_root.add_child(m)
 	_fx.append({"node": m, "mat": m.material_override, "t": 0.0, "life": life, "kind": "ring"})
@@ -1370,7 +2546,7 @@ func _animate_fx(delta: float) -> void:
 		if not n.visible:
 			n.visible = true
 			if f.kind == "boom":
-				_sfx("ss_boom")
+				_boom(false)
 		if f.has("ground"):   # it lies on the water, which goes by
 			n.position.z += sim.speed * KG * delta
 		var k: float = f.t / float(f.life)
@@ -1381,6 +2557,14 @@ func _animate_fx(delta: float) -> void:
 		if f.kind == "boom":
 			mat.set_shader_parameter("age", k)
 			n.position.z += sim.speed * 0.5 * delta   # smoke is left behind
+		elif f.kind == "blast":   # D-604
+			mat.set_shader_parameter("age", k)
+			n.scale = Vector3.ONE * lerpf(0.55, 1.0, 1.0 - (1.0 - k) * (1.0 - k))
+		elif f.kind == "wave":   # D-673
+			mat.set_shader_parameter("age", k)
+		elif f.kind == "shock":   # D-604
+			mat.set_shader_parameter("radius", lerpf(0.02, 0.95, 1.0 - (1.0 - k) * (1.0 - k)))
+			mat.set_shader_parameter("fade", 1.0 - k * k)
 		else:
 			mat.set_shader_parameter("radius", lerpf(0.05, 0.92, 1.0 - (1.0 - k) * (1.0 - k)))
 			mat.set_shader_parameter("alpha", 1.0 - k)
@@ -1425,19 +2609,16 @@ func _spawn_props() -> void:
 		var near_edge := _terr_a != _terr_b and absf(d - _edge_d) < 4.5
 		var land := terrain != "ocean" and not near_edge
 		if _prop_rng.randf() < (0.1 if land else 0.25):
-			_prop("cloud", _prop_rng.randf_range(-12.0, 12.0), d, CLOUD_Y, _prop_rng.randf_range(4.0, 8.0))
+			if _prop_rng.randf() < 0.2:   # D-646: a high one
+				_prop("cloud", _prop_rng.randf_range(-9.0, 9.0), d, CLOUD_HIGH_Y, _prop_rng.randf_range(9.0, 13.0))
+			else:
+				_prop("cloud", _prop_rng.randf_range(-12.0, 12.0), d, CLOUD_Y, _prop_rng.randf_range(4.5, 8.0))
 		if land:
-			match terrain:
-				"desert":
-					for i in _prop_rng.randi_range(2, 4):
-						var kind: String = ["rock", "cactus", "cactus", "rock", "palm", "cactus", "bunker", "hangar"][_prop_rng.randi() % 8]
-						_prop(kind, _prop_x(kind), d + _prop_rng.randf_range(-0.8, 0.8), GROUND_Y,
-							_prop_rng.randf_range(0.9, 1.4))
-				_:
-					for i in _prop_rng.randi_range(4, 8):
-						var kind: String = ["tree", "tree", "tree", "tree", "rock", "palm", "bunker"][_prop_rng.randi() % 7]
-						_prop(kind, _prop_x(kind), d + _prop_rng.randf_range(-0.8, 0.8), GROUND_Y,
-							_prop_rng.randf_range(1.0, 1.7))
+			var set: Array = LAND_PROPS.get(terrain, LAND_PROPS["jungle"])   # D-652
+			for i in _prop_rng.randi_range((set[1] as Vector2i).x, (set[1] as Vector2i).y):
+				var kind: String = (set[0] as Array)[_prop_rng.randi() % (set[0] as Array).size()]
+				_prop(kind, _prop_x(kind), d + _prop_rng.randf_range(-0.8, 0.8), GROUND_Y,
+					_prop_rng.randf_range((set[2] as Vector2).x, (set[2] as Vector2).y))
 		elif not near_edge:
 			_island_in -= 1.0
 			if _island_in <= 0.0:
@@ -1458,7 +2639,7 @@ func _spawn_props() -> void:
 func _prop_x(kind: String) -> float:
 	var x := _prop_rng.randf_range(-13.0, 13.0)
 	var small := kind == "cactus" or kind == "palm"
-	if absf(x) < 5.6 and (not small) and (kind != "tree" or _prop_rng.randf() < 0.75):
+	if absf(x) < 5.6 and (not small) and (not (kind in ["tree", "pine", "snow_pine"]) or _prop_rng.randf() < 0.75):
 		x = (-1.0 if x < 0.0 else 1.0) * _prop_rng.randf_range(5.8, 13.0)
 	return x
 
@@ -1466,7 +2647,8 @@ func _prop_x(kind: String) -> float:
 ## Is the point (x across, d along the route) on the landing zone?
 func _on_zone(x: float, d: float) -> bool:
 	var half: Vector2 = ZONE_HALF[sim.zone]
-	return absf(d - (_scroll_w - _zone_at.z)) < half.y and absf(x - _zone_at.x) < half.x
+	var mid: Vector2 = (ZONE_MID[sim.zone] as Vector2) * KG
+	return absf(d - (_scroll_w - _zone_at.z - mid.y)) < half.y and absf(x - _zone_at.x - mid.x) < half.x
 
 
 ## Where the landing zone is now (it is a place on the ground: D-552).
@@ -1482,42 +2664,140 @@ func _clear_zone() -> void:
 			n.queue_free()
 
 
+## D-685: the pine's own colours are very dark against the forest floor:
+## its materials are drawn brighter (one brighter copy of each, shared).
+const PROP_GAIN := {"pine": 1.6, "rock": 1.5}   # D-725: the rocks were nearly black
+var _bright_mats := {}
+
+
+func _brighten(n: Node3D, gain: float) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for i in mi.mesh.get_surface_count():
+			var mat := mi.get_active_material(i) as BaseMaterial3D
+			if mat == null:
+				continue
+			if not _bright_mats.has(mat):
+				var lit := mat.duplicate() as BaseMaterial3D
+				lit.albedo_color = Color(mat.albedo_color.r * gain, mat.albedo_color.g * gain, mat.albedo_color.b * gain, mat.albedo_color.a)
+				_bright_mats[mat] = lit
+			mi.set_surface_override_material(i, _bright_mats[mat])
+
+
 func _prop(kind: String, x: float, d: float, y: float, size: float) -> void:
 	if kind != "cloud" and _on_zone(x, d):
 		return
 	var n: Node3D
 	if kind == "cloud":
+		# D-646: one of the director's three painted clouds, turned, flipped
+		# and faded so that three pictures do not look like three.
+		var high := y > 0.0
+		var tex: Texture2D = load(CLOUD_TEX % _prop_rng.randi_range(1, 3))
 		var m := MeshInstance3D.new()
 		var pm := PlaneMesh.new()
-		pm.size = Vector2(size, size * 0.7)
+		pm.size = Vector2(size, size)
 		m.mesh = pm
 		var mat := ShaderMaterial.new()
 		mat.shader = CLOUD_SHADER
-		mat.set_shader_parameter("seed", _prop_rng.randf() * 20.0)
+		mat.set_shader_parameter("tex", tex)
+		mat.set_shader_parameter("alpha", _prop_rng.randf_range(0.13, 0.2) if high else _prop_rng.randf_range(0.6, 0.88))
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		m.rotation.y = _prop_rng.randf_range(-0.6, 0.6)
+		m.scale.x = -1.0 if _prop_rng.randf() < 0.5 else 1.0
 		m.set_meta("cloud", true)
+		if high:
+			_high_clouds.append(m)
+		else:   # its shadow on the ground, a little down and to the right
+			var sh := MeshInstance3D.new()
+			sh.mesh = pm
+			var dark := ShaderMaterial.new()
+			dark.shader = CLOUD_SHADER
+			dark.set_shader_parameter("tex", tex)
+			dark.set_shader_parameter("tint", Color(0.0, 0.03, 0.08))
+			dark.set_shader_parameter("flat_colour", 1.0)
+			dark.set_shader_parameter("alpha", 0.2)
+			sh.material_override = dark
+			sh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sh.position = Vector3(1.1 * m.scale.x, GROUND_Y + 0.06 - y, 0.9)
+			m.add_child(sh)
 		n = m
 	else:
 		n = _model(kind)
-		n.scale = Vector3.ONE * (minf(size, 1.0) if kind in ["bunker", "hangar"] else size)
+		n.scale = Vector3.ONE * (minf(size, 1.0) if kind in BUILDINGS else size)
+		if PROP_GAIN.has(kind):   # D-685
+			_brighten(n, float(PROP_GAIN[kind]))
 		n.rotation.y = _prop_rng.randf() * TAU
+		n.set_meta("prop", kind)
 	n.position = Vector3(x, y, -d)
 	_props.add_child(n)
 
 
 # --- per-frame ----------------------------------------------------------------------------
+## D-732: the director's recording of a helicopter, looping: loud while the
+## gunship is there, low while any other helicopter is.
+const HELI_LOOP := "res://assets/audio/sfx/shmup/helicopter.ogg"
+const HELI_BOSS_DB := -5.0
+const HELI_DB := -19.0
+var _heli_snd: AudioStreamPlayer
+
+
+func _heli_sound(delta: float) -> void:
+	var want := -80.0
+	if _phase == "play" and not _warming:
+		for e in sim.enemies:
+			if e.kind == "heli_boss":
+				want = HELI_BOSS_DB
+				break
+			if e.kind == "heli":
+				want = HELI_DB
+	if _heli_snd == null:
+		if want < -60.0:
+			return
+		_heli_snd = AudioStreamPlayer.new()
+		_heli_snd.bus = "SFX"
+		var st := (load(HELI_LOOP) as AudioStreamOggVorbis).duplicate() as AudioStreamOggVorbis
+		st.loop = true
+		_heli_snd.stream = st
+		_heli_snd.volume_db = -40.0
+		add_child(_heli_snd)
+	if want > -60.0:
+		if not _heli_snd.playing:
+			_heli_snd.volume_db = -40.0
+			_heli_snd.play()
+		_heli_snd.volume_db = move_toward(_heli_snd.volume_db, want, delta * 40.0)
+	elif _heli_snd.playing:   # it fades away, then stops
+		_heli_snd.volume_db = move_toward(_heli_snd.volume_db, -50.0, delta * 50.0)
+		if _heli_snd.volume_db <= -49.0:
+			_heli_snd.stop()
+
+
+## D-729: a landscape screen (one screen) shows the whole field, side to
+## side, not a 9-wide slice of it that follows the jet; no radar then.
+func _wide() -> bool:
+	var b := Vector2(Screens.table_base())
+	return b.x > b.y * 1.2
+
+
 func _animate(delta: float) -> void:
 	if Screens.side_panels:   # D-267: the side panels keep clear of the field
 		var b := Vector2(Screens.table_base())
-		Screens.set_play_half_width((Sim.VIEW_HALF + 0.3) / (16.0 * b.x / b.y))
+		Screens.set_play_half_width(((Sim.HALF_W if _wide() else Sim.VIEW_HALF + 0.3)) / (16.0 * b.x / b.y))
+	sim.view_half = Sim.HALF_W if _wide() else Sim.VIEW_HALF   # D-729
 	_set_view(sim.view_x if (_phase == "play" or _phase == "over") else 0.0)
+	_heli_sound(delta)
 	_ground_mat.set_shader_parameter("scroll", _scroll_w)
 	_ground_mat.set_shader_parameter("terrain_a", TERRAINS.get(_terr_a, 0))
 	_ground_mat.set_shader_parameter("terrain_b", TERRAINS.get(_terr_b, 0))
 	_ground_mat.set_shader_parameter("edge_d", _edge_d)
+	_ground_mat.set_shader_parameter("river_span", _river_span)
 	_props.position.z = _scroll_w
+	_high_clouds = _high_clouds.filter(func(c): return is_instance_valid(c))
+	for c in _high_clouds:   # D-646: nearer the eye, so faster
+		(c as Node3D).position.z += delta * CLOUD_HIGH_DRIFT
 	_update_zone()
+	_update_gap(delta)
+	_animate_sinking(delta)
 	_hit_fx.drift = sim.speed * 0.5
 	_set_wakes(delta)
 	_set_splashes(delta)
@@ -1525,6 +2805,11 @@ func _animate(delta: float) -> void:
 	_animate_wrecks(delta)
 	_spawn_props()
 	_animate_player(delta)
+	_animate_bomb(delta)
+	_animate_beam(delta)
+	_flash_a = maxf(0.0, _flash_a - delta * 2.8)
+	if is_instance_valid(_flash):
+		_flash.color.a = _flash_a * _flash_a
 	_animate_enemies(delta)
 	_animate_pickups(delta)
 	_animate_bullets()
@@ -1684,7 +2969,7 @@ func _animate_player(delta: float) -> void:
 	var deck_y := GROUND_Y + float(DECK_Y[sim.zone]) * KG + 0.22
 	var y := lerpf(deck_y, 0.0, sim.alt)
 	_player.visible = playing and sim.alive
-	var size := ((CAM_HEIGHT - y) / CAM_HEIGHT) * lerpf(0.82, 1.0, sim.alt)
+	var size := ((CAM_HEIGHT - y) / CAM_HEIGHT) * lerpf(0.82, 1.0, sim.alt) * PLANE_SIZE
 	# D-574: the take-off is a loop: off the deck, up to the camera, over on
 	# its back at the top and down to the height it fights at.
 	_loop = 0.0
@@ -1694,16 +2979,46 @@ func _animate_player(delta: float) -> void:
 		ahead = at.x
 		y += at.y   # (not made up for in its size: it really comes close)
 		_loop = at.z
-	_player.position = _to_world(Vector2(sim.player_x, Sim.PLAYER_Y - ahead), y)
+	# D-604: up it goes to drop a bomb (not made up for in its size either).
+	y += sim.bomb_up * BOMB_CLIMB_H
+	var climb_rate := (sim.bomb_up - _bomb_up_was) / maxf(delta, 0.0001)
+	_bomb_up_was = sim.bomb_up
+	# D-612: and it rolls right round, once, on the way up (D-609 had it loop).
+	var bomb_roll := -1.0
+	if sim.bomb_t > 0.0 and sim.bomb_elapsed() < Sim.BOMB_CLIMB:
+		bomb_roll = sim.bomb_elapsed() / Sim.BOMB_CLIMB
+	# D-614: the climb is half a wide circle in the plane it rolls in: out to
+	# one side (the one with more room) and back over where it was, at the top.
+	var swing := 0.0
+	if sim.bomb_t > 0.0 and sim.bomb_elapsed() < Sim.BOMB_CLIMB:
+		if sim.bomb_elapsed() <= delta * 1.5 or _bomb_side == 0.0:
+			_bomb_side = -1.0 if sim.player_x > sim.view_x else 1.0
+		swing = _bomb_side * BOMB_SWING * sin(PI * sim.bomb_elapsed() / Sim.BOMB_CLIMB)
+	elif sim.bomb_t <= 0.0:
+		_bomb_side = 0.0
+	_player.position = _to_world(Vector2(sim.player_x + swing, sim.player_y - ahead), y)
 	_player.scale = Vector3.ONE * size
+	_player.rotation.y = -sim.deck_yaw   # D-610: on a deck it points the way it rolls
 	# Banks into its turns; blinks while it can't be hurt.
-	if sim.roll_t > 0.0:   # D-558: one full turn about its nose
+	if bomb_roll >= 0.0:
+		_jet.rotation.z = -(_bomb_side if _bomb_side != 0.0 else 1.0) * TAU * smoothstep(0.0, 1.0, bomb_roll)
+	elif sim.roll_t > 0.0:   # D-558: one full turn about its nose
 		var rk := 1.0 - sim.roll_t / Sim.ROLL_TIME
-		_jet.rotation.z = -sim.roll_dir * TAU * smoothstep(0.0, 1.0, rk)
+		_jet.rotation.z = -sim.roll_dir * TAU * 2.0 * smoothstep(0.0, 1.0, rk)   # D-658: two turns
 	else:
 		_jet.rotation.z = lerp_angle(_jet.rotation.z, -sim.player_vx / Sim.PLAYER_MAX_SPEED * 0.75, minf(1.0, delta * 12.0))
+	# D-645: red lightning over it for as long as the roll lasts.
+	var rolling := sim.roll_t > 0.0 and bomb_roll < 0.0
+	if rolling != _roll_lit:
+		_roll_lit = rolling
+		if _roll_mat == null:
+			_roll_mat = ShaderMaterial.new()
+			_roll_mat.shader = ROLL_SHADER
+		for c in _jet.find_children("*", "MeshInstance3D", true, false):
+			(c as MeshInstance3D).material_overlay = _roll_mat if rolling else null
 	# It blinks while it can't be hurt: after a respawn or a bomb, and through a roll (D-562).
-	var safe := sim.roll_t > 0.0 or (sim.safe_t > 0.0 and sim.state == Sim.State.PLAY)
+	# (Not while it is up dropping a bomb, D-606: it is seen over the blast all the time.)
+	var safe := sim.bomb_t <= 0.0 and (sim.roll_t > 0.0 or (sim.safe_t > 0.0 and sim.state == Sim.State.PLAY))
 	_jet.visible = not safe or fmod(sim.time, 0.14) < 0.09
 	var thrust := 0.55 + 0.1 * sin(sim.time * 50.0)
 	if sim.state == Sim.State.TAKEOFF:
@@ -1721,9 +3036,20 @@ func _animate_player(delta: float) -> void:
 	# Hit: turbulence (D-564): the nose dips and lifts a few degrees, twice, dying away.
 	_jet_shake = maxf(0.0, _jet_shake - delta)
 	var wob := _jet_shake / JET_WOBBLE_TIME
-	_jet.rotation.x = deg_to_rad(JET_WOBBLE_DEG) * sin((1.0 - wob) * TAU * 2.0) * wob + _loop
+	_jet.rotation.x = deg_to_rad(JET_WOBBLE_DEG) * sin((1.0 - wob) * TAU * 2.0) * wob + _loop \
+		+ clampf(climb_rate * 0.3, -0.45, 0.9)   # D-604: nose up as it climbs, down as it comes back
 	# Nearly out of shield: the wings burn and smoke.
 	var burning := playing and sim.alive and sim.alt > 0.5 and sim.shield < Sim.SHIELD_LOW
+	# D-724: and the cockpit's alarm sounds (the crash's), over and over, until
+	# the jet goes down or has a shield back.
+	if burning:
+		if not (is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream):
+			_low_alarm = _sfx("ss_alarm")
+			_low_stream = _low_alarm.stream if _low_alarm != null else null
+	elif _low_alarm != null:
+		if is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream:
+			_low_alarm.stop()
+		_low_alarm = null
 	for em in _wing_fires:
 		(em as CPUParticles3D).emitting = burning
 		(em as CPUParticles3D).gravity = Vector3(0.0, 0.0, sim.speed * 2.0)
@@ -1741,29 +3067,96 @@ func _animate_player(delta: float) -> void:
 		# (After a barrel roll the jet's own angle is a whole turn on: D-579.)
 		k.rotation.z = _jet.rotation.z if sim.roll_t > 0.0 else wrapf(_jet.rotation.z, -PI, PI) * 0.8
 		k.rotation.x = _jet.rotation.x   # D-573: they pitch with the jet
+		# D-658: on its last hit it trails smoke.
+		if k.visible and int(sim.kick_hp[i]) == 1 and playing and Engine.get_process_frames() % 4 == 0:
+			_hit_fx.smoke_at(_to_world(Vector2(sim.player_x + side * Sim.SIDEKICK_X, sim.player_y + Sim.SIDEKICK_Y + 0.2), 0.3),
+				1, Color(0.16, 0.16, 0.18, 0.6), 0.5, 0.35)
 	# The landing zone, a carrier or a strip (D-552): it stays where it is on
 	# the ground, under the jet at take-off and coming up the screen to land on.
 	var on_screen := playing and sim.carrier_y > -34.0 and sim.carrier_y < Sim.HALF_H + 22.0
 	_carrier.visible = on_screen and sim.zone == "carrier"
+	for i in _deck_jets.size():   # D-610: a jet on a lift for each spare one (two lifts)
+		(_deck_jets[i] as Node3D).visible = i < (maxi(0, sim.lives - 1) if sim.alive else sim.lives)
 	_strip.visible = on_screen and sim.zone == "strip"
+	for i in _strip_jets.size():   # D-628: a jet at a hangar's door for each spare one (three hangars)
+		(_strip_jets[i] as Node3D).visible = i < (maxi(0, sim.lives - 1) if sim.alive else sim.lives)
 	_carrier.position = _zone_at
 	_strip.position = _zone_at
+	_animate_land_lights(on_screen)
+
+
+## D-727: a strip of lights on the deck, along the line of a perfect landing:
+## they run up it one after the other, to the landing spot, while the jet
+## comes in.
+const LAND_LIGHTS := 7
+const LAND_LIGHT_GAP := 0.42      # between two of them, along the deck
+const LAND_LIGHT_RATE := 14.0     # lights a second
+const LAND_LIGHT_ON := Color(0.6, 2.6, 1.0)
+const LAND_LIGHT_OFF := Color(0.05, 0.22, 0.1)
+var _land_lights: Node3D
+var _land_light_mats: Array = []
+
+
+func _animate_land_lights(on_screen: bool) -> void:
+	if _land_lights == null:
+		_land_lights = Node3D.new()
+		_land_lights.scale = Vector3.ONE * KG
+		_root.add_child(_land_lights)
+		var quad := PlaneMesh.new()
+		quad.size = Vector2(0.16, 0.16)
+		for i in LAND_LIGHTS:
+			var m := MeshInstance3D.new()
+			m.mesh = quad
+			var mat := StandardMaterial3D.new()
+			mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			mat.albedo_color = LAND_LIGHT_OFF
+			m.material_override = mat
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			m.position = Vector3(0.0, 0.0, (LAND_LIGHTS - 1 - i) * LAND_LIGHT_GAP)   # 0: the farthest astern... the last is on the spot
+			_land_lights.add_child(m)
+			_land_light_mats.append(mat)
+	_land_lights.visible = on_screen and sim.state == Sim.State.LANDING
+	if not _land_lights.visible:
+		return
+	var spot: Vector2 = Sim.ZONE_LAND[sim.zone]
+	_land_lights.position = _zone_at + Vector3(spot.x, float(DECK_Y[sim.zone]) + 0.05, spot.y) * KG
+	var head := fmod(Time.get_ticks_msec() / 1000.0 * LAND_LIGHT_RATE, LAND_LIGHTS + 3.0)
+	for i in LAND_LIGHTS:
+		var behind := head - i   # how long ago the run passed this one, in lights
+		var k := clampf(1.0 - behind / 3.0, 0.0, 1.0) if behind >= 0.0 else 0.0
+		(_land_light_mats[i] as StandardMaterial3D).albedo_color = LAND_LIGHT_OFF.lerp(LAND_LIGHT_ON, k)
 
 
 func _animate_bullets() -> void:
-	var n := mini(sim.shots.size(), _mm_shots.instance_count)
-	_mm_shots.visible_instance_count = n
-	for i in n:
-		var s: Dictionary = sim.shots[i]
+	var n := 0
+	var back := 0
+	var back_shells := 0
+	for s in sim.shots:
 		var v: Vector2 = s.vel
-		_mm_shots.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), _to_world(s.pos, 0.15)))
+		var tf := Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), _to_world(s.pos, 0.15))
+		if s.has("back"):   # D-680, D-691
+			tf.origin = _to_world(s.pos, 0.5)   # (as high as the enemy's bullets fly)
+			if str(s.get("of", "")) == "shell":
+				if back_shells < _mm_back_shells.instance_count:
+					_mm_back_shells.set_instance_transform(back_shells, tf)
+					back_shells += 1
+			elif back < _mm_back.instance_count:
+				_mm_back.set_instance_transform(back, tf)
+				back += 1
+		elif n < _mm_shots.instance_count:
+			_mm_shots.set_instance_transform(n, tf)
+			n += 1
+	_mm_shots.visible_instance_count = n
+	_mm_back.visible_instance_count = back
+	_mm_back_shells.visible_instance_count = back_shells
 	var balls := 0
 	var shells := 0
 	for b in sim.bullets:
 		var at := _to_world(b.pos, 0.5)
 		if b.kind == "shell":
 			if shells < _mm_shells.instance_count:
-				_mm_shells.set_instance_transform(shells, Transform3D(Basis(), at))
+				var sv: Vector2 = b.vel
+				_mm_shells.set_instance_transform(shells, Transform3D(Basis(Vector3.UP, -atan2(sv.x, -sv.y)), at))
 				shells += 1
 		elif balls < _mm_balls.instance_count:
 			var bv: Vector2 = b.vel   # nose first (D-585)
@@ -1778,7 +3171,7 @@ func _animate_bullets() -> void:
 		var r: Dictionary = sim.rockets[i]
 		var v: Vector2 = r.vel
 		var at := _to_world(r.pos, 0.2)
-		_mm_rockets.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), at))
+		_mm_rockets.set_instance_transform(i, Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), at) * _rocket_fix)
 		_hit_fx.puff(at, Vector3.ZERO, Color(0.9, 0.9, 0.95, 0.35), 0.3, Vector2(0.7, 1.6), 0.35, 0.0, 0.0)
 
 
@@ -1793,18 +3186,75 @@ class Hud extends Control:
 	var shield := 3.0
 	var shield_cap := 3
 	var spare := 0              # D-590: jets in reserve
+	var rolls := 0              # D-644, D-661: the barrel rolls in hand
+	var roll_max := 1
 	var boss := -1.0
+	var top := 0.0              # D-722: what the DMD covers at the top (single screen), in px
 	var field_w := 1080.0
 	var shown := false
 	var blips: Array = []       # the radar (D-556): [x, y, 0 air / 1 ground / 2 boss], in field units
 	var view_x := 0.0
 	var player_x := 0.0
 	var player_on := true
+	var player_y := 4.8   # D-701
 	const RADAR := Rect2(30.0, 112.0, 210.0, 210.0)
+
+	# D-618: the bomb count's panel (the director's picture, cut up) and its pips.
+	# D-620: the simpler one: the bomb and a plate of five pips, no words.
+	const BOMB_K := 0.4                        # the picture's size on a 1080 field (D-624: was 0.5)
+	const BOMB_SIZE := Vector2(931, 388)       # the panel, in its own pixels
+	const BOMB_PIPS := Vector2(346, 109)       # its first pip (with its glow)
+	const BOMB_PIP := Vector2(106, 188)        # a pip's size
+	const BOMB_PITCH := 100.0                  # from one to the next
+	var _panel: Texture2D
+	var _pip_on: Texture2D
+	var _pip_off: Texture2D
+	# D-621: the shield's bar: the same plate turned round, three stocks, and
+	# the director's sphere at its right end.
+	const STOCK_PLATE := Vector2(596, 388)     # the plate, in its own pixels
+	const STOCK_AT := Vector2(150, 146)        # its first stock; 122 apart (D-626: smaller, with room round them)
+	const STOCK_SIZE := Vector2(84, 110)
+	# D-623: the sphere sits inside a frame like the bomb's, over the plate's end.
+	const ICON_FRAME := Vector2(336, 320)      # the frame, in its own pixels
+	const ICON_FRAME_AT := Vector2(556, 41)    # where it is, in the plate's pixels
+	const SHIELD_ICON := 110.0                 # the sphere's size on the field (with its glow)
+	const SHIELD_MID := Vector2(724, 201)      # its middle, in the plate's pixels
+	var _icon_frame: Texture2D
+	var _life_icon: Texture2D                  # D-629: the director's toy jet, three-quarter view
+	var _plate: Texture2D
+	var _roll_icon: Texture2D                  # D-644: the director's hurricane
+	var _shield_icon: Texture2D
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_panel = load("res://assets/textures/shmup/hud/bomb_panel.png")
+		_pip_on = load("res://assets/textures/shmup/hud/bomb_pip_on.png")
+		_pip_off = load("res://assets/textures/shmup/hud/bomb_pip_off.png")
+		_plate = load("res://assets/textures/shmup/hud/stock_plate.png")
+		_shield_icon = load("res://assets/textures/shmup/hud/shield_icon.png")
+		_icon_frame = load("res://assets/textures/shmup/hud/icon_frame.png")
+		_life_icon = load("res://assets/textures/shmup/hud/life_icon.png")
+		_roll_icon = load("res://assets/textures/shmup/hud/roll_icon.png")
+
+	## Where the bomb panel's top left corner is, on a field 1080 wide and `h` high.
+	static func bomb_at(h: float) -> Vector2:
+		return Vector2(16.0, h - 16.0 - BOMB_SIZE.y * BOMB_K)
+
+	## D-618: a bar like Turbo Run's damage bar (D-492): see-through, a metal
+	## frame of three rims (7 px) and a fill that is not quite solid.
+	func _bar(r: Rect2, fill: float, col: Color, back: Color = Color(0, 0, 0, 0)) -> void:
+		var inner := r.grow(-7.0)
+		if back.a > 0.0:
+			draw_rect(inner, back)
+		if fill > 0.0:
+			draw_rect(Rect2(inner.position, Vector2(inner.size.x * clampf(fill, 0.0, 1.0), inner.size.y)), Color(col, 0.68))
+		var inset := 0.0
+		for rim in [[2.0, Color(0.07, 0.07, 0.1)], [3.0, Color(0.86, 0.89, 0.94)], [2.0, Color(0.42, 0.46, 0.54)]]:
+			var w: float = rim[0]
+			draw_rect(r.grow(-(inset + w * 0.5)), rim[1], false, w)
+			inset += w
 
 	func _draw() -> void:
 		# D-555: the game is drawn in its 9:16 slice only. On a screen wider than
@@ -1817,49 +3267,68 @@ class Hud extends Control:
 			return
 		# Drawn for a 1080-wide field and scaled to the field's real width (a
 		# landscape single screen has a much narrower one).
-		var k := field_w / 1080.0
+		var k := size.y / 1920.0
+		var fw := field_w / k   # D-729: 1080, or the whole field's width
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 		var h := size.y / k
 		var y := h - 70.0
+		# D-618, D-620: the bombs: the panel, and a pip for each.
+		var at := bomb_at(h)
+		draw_texture_rect(_panel, Rect2(at, BOMB_SIZE * BOMB_K), false)
 		for i in max_bombs:
-			var c := Vector2(60.0 + i * 58.0, y)
-			var on := i < bombs
-			var col := Color(1.0, 0.8, 0.2) if on else Color(0.0, 0.0, 0.0, 0.35)
-			draw_circle(c + Vector2(0, 6), 19.0, Color(0, 0, 0, 0.55))
-			draw_circle(c + Vector2(0, 6), 15.0, col)
-			draw_rect(Rect2(c + Vector2(-6, -22), Vector2(12, 14)), col)
-			draw_rect(Rect2(c + Vector2(-14, -28), Vector2(28, 7)), col)
-		# The shield (D-563): three levels, bottom right. A level shows how full
-		# it is; one that is lost is an empty, dark red frame. Red when nearly out.
+			draw_texture_rect(_pip_on if i < bombs else _pip_off,
+				Rect2(at + (BOMB_PIPS + Vector2(i * BOMB_PITCH, 0.0)) * BOMB_K, BOMB_PIP * BOMB_K), false)
+		# The shield (D-563, D-621): three stocks on a plate like the bombs',
+		# bottom right, left of its icon. A stock shows how full it is; one
+		# that is lost is dark red. Red when nearly out.
 		var low := shield < Sim.SHIELD_LOW
+		var wide := (ICON_FRAME_AT.x + ICON_FRAME.x) * BOMB_K
+		var p0 := Vector2(fw - 16.0 - wide, h - 16.0 - STOCK_PLATE.y * BOMB_K)
+		draw_texture_rect(_plate, Rect2(p0, STOCK_PLATE * BOMB_K), false)
 		for i in Sim.SHIELD_LEVELS:
-			var r := Rect2(1080.0 - 40.0 - (Sim.SHIELD_LEVELS - i) * 96.0, y - 22.0, 84.0, 40.0)
+			var r := Rect2(p0 + (STOCK_AT + Vector2(i * 122.0, 0.0)) * BOMB_K, STOCK_SIZE * BOMB_K)
 			var fill := clampf(shield - i, 0.0, 1.0)
 			var lost := i >= shield_cap
-			draw_rect(r.grow(5.0), Color(0, 0, 0, 0.55))
-			draw_rect(r, Color(0.25, 0.03, 0.03, 0.7) if lost else Color(0.0, 0.0, 0.0, 0.35))
+			var col := Color(1.0, 0.16, 0.12) if low else Color(0.42, 0.86, 1.0)
+			if lost:
+				draw_rect(r, Color(0.35, 0.02, 0.02, 0.7))
 			if fill > 0.0:
-				draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)),
-					Color(1.0, 0.25, 0.2) if low else Color(0.3, 0.75, 1.0))
-			draw_rect(r, Color(0.6, 0.1, 0.1, 0.9) if lost else Color(0.8, 0.95, 1.0, 0.7), false, 3.0)
-		# D-590: the jets in reserve, small, above the shield.
+				var lit := Rect2(r.position, Vector2(r.size.x * fill, r.size.y))
+				draw_rect(lit.grow(3.0), Color(col, 0.22))   # a little glow
+				draw_rect(lit, Color(col, 0.92))
+				draw_rect(Rect2(lit.position, Vector2(lit.size.x, lit.size.y * 0.42)), Color(1, 1, 1, 0.16))
+			draw_rect(r, Color(0.6, 0.1, 0.1, 0.9) if lost else (Color(0.8, 0.97, 1.0, 0.95) if fill >= 1.0 else Color(0.32, 0.45, 0.52, 0.9)), false, 2.0)
+		draw_texture_rect(_icon_frame, Rect2(p0 + ICON_FRAME_AT * BOMB_K, ICON_FRAME * BOMB_K), false)
+		draw_texture_rect(_shield_icon, Rect2(p0 + SHIELD_MID * BOMB_K - Vector2.ONE * SHIELD_ICON * 0.5, Vector2.ONE * SHIELD_ICON), false)
+		# D-590: the jets in reserve, small, above the shield's bar.
 		for i in spare:
-			var c := Vector2(1080.0 - 62.0 - i * 56.0, y - 70.0)
-			var jet := PackedVector2Array([c + Vector2(0, -22), c + Vector2(7, -4), c + Vector2(20, 10), c + Vector2(6, 10), c + Vector2(10, 20), c + Vector2(-10, 20), c + Vector2(-6, 10), c + Vector2(-20, 10), c + Vector2(-7, -4)])
-			draw_colored_polygon(jet, Color(0.8, 0.95, 1.0, 0.9))
-			draw_polyline(jet + PackedVector2Array([jet[0]]), Color(0, 0, 0, 0.7), 3.0)
-		_draw_radar()
+			var c := Vector2(fw - 60.0 - i * 84.0, h - 16.0 - STOCK_PLATE.y * BOMB_K - 42.0)
+			draw_texture_rect(_life_icon, Rect2(c - Vector2(47, 47), Vector2(100, 100)), false, Color(0, 0, 0, 0.55))   # its shadow
+			draw_texture_rect(_life_icon, Rect2(c - Vector2(50, 50), Vector2(100, 100)), false)
+		# D-644: the barrel roll, above the bombs' panel, level with the jets and
+		# their size: lit when it is ready, dark while it is not (pillar 6).
+		var rc := Vector2(60.0, h - 16.0 - STOCK_PLATE.y * BOMB_K - 42.0)
+		# D-645: 74 px: the picture fills its square, the jets do not fill theirs.
+		var rs := Vector2(74, 74)
+		for ri in roll_max:   # D-661: one sign for each roll that can be held
+			var r_at := rc + Vector2(ri * 80.0, 0.0)
+			if ri < rolls:
+				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5 + Vector2(3, 3), rs), false, Color(0, 0, 0, 0.55))
+				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false)
+			else:
+				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false, Color(0.25, 0.25, 0.3, 0.4))
+		if fw < 1090.0:   # D-729: the whole field is on screen: no radar
+			_draw_radar()
 		if boss >= 0.0:
-			var r := Rect2(108.0, 60.0, 864.0, 26.0)
-			draw_rect(r.grow(5.0), Color(0, 0, 0, 0.6))
-			draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(boss, 0.0, 1.0), r.size.y)),
-				Color(1.0, 0.25, 0.2).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
+			_bar(Rect2(fw * 0.5 - 432.0, 54.0 + top, 864.0, 38.0), boss,
+				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
 
 
 	## The radar (D-556): the whole field, see-through, with a dot for every
 	## enemy, the jet, and a darker frame round the slice the screen shows.
 	func _draw_radar() -> void:
 		var r := RADAR
+		r.position.y += top   # D-722
 		draw_rect(r, Color(0.0, 0.12, 0.08, 0.28))
 		for i in range(1, 4):   # a faint grid
 			var g := Color(0.5, 1.0, 0.7, 0.1)
@@ -1878,11 +3347,16 @@ class Hud extends Control:
 				1: draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color(1.0, 0.6, 0.15, 0.9))
 				_: draw_circle(at, 4.5, Color(1.0, 0.25, 0.2, 0.9))
 		if player_on:
-			var me := r.position + Vector2((player_x + Sim.HALF_W) * sx, (Sim.PLAYER_Y + Sim.HALF_H) * sy)
+			var me := r.position + Vector2((player_x + Sim.HALF_W) * sx, (player_y + Sim.HALF_H) * sy)
 			draw_colored_polygon(PackedVector2Array([me + Vector2(0, -8), me + Vector2(6, 6), me + Vector2(-6, 6)]), Color(0.4, 0.8, 1.0, 0.95))
 
 
 func _build_hud() -> void:
+	_flash = ColorRect.new()   # D-609 (under the HUD)
+	_flash.color = Color(1.0, 0.5, 0.4, 0.0)
+	_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_table(_flash)
+	_flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_hud = Hud.new()
 	add_to_table(_hud)
 	# Everything written on the TABLE is laid out for the 1080 x 1920 slice and
@@ -1893,14 +3367,23 @@ func _build_hud() -> void:
 	add_to_table(_ui)
 	# Big messages (STAGE 1, WARNING, STAGE CLEAR...), in the upper middle.
 	_msg_box = UI.vstack(24)
-	_msg = UI.styled_label("", TITLE_FONT, 3)
-	_sub = UI.styled_label("", TITLE_FONT, 1)
+	_msg = UI.styled_label("", MSG_FONT, 3)
+	_sub = UI.styled_label("", MSG_FONT, 1)
+	_sub.add_theme_font_size_override("font_size", 46)   # D-639: the metallic font is smaller than the pixel one was
 	_msg_box.add_child(_msg)
 	_msg_box.add_child(_sub)
 	_msg_box.add_child(UI.spacer(520))
 	_msg_box.modulate.a = 0.0
 	_msg_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_msg_box)
+	# D-644: the score, top right, under the song's line and the boss's bar.
+	# Tabular: every figure is as wide as the widest, so it does not jitter.
+	_score_label = UI.styled_label("0", MSG_FONT, 2, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	_score_label.size = Vector2(700, 70)
+	_score_label.position = Vector2(1080 - 20 - 700, 100)
+	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score_label.modulate.a = 0.0
+	_ui.add_child(_score_label)
 
 
 func _say(text: String, sub: String = "", seconds: float = 2.0, blink: bool = false) -> void:
@@ -1917,12 +3400,18 @@ func _refresh_status(delta: float) -> void:
 		a = 0.0
 	_msg_box.modulate.a = a
 	var b := Vector2(Screens.table_base())
-	_hud.field_w = b.y * FIELD_PX
+	_hud.field_w = b.y * (Sim.HALF_W / Sim.HALF_H if _wide() else FIELD_PX)
 	var k := b.y / 1920.0
 	_ui.scale = Vector2(k, k)
 	_ui.position = Vector2((b.x - 1080.0 * k) * 0.5, 0.0)
 	_hud.shown = _phase == "play"
 	_hud.bombs = sim.bombs
+	_hud.rolls = sim.rolls if sim.alive else 0
+	_hud.roll_max = sim.roll_max()
+	_score_label.modulate.a = 1.0 if _phase == "play" else 0.0
+	if _score_shown != sim.score:
+		_score_shown = sim.score
+		_score_label.text = ScoreTable.format_score(sim.score)
 	_hud.shield = sim.shield
 	_hud.shield_cap = sim.shield_cap
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
@@ -1930,6 +3419,15 @@ func _refresh_status(delta: float) -> void:
 	_hud.view_x = sim.view_x
 	_hud.player_x = sim.player_x
 	_hud.player_on = sim.alive
+	# D-722: everything at the top moves down clear of the DMD when it lies over the play area.
+	var over := Screens.dmd_over_px()
+	if absf(over - _hud.top) > 0.5:
+		_hud.top = over
+		_score_label.position.y = 100.0 + over
+	_score_label.position.x = 360.0 + (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5   # D-729: at the field's right edge
+	if is_instance_valid(_ticker):
+		_ticker.position.y = 2.0 + over
+	_hud.player_y = sim.player_y
 	_hud.blips.clear()
 	for e in sim.enemies:
 		_hud.blips.append([e.pos.x, e.pos.y, 2 if e.boss else (1 if e.ground else 0)])
@@ -1946,7 +3444,7 @@ func _dmd_draw(p: Variant) -> void:
 	p.text_center(s, 2, 2, Dmd.YELLOW)
 	# The barrel roll (D-558): a cyclone in the top left corner, lit when it is
 	# ready and dark while it recovers (always there: pillar 6).
-	var ready: bool = sim.roll_cd <= 0.0
+	var ready: bool = sim.rolls > 0
 	var arm: Color = Dmd.CYAN if ready else Color(0.12, 0.12, 0.14)
 	var eye: Color = Color(0.25, 0.5, 1.0) if ready else Color(0.09, 0.09, 0.11)
 	var cx := 6.0
@@ -1959,6 +3457,8 @@ func _dmd_draw(p: Variant) -> void:
 			var rad := 2.2 + t * 3.6
 			p.dot(cx + cos(ang) * rad + 0.5, cy + sin(ang) * rad + 0.5, arm)
 	p.dot(cx, cy, Color(0.02, 0.05, 0.2) if ready else Color(0.05, 0.05, 0.06))
+	for ri in sim.roll_max():   # D-661: a pip under it for each roll held
+		p.block(2 + ri * 4, 14, 3, 2, Dmd.CYAN if ri < sim.rolls else Color(0.12, 0.12, 0.14))
 	var y := 23.0
 	# The shield's three levels (D-563): how full each is; a lost one is a dark red stub.
 	for i in Sim.SHIELD_LEVELS:
@@ -1990,7 +3490,7 @@ func _build_backglass() -> void:
 	art.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	art.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_to_backglass(art)
-	_stage_label = UI.styled_label("", TITLE_FONT, 2)
+	_stage_label = UI.styled_label("", MSG_FONT, 2)
 	_stage_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	_stage_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_stage_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -2005,7 +3505,7 @@ func _enter_attract() -> void:
 	_attract_ui = UI.vstack(80)
 	_attract_ui.add_child(_logo_rect(960))
 	Audio.play_music(MUSIC_ATTRACT)
-	_attract_blink = UI.styled_label(tr("SS_PRESS_START"), TITLE_FONT, 2)
+	_attract_blink = UI.styled_label(tr("SS_PRESS_START"), MSG_FONT, 2)
 	_attract_ui.add_child(_attract_blink)
 	_ui.add_child(_attract_ui)
 	var title: String = tr("GAME_SHMUP_TITLE")
@@ -2055,8 +3555,10 @@ func _enter_select() -> void:
 	_phase_t = 0.0
 	if is_instance_valid(_attract_ui):
 		_attract_ui.queue_free()
-	_sfx("select")
+	_sfx("ss_confirm")   # D-633
 	_select_stage = false
+	_select_from = false
+	_from_boss = false
 	_select_index = maxi(0, Sim.DIFFICULTY_ORDER.find(_start_difficulty()))
 	var rows: Array = []
 	for d in Sim.DIFFICULTY_ORDER:
@@ -2078,7 +3580,7 @@ func _build_select(rows: Array) -> void:
 	for r in rows:
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
-		row.add_child(UI.styled_label(r[0], TITLE_FONT, 3))
+		row.add_child(UI.styled_label(r[0], MSG_FONT, 3))
 		row.add_child(UI.label(r[1], 36, UI.WHITE))
 		col.add_child(row)
 		_select_rows.append(row)
@@ -2106,6 +3608,9 @@ func _refresh_select() -> void:
 	for i in _select_rows.size():
 		# The choice shows by brightness only: nothing moves (pillar 6).
 		(_select_rows[i] as Control).modulate = Color.WHITE if i == _select_index else Color(0.45, 0.45, 0.5, 0.55)
+	if _select_from:
+		Dmd.show_text(tr("SS_STAGE") % _picked_stage, tr("SS_FROM_BOSS" if _select_index == 1 else "SS_FROM_START"), Dmd.YELLOW, Dmd.WHITE)
+		return
 	if _select_stage:
 		Dmd.show_text(tr("SS_STAGE") % (_select_index + 1), _stage_scenery(_select_index), Dmd.YELLOW, Dmd.WHITE)
 		return
@@ -2126,14 +3631,28 @@ func _confirm_select() -> void:
 			_select_stage = true
 			_select_index = 0
 			_phase_t = 0.0
-			_sfx("select")
+			_sfx("ss_confirm")   # D-633
 			var rows: Array = []
 			for i in Sim.STAGES.size():
 				rows.append([tr("SS_STAGE") % (i + 1), _stage_scenery(i)])
 			_build_select(rows)
 			return
+	elif not _select_from:
+		# D-707: then where in it: from its start, or straight to its boss.
+		_picked_stage = _select_index + 1
+		_select_from = true
+		_select_index = 0
+		_phase_t = 0.0
+		_sfx("ss_confirm")
+		var boss_kind := str(Sim.BOSSES[(_picked_stage - 1) % Sim.BOSSES.size()].kind)
+		_build_select([[tr("SS_FROM_START"), tr("SS_STAGE") % _picked_stage + " - " + _stage_scenery(_picked_stage - 1)],
+			[tr("SS_FROM_BOSS"), tr(BOSS_NAMES[boss_kind])]])
+		return
 	else:
-		stage = _select_index + 1
+		stage = _picked_stage
+		_from_boss = _select_index == 1
+		if has_meta("dev_boss"):
+			remove_meta("dev_boss")
 	if is_instance_valid(_select_ui):
 		_select_ui.queue_free()
 	sim = Sim.new()
@@ -2174,15 +3693,16 @@ func _play_song(i: int) -> void:
 	Audio.play_music(SONGS[_song][0], 0.5, true, false)
 	if is_instance_valid(_ticker):
 		_ticker.queue_free()
-	# A strip that clips, just above the bombs and the shield bar.
+	# A strip that clips, along the top of the screen (D-627; it was just above the bombs).
 	_ticker = Control.new()
 	_ticker.clip_contents = true
-	_ticker.position = Vector2(0, 1722)
-	_ticker.size = Vector2(1080, 64)
+	_ticker.position = Vector2(0, 2)
+	_ticker.size = Vector2(1080, 50)
 	_ticker.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(_ticker)
-	var l := UI.label(tr("SS_NOW_PLAYING") % tr(SONGS[_song][1]), 48, Color(1.0, 0.85, 0.3))
-	l.position = Vector2(1080, 4)
+	# D-643: in the DMD's dot font, with the track's number.
+	var l := UI.label(tr("SS_NOW_PLAYING") % [_song + 1, tr(SONGS[_song][1])], 36, Dmd.ORANGE)
+	l.position = Vector2(1080, 6)
 	_ticker.add_child(l)
 	var w: float = l.get_minimum_size().x
 	var tw := _ticker.create_tween()
@@ -2221,7 +3741,7 @@ func _begin_play() -> void:
 		_attract_ui.queue_free()
 	_phase = "play"
 	_phase_t = 0.0
-	Audio.sfx("start")
+	Audio.sfx("ss_confirm")   # D-633: the director's start sound
 	Dmd.stop_anim()
 	Dmd.show_custom(_dmd_draw)
 	# The take-off's scenery is here already (the title screen flies over the sea).
@@ -2233,6 +3753,7 @@ func _begin_play() -> void:
 			c.queue_free()
 		_prop_d = _scroll_w - 14.0
 	_update_zone()
+	_update_gap(0.0, true)
 	_clear_zone()
 	_on_stage_start()
 	_play_song(_last_song)   # D-570: the song the last game was on
@@ -2249,6 +3770,8 @@ func _begin_over() -> void:
 	_stop_charge()
 	_song = -1
 	Audio.play_music(MUSIC_OVER, 0.6, true, false)   # D-570 (it plays on after the game leaves)
+	Dmd.show_text(tr("DMD_GAME_OVER"), ScoreTable.format_score(sim.score), Dmd.RED, Dmd.YELLOW)
+	_scene("game_over", [tr("DMD_GAME_OVER"), ScoreTable.format_score(sim.score)])
 
 
 func _over(delta: float) -> void:
@@ -2259,12 +3782,12 @@ func _over(delta: float) -> void:
 		_ui.add_child(shade)
 		shade.create_tween().tween_property(shade, "color:a", 0.6, 0.6)
 		_over_ui = UI.vstack(50)
-		_over_ui.add_child(UI.styled_label(tr("SS_GAME_OVER"), TITLE_FONT, 4))
+		_over_ui.add_child(UI.styled_label(tr("SS_GAME_OVER"), MSG_FONT, 4))
 		_over_ui.add_child(UI.spacer(30))
-		_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), TITLE_FONT, 2))
-		_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), TITLE_FONT, 3))
+		_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), MSG_FONT, 2))
+		_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), MSG_FONT, 3))
 		_over_ui.add_child(UI.spacer(60))
-		_over_prompt = UI.styled_label(tr("SS_PRESS_BUTTON"), TITLE_FONT, 2)
+		_over_prompt = UI.styled_label(tr("SS_PRESS_BUTTON"), MSG_FONT, 2)
 		_over_prompt.modulate.a = 0.0
 		_over_ui.add_child(_over_prompt)
 		_over_ui.modulate.a = 0.0

@@ -28,6 +28,6 @@ rm -rf "${PROFILE:?}"
 timeout "$SECS" "$EDGE" --headless=new --enable-logging=stderr --v=0 \
   --user-data-dir="$(cygpath -w "$PROFILE")" --disable-extensions \
   --disable-component-extensions-with-background-pages --mute-audio \
-  --autoplay-policy=no-user-gesture-required --window-size=1280,720 --no-first-run \
-  "http://127.0.0.1:8765/index.html?log-spikes&no-focus-pause&$QUERY" 2>&1 \
+  --autoplay-policy=no-user-gesture-required --window-size=1280,720 --no-first-run   --disable-backgrounding-occluded-windows --disable-renderer-backgrounding   --disable-background-timer-throttling --disable-features=CalculateNativeWinOcclusion   --use-angle=d3d11 --ignore-gpu-blocklist --enable-gpu \
+  "http://127.0.0.1:8765/index.html?log-spikes&no-focus-pause&no-setup&$QUERY" 2>&1 \
   | grep -aoE '"(Spike|Event|Shell|Shader)[^"]*' | sed 's/"//' | uniq

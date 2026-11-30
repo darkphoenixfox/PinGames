@@ -27,6 +27,8 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 # boxes sit closer).
 FONTS = {
     "metal": {"src": ("breakout", "metallic_blue_font2.png"), "fallback": "nano", "gap": 6},   # D-358: with . , -
+    # D-642: Redline Zero's: the same sheet with its blues turned to reds ("hue": degrees round the wheel).
+    "metal_red": {"src": ("breakout", "metallic_blue_font2.png"), "fallback": "squadron", "gap": 6, "hue": -212},
     "sunset_metal": {"src": ("racer", "sunset_font.png"), "fallback": "sunset", "gap": 0, "slant": 0.17},   # D-366
     "cops_metal": {"src": ("racer", "cops_font.png"), "fallback": "sunset", "gap": 0, "slant": 0.17},       # D-371
 }
@@ -197,6 +199,15 @@ def build(name):
         atlas.alpha_composite(g, (x, y))
         for code in {ord(ch), ord(ch.lower())}:
             meta["glyphs"].append({"code": code, "x": x, "y": y, "w": g.width, "h": CELL, "adv": g.width + gap})
+    if "hue" in cfg:   # D-642: another palette: every colour turned round the wheel
+        alpha = atlas.getchannel("A")
+        hsv = atlas.convert("RGB").convert("HSV")
+        hh, ss, vv = hsv.split()
+        turn = int(round(cfg["hue"] / 360.0 * 256.0))
+        hh = hh.point(lambda v: (v + turn) % 256)
+        vv = vv.point(lambda v: min(255, int(v * 1.3 + 12)))   # red reads darker than blue: lifted
+        atlas = Image.merge("HSV", (hh, ss, vv)).convert("RGB").convert("RGBA")
+        atlas.putalpha(alpha)
     atlas.save(os.path.join(OUT, "title_%s.png" % name), optimize=True)
     with open(os.path.join(OUT, "title_%s.json" % name), "w", encoding="utf-8", newline="\n") as f:
         json.dump(meta, f)

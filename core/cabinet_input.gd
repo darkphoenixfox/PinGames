@@ -215,6 +215,23 @@ func steer_axis(player: int = -1) -> float:
 	return signf(best) * (absf(best) - STICK_DEAD) / (1.0 - STICK_DEAD)
 
 
+## D-701: up and down on a pad, its stick or its D-pad: -1 is up. An extra:
+## no game needs it (D-007), and it is not one of the actions.
+func lift_axis(player: int = -1) -> float:
+	var best := 0.0
+	for dev in _pads_of(player):
+		var v := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP):
+			v = -1.0
+		elif Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN):
+			v = 1.0
+		if absf(v) > absf(best):
+			best = v
+	if absf(best) < STICK_DEAD:
+		return 0.0
+	return signf(best) * (absf(best) - STICK_DEAD) / (1.0 - STICK_DEAD)
+
+
 func trigger(right: bool, player: int = -1) -> float:
 	var best := 0.0
 	for dev in _pads_of(player):

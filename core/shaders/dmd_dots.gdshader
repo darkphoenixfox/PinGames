@@ -8,6 +8,9 @@ uniform bool mono = false;
 uniform vec4 tint : source_color = vec4(1.0, 0.45, 0.1, 1.0);
 uniform float dot_radius = 0.42;
 uniform vec4 off_color : source_color = vec4(0.06, 0.06, 0.06, 1.0);
+// D-723: how solid the panel is where no dot is lit (1: a black panel; less:
+// what is behind it shows through). A lit dot is always solid.
+uniform float solid = 1.0;
 
 void fragment() {
 	vec2 cell = UV * dots;
@@ -19,5 +22,5 @@ void fragment() {
 	// Unlit LEDs stay faintly visible, like a real panel.
 	vec3 col = lum < 0.02 ? off_color.rgb : max(lit, off_color.rgb);
 	float mask = 1.0 - smoothstep(dot_radius - 0.06, dot_radius, length(f));
-	COLOR = vec4(col * mask, 1.0);
+	COLOR = vec4(col * mask, max(solid, lum * mask));
 }

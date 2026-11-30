@@ -375,6 +375,7 @@ func _web_layout() -> void:
 func _web_dmd() -> Control:
 	var d := ScreenView.new()
 	d.texture = Dmd.texture()
+	d.opaque = false   # D-723: its black backing went through the dot shader too, and hid what is behind
 	d.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var mat := ShaderMaterial.new()
 	mat.shader = DMD_SHADER
@@ -445,6 +446,7 @@ func want_side_panels(on: bool, frame_tex: Texture2D = null, owner: Object = nul
 	panel_frame = frame_tex
 	if not on:
 		play_half_w = 0.0
+		dmd_over_play = false
 	# D-306: lay the screen out again now. Without this, turning them off
 	# (a game quit early, before anything else re-placed the screen) left the
 	# DMD and BACKGLASS boxes on the menus and the next game.
@@ -453,6 +455,37 @@ func want_side_panels(on: bool, frame_tex: Texture2D = null, owner: Object = nul
 
 
 var _panels_owner: Object = null
+
+## D-722: with the side panels on a landscape single screen, the DMD lies over
+## the top of the play area (not in the left panel), part see-through.
+const DMD_OVER_WIDTH := 0.385   # of the play area's width (D-730; D-722: 0.7, at the top)
+const DMD_OVER_SOLID := 0.4     # D-730 (0.75)
+const DMD_OVER_FOOT := 0.022    # its gap to the bottom, of the window's height
+var dmd_over_play := false
+var _over_half := 0.0           # the play area's half width in window px while it is so
+
+
+## D-723: the DMD's shader writes its own alpha, so the box's `modulate` did nothing.
+func _dmd_solid(box: Control, k: float) -> void:
+	for c in box.get_children():
+		if c is CanvasItem and (c as CanvasItem).material is ShaderMaterial:
+			((c as CanvasItem).material as ShaderMaterial).set_shader_parameter("solid", k)
+
+
+func want_dmd_over_play(on: bool) -> void:
+	dmd_over_play = on
+	if current_layout == "single" and is_instance_valid(_single_page):
+		_place_single(Vector2(get_window().size))
+
+
+## How much of the play area's top the DMD covers then, in px of a 1080-wide
+## play area (0 when it does not).
+func dmd_over_px() -> float:
+	if _single_dmd != null and _single_dmd.position.y > get_window().size.y * 0.4:
+		return 0.0   # D-730: it is at the bottom: nothing at the top to keep clear of
+	if _over_half <= 0.0 or not is_instance_valid(_single_dmd) or not _single_dmd.visible:
+		return 0.0
+	return (_single_dmd.position.y + _single_dmd.size.y) * 1920.0 / maxf(1.0, float(get_window().size.y))   # D-729: of a 1920-high TABLE
 
 
 ## D-267: the game says how wide its play area is (half width / TABLE width).
@@ -720,6 +753,8 @@ func _place_single(win: Vector2) -> void:
 	if not is_instance_valid(d) or not is_instance_valid(t):
 		return
 	_place_mirror.call_deferred()
+	_dmd_solid(d, 1.0)
+	_over_half = 0.0
 	var ratio := float(Dmd.size.x) / Dmd.size.y
 	if win.y > win.x:
 		var dh := win.x / ratio
@@ -756,15 +791,25 @@ func _place_single(win: Vector2) -> void:
 			var dsz := Vector2(lw, lw / ratio)
 			d.position = Vector2(side_w * 0.5 - dsz.x * 0.5, mid_y - dsz.y * 0.5)
 			d.size = dsz
+			_over_half = 0.0
+			if dmd_over_play:
+				# D-722: the DMD over the top of the play area: 70 % of its width,
+				# centred, three quarters solid. No frame; the left panel stays empty.
+				var ow := half * 2.0 * DMD_OVER_WIDTH
+				d.size = Vector2(ow, ow / ratio)
+				# D-730: at the bottom, between the bombs' panel and the shield's.
+				d.position = Vector2((win.x - ow) * 0.5, win.y * (1.0 - DMD_OVER_FOOT) - ow / ratio)
+				_dmd_solid(d, DMD_OVER_SOLID)
+				_over_half = half
 			var bw := minf(win.x * 0.27, room)   # 10 % bigger than D-265
 			var bsz := Vector2(bw, bw * 9.0 / 16.0)
 			var bpos := Vector2(win.x - side_w * 0.5 - bsz.x * 0.5, mid_y - bsz.y * 0.5)
 			if is_instance_valid(_single_bgv):
 				_single_bgv.position = bpos
 				_single_bgv.size = bsz
-				_single_bgv.visible = true
+				_single_bgv.visible = not dmd_over_play   # D-722: no BACKGLASS then
 			if panel_frame != null:
-				for pair in [[_frame_d, Rect2(d.position, dsz)], [_frame_b, Rect2(bpos, bsz)]]:
+				for pair in ([] if dmd_over_play else [[_frame_d, Rect2(d.position, dsz)], [_frame_b, Rect2(bpos, bsz)]]):
 					var fr: TextureRect = pair[0]
 					var r: Rect2 = pair[1]
 					fr.texture = panel_frame

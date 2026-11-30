@@ -35,8 +35,11 @@ const SCROLL_SPEED := 2.0          # u/s the ground slides down the screen (a st
 const SPEED_ACCEL := 2.2           # u/s2: how fast the jet changes speed
 const TAKEOFF_SPEED := 7.0         # the take-off run's top speed
 const BULLET_BOOST := 1.28         # D-590: a bit faster again (was 1.15)
-const FIRE_BOOST := 1.4            # D-590: every enemy fires this much more often
+const BULLET_FASTER := 1.05        # D-721
+const BULLET_PER_STAGE := 0.02     # D-721: more, for each stage before this one
+const FIRE_BOOST := 1.75           # D-609: every enemy fires this much more often (D-590: 1.4)
 const LIVES := 3                   # D-590: jets per game
+const LIVES_MAX := 5               # D-674: 1UPs can take it past that, to this many
 # (D-554: enemy bullets, all of them: 1.15)         # D-554: enemy bullets, all of them
 const MISSILE_INTERVAL := 2.55     # s between pairs of homing missiles (D-554; D-557: a third as often)
 const MISSILE_SPEED := 11.0
@@ -53,11 +56,23 @@ const SIDEKICK_INTERVAL := 0.22
 const START_BOMBS := 2
 const MAX_BOMBS := 5
 const BOMB_HOLD := 1.0             # s both flippers are held to drop one (D-546; D-022 said 3)
-const BOMB_DAMAGE := 12
+const BOMB_DAMAGE := 16             # D-609: was 12; it still clears everything but bombers and gunboats
 const BOMB_BOSS_DAMAGE := 45
+const BOMB_SURVIVORS := ["bomber", "raider", "gunboat"]   # D-657
 const BOMB_SAFE := 2.2             # s of invulnerability after a bomb
+const BOMB_CLIMB := 0.6            # D-604: s the jet takes to climb high with it (D-609: it loops on the way, was 0.45)
+const BOMB_FALL := 0.6             # D-604: s the bomb then falls to the middle of the field
+const BOMB_BLAST := 1.0            # s its blast takes to sweep the screen
+const BOMB_DESCEND := 0.6          # D-605: s the jet then takes to come back down
+const BOMB_TOTAL := BOMB_CLIMB + BOMB_FALL + BOMB_BLAST + BOMB_DESCEND
+const BOMB_AT_Y := -1.0            # D-604: where it lands: the middle of what the screen shows
 
-const ROLL_TIME := 0.9             # s a barrel roll lasts: nothing can hurt the jet in it (D-558; D-562: was 0.6)
+const ROLL_TIME := 1.8             # s a barrel roll lasts: nothing can hurt the jet in it (D-558; D-562: was 0.6)
+const ROLL_REFLECT := 0.75         # D-659: how near the rolling jet a bullet is thrown back
+const REFLECT_DMG := 3
+const REFLECT_SPEED := 3.0         # D-680: times the bullet's own speed (D-695: 4, was 2; D-700: a quarter off)
+const REFLECT_START := 0.05        # D-700: of that speed, as it is thrown back
+const REFLECT_RAMP := 0.45         # ... and s to reach all of it
 const ROLL_COOLDOWN := 5.0         # s from the start of one roll to the next
 ## The jet's shield (D-563), in place of spare jets: 3 levels. A hit takes
 ## some of it; it then slowly comes back, but only up to the top of the
@@ -69,7 +84,7 @@ const DMG_SHELL := 0.8             # an artillery or boss shell
 const DMG_CRASH := 1.2             # flying into an aircraft
 const SHIELD_REGEN := 0.1          # levels a second
 const SHIELD_REGEN_DELAY := 2.5    # s after a hit before it starts to come back
-const HIT_SAFE := 0.5              # s safe after a hit (it blinks)
+const HIT_SAFE := 1.5              # s safe after a hit (it blinks) (D-717: a quarter less; was 2)
 const SHIELD_LOW := 0.25 * SHIELD_LEVELS   # under this the jet smokes and burns
 const CRASH_TIME := 3.0            # D-599: s a shot-down aircraft takes to reach the ground (the view's fall)
 const RESPAWN_DELAY := CRASH_TIME + 0.6   # D-599: the next jet comes when the last has crashed (was 1.3)
@@ -81,10 +96,38 @@ const TAKEOFF_RUN := 0.32            # the part of it spent on the deck
 const CLEAR_TIME := 3.5
 const LANDING_TIME := 6.0
 const LANDED_TIME := 5.0
+const LAND_LOCK := 0.8             # D-609: of the approach; from there the jet is committed, no more steering
+const FLANK_TO_Y := -1.5           # D-612: the flights from the sides fly to the field's middle, here, first
+const FLANK_EVERY := 6.5           # D-609: s between flights that come in from the sides (less each stage)
+const BEAM_CHARGE := 1.5           # D-609: s a boss's beam charges (seen coming)
+const BEAM_TIME := 1.3             # s it then burns
+const BEAM_HALF := 0.5             # its half width
+const ORBIT_Y := PLAYER_Y - 0.9     # D-615: the middle of the circles power-ups make at the bottom
+const ORBIT_R := Vector2(1.7, 1.1)  # their half width and half height
+const ORBIT_LAP := 3.2              # s a lap
+const ORBIT_STAY := 12.0            # s one stays before it falls away
+const BOMBER_HOLD_Y := -4.0        # D-627: where a bomber takes its place (D-728: three quarters up the screen; -2.2)
+const BOMBER_FROM_Y := 0.0         # D-728: where it is first seen, high above: half way up the screen
+const BOMBER_DIVE := 1.1           # s its dive takes
+const BOMBER_AHEAD := 0.45         # u/s it then flies on ahead (up the screen)
+const ONEUP_CHANCE := [0.0, 0.1, 0.3]   # D-631: by jets lost
+const STRIP_VIEW := 1.0            # D-629: on the airfield the jet stands this far right of the screen's middle
+const SHELL_SPEED := 4.7           # D-614: the big bullets (were 3.3 to 3.4)
+const SPIRAL_SPIN := 5.0           # D-613: rad/s a boss's turret spins for its spiral
+const SPIRAL_STEP := 0.37          # rad a boss's spiral turns between shots
 const ZONE_AHEAD := 21.0           # how far ahead the landing zone is when the approach starts
 const CARRIER_FROM_Y := PLAYER_Y - ZONE_AHEAD   # where on screen its landing spot is then
 const LAND_SPEED := 2.0 * ZONE_AHEAD / LANDING_TIME   # the approach starts at this speed and brakes to a stop
 const DECK_HALF := 1.5             # the deck's half width: outside it is a wave-off
+## D-610: a zone's landing spot, from its take-off spot (x to the right, y
+## astern), and the way its landing strip points (rad, to the right of
+## straight ahead). The carrier's two are apart: the jet lands on the angled
+## strip aft and taxis forward to the catapult. `carrier_x` / `carrier_y`
+## are the take-off spot.
+const ZONE_LAND := {"carrier": Vector2(-0.12, 5.45), "strip": Vector2.ZERO}   # D-612: the straight strip, astern of the catapult
+const STRIP_YAW := {"carrier": 0.0, "strip": 0.0}
+const TAXI_FROM := 1.2             # s after touch-down the taxi starts
+const TAXI_TO := 4.4               # and ends, on the take-off spot
 const LAND_PERFECT := 0.22
 const LAND_GOOD := 0.6
 const LAND_BONUS := {"perfect": 10000, "good": 5000, "rough": 1000, "miss": 0}
@@ -94,64 +137,147 @@ const MEDAL_VALUES := [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000]
 const EXTRA_LIFE_AT := [50000, 150000, 400000]
 const DROP_CYCLE := ["P", "P", "S", "P", "H", "K", "B", "P", "S"]
 
+## D-611: hard is what normal was in D-609. "hp": the enemies' hit points
+## (not the bosses'); "flank": how much longer between the flights from the sides.
 const DIFFICULTIES := {
-	"easy": {"damage": 0.7, "bullet": 0.8, "rate": 0.7},
-	"normal": {"damage": 1.0, "bullet": 1.0, "rate": 1.0},
-	"hard": {"damage": 1.3, "bullet": 1.2, "rate": 1.35},
+	"easy": {"damage": 0.7, "bullet": 0.75, "rate": 0.5, "hp": 0.4, "flank": 2.0, "rolls": 1, "roll_cd": 5.0},
+	"normal": {"damage": 1.0, "bullet": 0.9, "rate": 0.8, "hp": 0.7, "flank": 1.4, "rolls": 2, "roll_cd": 8.0},
+	"hard": {"damage": 1.0, "bullet": 1.0, "rate": 1.0, "hp": 1.0, "flank": 1.0, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
 }
 const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
 
 ## hp, half size (x, y), score, ground (scrolls with the scenery, can't be
 ## flown into), medals dropped.
 const KINDS := {
-	"fighter": {"hp": 1, "half": Vector2(0.36, 0.36), "score": 100, "ground": false, "medals": 0},
-	"heli": {"hp": 5, "half": Vector2(0.4, 0.42), "score": 300, "ground": false, "medals": 0},
-	"bomber": {"hp": 30, "half": Vector2(1.15, 0.8), "score": 2000, "ground": false, "medals": 0},
-	"tank": {"hp": 5, "half": Vector2(0.42, 0.5), "score": 400, "ground": true, "medals": 1},
-	"artillery": {"hp": 9, "half": Vector2(0.5, 0.5), "score": 600, "ground": true, "medals": 1},
-	"gunboat": {"hp": 18, "half": Vector2(0.42, 1.25), "score": 1500, "ground": true, "medals": 3},
+	"fighter": {"hp": 3, "half": Vector2(0.36, 0.36), "score": 100, "ground": false, "medals": 0},
+	"heli": {"hp": 9, "half": Vector2(0.4, 0.42), "score": 300, "ground": false, "medals": 0},
+	"bomber": {"hp": 45, "half": Vector2(1.15, 0.8), "score": 2000, "ground": false, "medals": 0},
+	"tank": {"hp": 8, "half": Vector2(0.42, 0.5), "score": 400, "ground": true, "medals": 1},
+	"artillery": {"hp": 14, "half": Vector2(0.5, 0.5), "score": 600, "ground": true, "medals": 1},
+	"gunboat": {"hp": 26, "half": Vector2(0.42, 1.25), "score": 1500, "ground": true, "medals": 3},
+	# D-650: a small kamikaze quadcopter: it does not shoot, it flies into the jet.
+	"drone": {"hp": 1, "half": Vector2(0.135, 0.135), "score": 150, "ground": false, "medals": 0},
+	# D-650: a mid-level enemy: it comes up from behind us, nose north, and its two body turrets fire back.
+	# D-698: the desert tank's rocket: fired and forgotten, it flies straight; it can be shot down.
+	"rocket": {"hp": 2, "half": Vector2(0.14, 0.3), "score": 100, "ground": false, "medals": 0},
+	"raider": {"hp": 34, "half": Vector2(0.62, 1.3), "score": 1500, "ground": false, "medals": 2},
 }
+const TANK_SPEED := 0.7            # D-671: u/s a tank drives over the ground, the way it points
+const TANK_SWING := 0.75           # rad it steers either side of straight down the screen
+const TANK_WEAVE := 0.8            # how fast it goes from one side to the other
+const TANK_TURN := 1.1             # rad/s its hull can turn
+const DRONE_SPEED := 4.44          # u/s; DRONE_TURN rad/s it can turn onto the jet
+const DRONE_TURN := 1.9
+const RAIDER_HOLD_Y := -2.6        # where a raider stays, firing back
+const RAIDER_STAY := 9.0           # s there, then it flies on
+const RAIDER_GUNS := [Vector2(-0.2, 0.35), Vector2(0.2, 0.35)]   # its turrets, from its middle
 ## Stage bosses: kind, hp, half size, ground, the y it holds at, how far it
 ## sways, and its arena (D-552): "sea" bosses are fought over open water,
 ## "land" and "air" ones over the stage's own scenery.
 const BOSSES := [
-	{"kind": "battleship", "hp": 450, "half": Vector2(1.1, 3.9), "ground": true, "hold_y": -3.6, "sway": 1.6, "arena": "sea"},
-	{"kind": "fortress", "hp": 600, "half": Vector2(1.9, 2.0), "ground": true, "hold_y": -4.6, "sway": 2.0, "arena": "land"},
-	{"kind": "flying_wing", "hp": 750, "half": Vector2(3.0, 0.9), "ground": false, "hold_y": -5.2, "sway": 1.2, "arena": "air"},
+	{"kind": "battleship", "hp": 450, "half": Vector2(1.1, 3.9), "ground": true, "hold_y": -3.6, "sway": 1.6, "arena": "sea",
+		"gun": Vector2(0.0, 2.84), "reach": 1.04, "side": Vector2(0.76, 0.45), "side_reach": 0.42, "attacks": [5, 6, 7, 3],
+		# D-613: the director's model: its turrets, each aimed on its own: where
+		# (from the middle), how long its barrels are, how far apart (0: one line of fire).
+		# 0, 1: the two triple turrets at the bow; 2: the triple turret aft; 3, 4: the small ones.
+		"mounts": [[Vector2(0.0, -2.49), 1.04, 0.18], [Vector2(0.0, -1.47), 1.04, 0.18], [Vector2(0.0, 2.84), 1.04, 0.18],
+			[Vector2(0.76, 0.45), 0.6, 0.0], [Vector2(-0.76, 0.45), 0.6, 0.0]], "main": 2},
+	# D-697: the director's desert tank: its main turret amidships, a small one in each corner ring.
+	{"kind": "desert_tank", "hp": 600, "half": Vector2(1.77, 2.04), "ground": true, "hold_y": -4.6, "sway": 2.0, "arena": "land",
+		"gun": Vector2(0.0, 0.0), "reach": 0.9, "side": Vector2(1.2, 1.23), "side_reach": 0.7, "attacks": [8, 2, 9, 2],
+		"gun_h": 1.82, "side_h": 1.14},   # D-698: rockets from its main turret, no beam
+	{"kind": "flying_wing", "hp": 750, "half": Vector2(3.0, 0.9), "ground": false, "hold_y": -5.2, "sway": 1.2, "arena": "air",
+		"gun": Vector2(0.0, -0.1), "reach": 0.95, "side": Vector2(1.9, 0.35), "side_reach": 0.69, "attacks": [0, 1, 2, 3, 4]},
+	# D-652: stages 4 to 6 (forest, ruined city, snowy mountains): the fortress and the wing again, stronger and
+	# with their attacks in another order, then a last fortress with every attack.
+	# D-731: the forest's: the director's gunship (a helicopter), nose towards us: the gun in its nose
+	# ("gun"), a small turret in the ring at each wing tip ("side"). It took the second fortress's place
+	# (D-721: 1000 hit points, the spiral twice a round).
+	{"kind": "heli_boss", "hp": 1000, "half": Vector2(1.5, 2.2), "ground": false, "hold_y": -4.8, "sway": 2.4, "arena": "air",
+		"gun": Vector2(0.0, 1.9), "reach": 0.6, "side": Vector2(1.59, 0.17), "side_reach": 0.5, "attacks": [2, 0, 3, 4, 1, 3], "dodge": true},
+	# D-704: the city's: the director's tracked base with a robot standing in its ring. The robot turns
+	# (`aim_rate`, rad/s); "side": its two vulcan cannons, out from its middle, and how far ahead their
+	# muzzles are; "gun": its shoulder laser (`gun_side`: out from its middle), for the beam.
+	{"kind": "mecha_tank", "hp": 950, "half": Vector2(1.5, 1.9), "ground": true, "hold_y": -4.6, "sway": 2.4, "arena": "land",
+		"gun": Vector2(0.0, 0.0), "reach": 1.05, "gun_side": 0.59, "gun_h": 2.7,
+		"side": Vector2(0.94, 0.0), "side_reach": 1.0, "side_h": 1.7, "aim_rate": 5.0, "attacks": [10, 11, 4]},
+	# D-672: the last one is the director's hovercraft: a triple turret amidships, a gun at each corner.
+	{"kind": "hovertank", "hp": 1100, "half": Vector2(1.62, 2.69), "ground": true, "hold_y": -4.6, "sway": 2.6, "arena": "land",
+		"gun": Vector2(0.0, 0.0), "reach": 1.3, "side": Vector2(0.975, 1.84), "side_reach": 0.81, "attacks": [0, 3, 2, 4, 1]},
 ]
+## D-611: "gun": the boss's main turret, from its middle, and "reach" how
+## long its barrels are: it fires from their tips, wherever they point.
+## "side" / "side_reach": the same for its two side turrets (the streams).
+## "attacks": what it does, in turn: 0 aimed fans, 1 a wide slow fan,
+## 2 streams from the side turrets, 3 a spiral, 4 the beam. D-613, for a
+## boss with "mounts": 5 a salvo of three shells from each bow turret, 6 fast
+## small fire from the small turrets, 7 long bursts of three from the aft
+## turret; its spiral (3) is the aft turret spinning as it fires.
 const BOSS_SCORE := 10000
 
 ## Stage scripts: [seconds into the stage, wave, x, options]. Scenery: the
 ## view's business; the name is a translation-key suffix. A wave with
 ## "drop" leaves a power-up when its whole group is shot down. "speed": the
 ## u/s the stage flies at (D-553); a "speed" wave changes it on the way.
+## D-614: "tough" multiplies its enemies' hit points (not its boss's) and
+## "rate" how often everything in it fires: the later stages are harder.
 const STAGES := [
 	{"scenery": "ocean", "speed": 2.0, "waves": [
 		[1.5, "v", 0.0, {}], [5.0, "line", -1.0, {}], [8.5, "line", 1.0, {"drop": true}],
-		[12.0, "gunboat", -2.0, {}], [14.0, "v", 2.0, {}], [17.5, "helis", 0.0, {}],
+		[12.0, "gunboat", -2.0, {}], [14.0, "v", 2.0, {}], [17.5, "helis", 0.0, {}], [19.5, "drones", 2.0, {}],
 		[21.0, "swoop", -1.0, {}], [23.0, "swoop", 1.0, {}], [26.0, "gunboat", 2.2, {}],
-		[28.0, "bomber", 0.0, {}], [31.0, "speed", 2.7, {}], [33.0, "line", -1.0, {}], [35.0, "line", 1.0, {}],
+		[28.0, "bomber", 0.0, {}], [31.0, "speed", 2.7, {}], [33.0, "line", -1.0, {}], [35.0, "line", 1.0, {}], [36.5, "drones", -2.0, {}],
 		[38.0, "gunboat", -1.0, {}], [39.5, "gunboat", 2.4, {}], [42.0, "v", -2.0, {"drop": true}],
 		[45.0, "helis", 1.5, {}], [48.5, "swoop", 1.0, {}], [50.0, "v", 0.0, {}],
 		[53.0, "bomber", -1.8, {}], [55.0, "line", 1.0, {}], [58.0, "boss", 0.0, {}]]},
-	{"scenery": "desert", "speed": 2.6, "waves": [
-		[1.5, "line", -1.0, {}], [4.0, "v", 1.5, {"drop": true}], [9.0, "tanks", -2.0, {}],
+	{"scenery": "desert", "speed": 2.6, "tough": 1.5, "rate": 1.25, "waves": [
+		[1.5, "line", -1.0, {}], [4.0, "v", 1.5, {"drop": true}], [7.0, "drones", 0.0, {}], [9.0, "tanks", -2.0, {}],
 		[11.0, "tanks", 2.0, {}], [13.0, "swoop", -1.0, {}], [15.5, "artillery", 0.0, {}],
-		[18.0, "helis", -1.0, {}], [21.5, "tanks", 0.0, {}], [23.0, "v", -2.0, {}],
+		[18.0, "helis", -1.0, {}], [21.5, "tanks", 0.0, {}], [23.0, "v", -2.0, {}], [24.5, "raider", 2.5, {}],
 		[26.0, "bomber", 1.5, {}], [28.0, "speed", 3.3, {}], [29.0, "artillery", -2.8, {}], [29.5, "artillery", 2.8, {}],
 		[32.5, "line", 1.0, {"drop": true}], [35.0, "tanks", 2.5, {}], [36.5, "tanks", -2.5, {}],
-		[39.0, "helis", 0.0, {}], [42.0, "swoop", 1.0, {}], [43.5, "swoop", -1.0, {}],
+		[39.0, "helis", 0.0, {}], [42.0, "swoop", 1.0, {}], [43.5, "swoop", -1.0, {}], [44.5, "drones", -2.0, {}],
 		[46.0, "artillery", 0.0, {}], [47.5, "tanks", -1.5, {}], [50.0, "bomber", -1.5, {}],
 		[53.0, "v", 0.0, {}], [55.0, "line", -1.0, {}], [57.0, "speed", 2.4, {}], [59.0, "boss", 0.0, {}]]},
-	{"scenery": "jungle", "speed": 2.2, "waves": [
-		[1.5, "swoop", 1.0, {}], [3.0, "swoop", -1.0, {"drop": true}], [8.5, "artillery", -2.5, {}],
-		[10.0, "tanks", 1.5, {}], [12.0, "helis", 0.0, {}], [15.0, "v", -1.5, {}], [16.5, "v", 1.5, {}],
-		[19.0, "tanks", -2.5, {}], [20.5, "artillery", 2.5, {}], [22.0, "speed", 3.0, {}], [23.0, "bomber", 0.0, {}],
-		[26.0, "line", -1.0, {}], [27.5, "line", 1.0, {}], [30.0, "helis", -2.0, {}],
-		[31.5, "helis", 2.0, {}], [35.0, "tanks", 0.0, {}], [36.5, "artillery", -1.5, {}],
-		[37.0, "artillery", 1.5, {}], [40.0, "swoop", -1.0, {"drop": true}], [42.0, "v", 0.0, {}],
-		[44.5, "bomber", 2.0, {}], [46.0, "bomber", -2.0, {}], [48.0, "speed", 2.2, {}], [50.0, "tanks", 2.0, {}],
-		[52.0, "line", -1.0, {}], [54.0, "swoop", 1.0, {}], [56.0, "v", 0.0, {}], [60.0, "boss", 0.0, {}]]},
+	# D-656: thinned. One air group at a time, never two big planes together,
+	# and a breath before and after each bomber or raider.
+	{"scenery": "jungle", "speed": 2.2, "tough": 1.6, "rate": 1.15, "waves": [
+		[1.5, "swoop", 1.0, {}], [4.0, "swoop", -1.0, {"drop": true}], [7.5, "raider", -2.5, {}], [10.5, "artillery", -2.5, {}],
+		[12.0, "tanks", 1.5, {}], [14.5, "helis", 0.0, {}], [18.0, "v", -1.5, {}], [21.0, "drones", 0.0, {}],
+		[23.0, "tanks", -2.5, {}], [24.5, "artillery", 2.5, {}], [27.0, "bomber", 0.0, {}],
+		[32.0, "line", -1.0, {}], [35.0, "helis", 2.0, {}],
+		[38.5, "raider", 2.5, {}], [41.5, "tanks", 0.0, {}], [43.0, "artillery", -1.5, {}],
+		[45.0, "swoop", -1.0, {"drop": true}], [48.0, "v", 0.0, {}],
+		[51.5, "bomber", 2.0, {}], [56.0, "drones", 2.0, {}], [58.0, "tanks", 2.0, {}],
+		[60.0, "line", -1.0, {}], [63.0, "swoop", 1.0, {}], [68.0, "boss", 0.0, {}]]},
+	# D-652: three more stages.
+	# D-658: stages 4 to 6 thinned like stage 3 (D-656). A big plane (bomber,
+	# raider) comes alone or as a pair of the same kind together, and 9 s or
+	# more pass before the next; other groups keep 2 s apart.
+	{"scenery": "forest", "speed": 2.4, "tough": 1.7, "rate": 1.25, "waves": [
+		[1.5, "v", 0.0, {}], [4.0, "drones", -2.0, {}], [6.5, "tanks", 2.0, {}], [9.0, "line", 1.0, {"drop": true}],
+		[11.5, "artillery", -2.0, {}], [13.5, "helis", 1.0, {}], [17.0, "raider", 2.5, {}], [21.5, "swoop", -1.0, {}],
+		[24.0, "tanks", -2.5, {}], [26.0, "drones", 1.5, {}], [29.5, "bomber", -1.6, {}], [29.5, "bomber", 1.6, {}],
+		[35.0, "artillery", 2.6, {}], [37.0, "v", -2.0, {"drop": true}], [40.0, "helis", -1.5, {}],
+		[43.0, "tanks", 0.0, {}], [45.5, "raider", -2.5, {}], [50.0, "line", -1.0, {}], [52.5, "drones", 0.0, {}],
+		[55.0, "artillery", -1.5, {}], [57.0, "swoop", 1.0, {}], [60.5, "bomber", 1.8, {}],
+		[65.0, "v", 0.0, {}], [67.5, "line", 1.0, {}], [72.0, "boss", 0.0, {}]]},
+	{"scenery": "city", "speed": 2.5, "tough": 1.8, "rate": 1.3, "waves": [
+		[1.5, "drones", 0.0, {}], [4.0, "swoop", 1.0, {}], [6.5, "swoop", -1.0, {"drop": true}], [9.5, "tanks", -2.0, {}],
+		[11.5, "tanks", 2.0, {}], [14.0, "raider", -2.5, {}], [14.0, "raider", 2.5, {}], [19.5, "helis", -1.5, {}],
+		[22.0, "artillery", 2.5, {}], [24.0, "drones", 2.0, {}], [26.5, "v", -1.5, {}], [30.0, "bomber", 1.5, {}],
+		[34.5, "tanks", 0.0, {}], [36.5, "line", 1.0, {"drop": true}], [39.5, "helis", 2.0, {}],
+		[42.0, "drones", -1.5, {}], [44.0, "artillery", 0.0, {}], [46.5, "swoop", 1.0, {}],
+		[49.0, "tanks", 2.5, {}], [52.0, "bomber", -1.6, {}], [52.0, "bomber", 1.6, {}], [58.0, "v", 0.0, {}],
+		[60.5, "drones", 0.0, {}], [63.0, "raider", 2.5, {}], [67.5, "line", -1.0, {}], [72.0, "boss", 0.0, {}]]},
+	{"scenery": "snow", "speed": 2.6, "tough": 1.9, "rate": 1.35, "waves": [
+		[1.5, "swoop", -1.0, {}], [3.5, "swoop", 1.0, {"drop": true}], [6.0, "drones", 1.5, {}], [8.0, "artillery", -2.5, {}],
+		[10.0, "artillery", 2.5, {}], [12.5, "raider", 2.5, {}], [17.0, "helis", 0.0, {}], [19.5, "tanks", -1.5, {}],
+		[21.5, "v", 0.0, {}], [23.5, "drones", -2.0, {}], [26.5, "bomber", -1.6, {}], [26.5, "bomber", 1.6, {}],
+		[32.5, "line", 1.0, {"drop": true}], [35.0, "tanks", 1.5, {}], [37.5, "raider", -2.5, {}], [37.5, "raider", 2.5, {}],
+		[43.5, "helis", -2.0, {}], [45.5, "artillery", 0.0, {}], [47.5, "drones", 0.0, {}], [50.0, "tanks", 2.5, {}],
+		[52.0, "swoop", -1.0, {}], [54.5, "v", 1.5, {}], [58.0, "bomber", 0.0, {}], [62.5, "drones", 2.0, {}],
+		[64.5, "drones", -2.0, {}], [67.0, "line", -1.0, {}], [69.5, "swoop", 1.0, {}], [74.0, "boss", 0.0, {}]]},
 ]
 
 var state := State.TAKEOFF
@@ -165,11 +291,22 @@ var difficulty := "normal"
 var scroll := 0.0              # total distance the ground has slid, in screen units
 var speed := 0.0               # u/s it slides at now: the jet's speed over the ground
 var view_x := 0.0              # the middle of the slice of the field on screen
+var view_half := VIEW_HALF     # D-729: half the slice's width (the view sets the whole field on a wide screen)
 var _speed_target := SCROLL_SPEED
 var time := 0.0
 
 var player_x := 0.0
 var player_vx := 0.0
+## D-701: up and down too, when the game was started with UP held on the pad.
+const LIFT_TOP := PLAYER_Y - 4.5   # as far up the screen as the jet goes: about its middle
+const LIFT_LOW := PLAYER_Y + 1.3   # ... and down: clear of the HUD
+const LIFT_SPEED := 7.5
+const LIFT_HOME := 5.0             # u/s back to its line, when it is not the player's to fly
+const FIRE_BEHIND := 2.2           # nothing fires from closer below the jet's nose than this
+var vertical := false
+var lift := 0.0                # the pad's up and down (-1..1; -1 is up the screen)
+var player_y := PLAYER_Y
+var player_vy := 0.0
 var axis := 0.0                # analog steer (-1..1), added to the buttons
 var alive := true
 var respawn_t := 0.0
@@ -181,20 +318,29 @@ var shield_cap := SHIELD_LEVELS      # the levels not lost: it recovers up to he
 var _regen_wait := 0.0
 ## The wingmen, left and right (D-573): each can be shot down by itself.
 var kicks := [false, false]
+var kick_hp := [0, 0]          # D-658: hits each has left (KICK_HP when new)
+var _kick_safe := [0.0, 0.0]   # s before the same one can be hit again
 var sidekicks: bool:
 	get:
 		return kicks[0] or kicks[1]
 	set(v):
 		kicks = [v, v]
+		kick_hp = [KICK_HP if v else 0, KICK_HP if v else 0]
+const KICK_HP := 3                 # D-658: a wingman takes three hits (was one)
+const KICK_SAFE := 0.35            # s between two hits on the same one
 const SIDEKICK_Y := 0.45           # behind the jet's line
-const SIDEKICK_HIT := 0.24         # half its hit box
+const SIDEKICK_HIT := 0.16         # half its hit box
 var roll_t := 0.0              # a barrel roll is running while > 0
-var roll_cd := 0.0             # s until the next roll is ready
+var roll_cd := 0.0             # s until the next roll is ready (D-661: until one more is)
+var rolls := 1                 # D-661: rolls in hand, up to roll_max()
 var roll_dir := 1.0            # which way it turns: the way the jet was moving
 var missiles := false          # the homing-missile power-up (D-554)
 var bombs := START_BOMBS
 var bomb_hold := 0.0           # how long both flippers have been held
-var bomb_t := 0.0              # a bomb's blast is running while > 0
+var bomb_t := 0.0              # a bomb is on its way, or its blast is running, while > 0
+var bomb_at := Vector2.ZERO    # D-604: where it lands
+var bomb_up := 0.0             # D-604: 0..1, how high the jet has climbed to drop it (the view's)
+var _bomb_armed := false       # it has not gone off yet
 var god := false               # dev: nothing hurts the player
 var _bomb_latched := false     # the hold fired once; let go before the next
 var _fire_t := 0.0
@@ -222,6 +368,12 @@ var zone_s := 0.0
 var carrier_x := 0.0
 var carrier_y := PLAYER_Y
 var _land_from := 0.0
+var deck_yaw := 0.0            # D-610: the way the jet points on a deck (rad to the right), for the view
+var _taxi_x0 := 0.0            # where it touched down
+const WAVE_YAW := 0.7          # D-678: rad, the most it slants in when waved round
+var _locked := false           # D-678: committed to the landing
+var _waved := false            # ... and off the strip then
+var _lock_x := 0.0
 var alt := 0.0                 # the jet's height: 0 on the deck, 1 at cruise
 var landing := ""              # the last landing's rating
 var tally := {}                # the last stage's bonus lines
@@ -229,6 +381,8 @@ var tally := {}                # the last stage's bonus lines
 var _next_id := 1
 var _wave_i := 0
 var _line_n := 0
+var _flank_t := FLANK_EVERY    # D-609: s to the next flight from the side
+var _flank_n := 0
 var _stage_t := 0.0
 var _drop_i := 0
 var _groups := {}              # group id -> {left, escaped, drop}
@@ -237,6 +391,7 @@ var _rng := RandomNumberGenerator.new()
 
 func setup(p_lives: int, p_difficulty: String = "normal", p_stage: int = 1) -> void:
 	difficulty = p_difficulty if DIFFICULTIES.has(p_difficulty) else "normal"
+	rolls = roll_max()
 	lives_total = LIVES   # D-590: three jets; `p_lives` (the operator's balls per game) plays no part
 	lives = lives_total
 	shield = float(SHIELD_LEVELS)
@@ -254,6 +409,52 @@ func stage_def() -> Dictionary:
 ## Which time round the stages (0 the first): everything gets tougher.
 func loop() -> int:
 	return (stage - 1) / STAGES.size()
+
+
+## 0 for the first stage of a loop, 1 for the second...
+## D-675: the stages are half as long again: a stretch from the middle of
+## each script comes round a second time, mirrored left to right, and what
+## follows it moves back. Then a quiet stretch before the boss: nothing is
+## sent in for the last BOSS_QUIET s (the flights from the sides stop too).
+const STAGE_STRETCH := 1.5
+const STRETCH_FROM := 0.3      # of the script's length: where the replayed stretch begins
+const BOSS_QUIET := 10.0
+var _scripts := {}
+
+
+static func stretched(waves: Array) -> Array:
+	var boss_t := float(waves[-1][0])
+	var add := boss_t * (STAGE_STRETCH - 1.0)
+	var from := boss_t * STRETCH_FROM
+	var out: Array = []
+	var again: Array = []
+	var after: Array = []
+	for i in waves.size() - 1:
+		var w: Array = waves[i]
+		var t := float(w[0])
+		if t < from + add:
+			out.append(w)
+			if t >= from:
+				again.append([t + add, w[1], float(w[2]) if str(w[1]) == "speed" else -float(w[2]), w[3]])
+		else:
+			after.append([t + add, w[1], w[2], w[3]])
+	out.append_array(again)
+	out.append_array(after)
+	var boss: Array = waves[-1]
+	out.append([maxf(boss_t + add, float(out[-1][0]) + BOSS_QUIET), boss[1], boss[2], boss[3]])
+	return out
+
+
+## This stage's script, as it is played.
+func stage_waves() -> Array:
+	var i := stage_index()
+	if not _scripts.has(i):
+		_scripts[i] = stretched(STAGES[i].waves)
+	return _scripts[i]
+
+
+func stage_index() -> int:
+	return (stage - 1) % STAGES.size()
 
 
 func boss_def() -> Dictionary:
@@ -279,16 +480,19 @@ static func zone_for(scenery: String) -> String:
 
 func _begin_stage() -> void:
 	_rng.seed = 7919 * stage
+	_elite_rng.seed = 104729 * stage
 	state = State.TAKEOFF
 	state_t = 0.0
 	_stage_t = 0.0
 	_wave_i = 0
+	_flank_t = FLANK_EVERY
 	stage_kills = 0
 	stage_medals = 0
 	# The take-off is from where the jet stands: the zone it last landed on.
 	zone = zone_for(start_scenery())
 	zone_s = scroll
 	carrier_y = PLAYER_Y
+	deck_yaw = 0.0
 	alt = 0.0
 	speed = 0.0
 	_speed_target = float(stage_def().get("speed", SCROLL_SPEED))
@@ -309,15 +513,20 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 		return
 	time += dt
 	state_t += dt
+	_move_lift(dt)
 	if state != State.TAKEOFF and state != State.LANDING and state != State.LANDED:
 		speed = move_toward(speed, _speed_target, SPEED_ACCEL * dt)
 	scroll += speed * dt
 	# D-574: no steering on the zone or through the take-off loop.
-	var controls := alive and (state == State.PLAY or state == State.CLEAR or state == State.LANDING)
+	# D-609: nor over the last of the approach: the jet is committed before it is down.
+	var controls := alive and (state == State.PLAY or state == State.CLEAR
+		or (state == State.LANDING and state_t < LANDING_TIME * LAND_LOCK))
+	if bomb_t > 0.0:   # D-624: nor while it is up dropping a bomb, until it is back down
+		controls = false
 	if state == State.LANDED:
 		player_vx = 0.0   # D-574: it stands where it stopped
 	else:
-		_move_player(dt, left and controls, right and controls)
+		_move_player(dt, left and controls, right and controls, controls)
 	match state:
 		State.TAKEOFF:
 			var k := clampf(state_t / TAKEOFF_TIME, 0.0, 1.0)
@@ -330,6 +539,7 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 		State.PLAY:
 			_stage_t += dt
 			_run_waves()
+			_reinforce(dt)
 			_bomb_input(dt, left, right, bomb)
 			if roll:
 				_roll()
@@ -340,9 +550,16 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 				_set_state(State.LANDING)
 				# The boss's scenery stops looping: its landing zone lies ahead.
 				zone = zone_for(boss_scenery())
-				carrier_x = _rng.randf_range(-3.4, 3.4)
+				# (D-610: its landing spot is what comes under the jet; the take-off
+				# spot, which the zone is placed by, may lie ahead of it.)
+				var land: Vector2 = ZONE_LAND[zone]
+				carrier_x = _rng.randf_range(-3.4, 3.4) - land.x
+				if zone == "strip":   # D-629: where the view can show both its sides
+					carrier_x = _rng.randf_range(STRIP_VIEW - 2.2, STRIP_VIEW + 2.2)
 				_land_from = scroll
-				zone_s = scroll + ZONE_AHEAD
+				_waved = false
+				_locked = false
+				zone_s = scroll + ZONE_AHEAD + land.y
 				events.append(["landing_start", carrier_x, zone])
 		State.LANDING:
 			# Braking all the way in, to a stop on the zone's landing spot.
@@ -350,11 +567,34 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 			scroll = _land_from + ZONE_AHEAD * (1.0 - (1.0 - k) * (1.0 - k))
 			speed = LAND_SPEED * (1.0 - k)
 			alt = 1.0 - smoothstep(0.35, 1.0, k)
+			deck_yaw = float(STRIP_YAW[zone]) * (1.0 - alt)   # D-610: it lines up with the strip as it comes down
+			# D-678: committed, and too far off to come down on the strip: it is
+			# not put there at the touch-down, it flies there, slanting in
+			# across the last of the approach, nose along its way.
+			if k >= LAND_LOCK and not _locked:
+				_locked = true
+				_lock_x = player_x
+				_waved = absf(player_x - land_x()) > DECK_HALF
+			if _waved:
+				var kk := smoothstep(LAND_LOCK, 1.0, k)
+				var to := land_x() + signf(_lock_x - land_x()) * DECK_HALF * 0.6
+				player_x = lerpf(_lock_x, to, kk)
+				player_vx = 0.0
+				deck_yaw += clampf((to - _lock_x) * 0.35, -WAVE_YAW, WAVE_YAW) * sin(PI * kk)
 			if state_t >= LANDING_TIME:
 				_touch_down()
 		State.LANDED:
 			player_vx = 0.0
 			speed = 0.0
+			# D-610: it taxis from where it landed to the take-off spot (the
+			# deck slides back under it), turning onto its way and then ahead.
+			var land: Vector2 = ZONE_LAND[zone]
+			if land != Vector2.ZERO:
+				var k := smoothstep(TAXI_FROM, TAXI_TO, state_t)
+				scroll = zone_s - land.y * (1.0 - k)
+				player_x = lerpf(_taxi_x0, carrier_x, k)
+				var way := atan2(carrier_x - _taxi_x0, land.y)
+				deck_yaw = lerpf(float(STRIP_YAW[zone]), way, smoothstep(0.0, 0.2, k)) * (1.0 - smoothstep(0.8, 1.0, k))
 			if state_t >= LANDED_TIME:
 				stage += 1
 				_begin_stage()
@@ -367,8 +607,18 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 	_move_pickups(dt)
 	if bomb_t > 0.0:
 		bomb_t -= dt
+		var el := bomb_elapsed()
+		if _bomb_armed and el >= BOMB_CLIMB + BOMB_FALL:
+			_bomb_blast()
+		# Up fast; it stays up there, over the blast, until that has swept the
+		# screen (D-605), and only then comes down.
+		bomb_up = smoothstep(0.0, BOMB_CLIMB, el) * (1.0 - smoothstep(BOMB_TOTAL - BOMB_DESCEND, BOMB_TOTAL, el))
+	else:
+		bomb_up = 0.0
 	safe_t = maxf(0.0, safe_t - dt)
 	roll_t = maxf(0.0, roll_t - dt)
+	for i in 2:
+		_kick_safe[i] = maxf(0.0, float(_kick_safe[i]) - dt)
 	if alive and shield < float(shield_cap):
 		_regen_wait -= dt
 		if _regen_wait <= 0.0:
@@ -376,6 +626,9 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 	if roll_cd > 0.0:
 		roll_cd = maxf(0.0, roll_cd - dt)
 		if roll_cd == 0.0:
+			rolls = mini(rolls + 1, roll_max())
+			if rolls < roll_max():
+				roll_cd = roll_cooldown()
 			events.append(["roll_ready"])
 	if not alive:
 		respawn_t -= dt
@@ -396,8 +649,24 @@ func _set_state(s: State) -> void:
 	state_t = 0.0
 
 
-func _move_player(dt: float, left: bool, right: bool) -> void:
-	var dir := clampf((1.0 if right else 0.0) - (1.0 if left else 0.0) + axis, -1.0, 1.0)
+## D-701: the jet up and down the screen. Only in play, and only if it was
+## turned on; at any other time (the approach, the deck, a new jet) it goes
+## back to its line.
+func _move_lift(dt: float) -> void:
+	if vertical and alive and state == State.PLAY and bomb_t <= 0.0:
+		var want := clampf(lift, -1.0, 1.0) * LIFT_SPEED
+		player_vy = move_toward(player_vy, want, (PLAYER_ACCEL if absf(want) > 0.01 else PLAYER_STOP) * dt)
+		player_y = clampf(player_y + player_vy * dt, LIFT_TOP, LIFT_LOW)
+		if player_y == LIFT_TOP or player_y == LIFT_LOW:
+			player_vy = 0.0
+	elif not vertical or state != State.PLAY or not alive:
+		player_vy = 0.0
+		player_y = move_toward(player_y, PLAYER_Y, LIFT_HOME * dt)
+
+
+func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> void:
+	# D-607: the stick is held off with the buttons (the take-off loop, the deck).
+	var dir := clampf((1.0 if right else 0.0) - (1.0 if left else 0.0) + (axis if steer else 0.0), -1.0, 1.0)
 	if not alive:
 		dir = 0.0
 	if absf(dir) > 0.01:
@@ -410,8 +679,13 @@ func _move_player(dt: float, left: bool, right: bool) -> void:
 		player_vx = 0.0
 	# The view holds still while the jet is near its middle and follows it
 	# towards the field's edges.
-	var room := HALF_W - VIEW_HALF
+	var room := maxf(0.0, HALF_W - view_half)
 	var want := clampf(clampf(view_x, player_x - VIEW_LEAD, player_x + VIEW_LEAD), -room, room)
+	# D-629: on the airfield the view sits a little left of the runway, so the
+	# hangars on its left and the apron on its right are both on screen.
+	if zone == "strip" and (state == State.LANDED or state == State.TAKEOFF
+			or (state == State.LANDING and state_t > LANDING_TIME * 0.4)):
+		want = clampf(land_x() - STRIP_VIEW, -room, room)
 	view_x = lerpf(view_x, want, 1.0 - exp(-VIEW_RATE * dt))
 
 
@@ -452,20 +726,34 @@ func _bomb_input(dt: float, left: bool, right: bool, bomb: bool) -> void:
 		_bomb_latched = false
 
 
+## D-664: s for a used roll to come back: longer where more are held.
+func roll_cooldown() -> float:
+	return float(DIFFICULTIES[difficulty].get("roll_cd", ROLL_COOLDOWN))
+
+
+## D-661: how many rolls can be held: by the difficulty.
+func roll_max() -> int:
+	return int(DIFFICULTIES[difficulty].get("rolls", 1))
+
+
 ## A barrel roll (D-558): for ROLL_TIME nothing can hurt the jet. It still
 ## steers and fires. Ready again ROLL_COOLDOWN after it started.
 func _roll() -> void:
 	if not alive or alt < 0.9:
 		return
-	if roll_cd > 0.0:
+	if rolls <= 0 or roll_t > 0.0:
 		events.append(["no_roll"])
 		return
+	rolls -= 1
 	roll_t = ROLL_TIME
-	roll_cd = ROLL_COOLDOWN
+	if roll_cd <= 0.0:
+		roll_cd = roll_cooldown()
 	roll_dir = -1.0 if player_vx < -0.5 else 1.0
 	events.append(["roll", roll_dir])
 
 
+## D-604: the jet climbs high, quickly, and lets the bomb go; it falls to the
+## middle of the field and goes off there. Nothing can touch the jet meanwhile.
 func _drop_bomb() -> void:
 	if bomb_t > 0.0:
 		return
@@ -473,16 +761,34 @@ func _drop_bomb() -> void:
 		events.append(["no_bombs"])
 		return
 	bombs -= 1
-	bomb_t = 1.0
-	safe_t = maxf(safe_t, BOMB_SAFE)
-	events.append(["bomb", Vector2(player_x, PLAYER_Y)])
+	bomb_t = BOMB_TOTAL
+	bomb_at = Vector2(view_x, BOMB_AT_Y)
+	_bomb_armed = true
+	safe_t = maxf(safe_t, BOMB_TOTAL + BOMB_SAFE - BOMB_BLAST)
+	events.append(["bomb", Vector2(player_x, player_y), bomb_at])
+
+
+func bomb_elapsed() -> float:
+	return BOMB_TOTAL - bomb_t
+
+
+func _bomb_blast() -> void:
+	_bomb_armed = false
+	events.append(["bomb_blast", bomb_at])
 	score += bullets.size() * 10
 	for b in bullets:
 		events.append(["bullet_pop", b.pos])
 	bullets.clear()
 	for e in enemies.duplicate():
 		if e.pos.y > -HALF_H - 0.5 and not e.entering:
-			_hurt(e, BOMB_BOSS_DAMAGE if e.boss else BOMB_DAMAGE)
+			# D-657: it wipes the screen. Only bosses and the big ones
+			# (BOMB_SURVIVORS) are just damaged; a stage's toughness saves nothing else.
+			if e.boss:
+				_hurt(e, BOMB_BOSS_DAMAGE)
+			elif BOMB_SURVIVORS.has(str(e.kind)):
+				_hurt(e, BOMB_DAMAGE)
+			else:
+				_hurt(e, int(e.hp))
 	_check_score()
 
 
@@ -499,7 +805,7 @@ func _fire(dt: float) -> void:
 	_fire_t -= dt
 	if _fire_t <= 0.0:
 		_fire_t += FIRE_INTERVAL
-		var y := PLAYER_Y - 0.55
+		var y := player_y - 0.55
 		match weapon:   # D-594: one line of shots to begin with
 			1:
 				_shot(0.0, y - 0.1, 0.0, 1)
@@ -514,16 +820,16 @@ func _fire(dt: float) -> void:
 				_shot(-0.22, y, 0.0, 1)
 				_shot(0.0, y - 0.1, 0.0, 2)
 				_shot(0.22, y, 0.0, 1)
-				_shot(-0.36, y + 0.1, -12.0, 1)
-				_shot(0.36, y + 0.1, 12.0, 1)
+				_shot(-0.36, y + 0.1, -10.8, 1)
+				_shot(0.36, y + 0.1, 10.8, 1)
 			_:
 				_shot(-0.22, y, 0.0, 2)
 				_shot(0.0, y - 0.1, 0.0, 2)
 				_shot(0.22, y, 0.0, 2)
-				_shot(-0.36, y + 0.1, -10.0, 1)
-				_shot(0.36, y + 0.1, 10.0, 1)
-				_shot(-0.45, y + 0.2, -22.0, 1)
-				_shot(0.45, y + 0.2, 22.0, 1)
+				_shot(-0.36, y + 0.1, -9.0, 1)
+				_shot(0.36, y + 0.1, 9.0, 1)
+				_shot(-0.45, y + 0.2, -19.8, 1)
+				_shot(0.45, y + 0.2, 19.8, 1)
 		events.append(["fire"])
 	if sidekicks:
 		_kick_t -= dt
@@ -531,13 +837,13 @@ func _fire(dt: float) -> void:
 			_kick_t += SIDEKICK_INTERVAL
 			for i in 2:
 				if kicks[i]:
-					_shot(SIDEKICK_X * (i * 2 - 1), PLAYER_Y - 0.1, 0.0, 1)
+					_shot(SIDEKICK_X * (i * 2 - 1), player_y - 0.1, 0.0, 1)
 	if missiles:
 		_missile_t -= dt
 		if _missile_t <= 0.0:
 			_missile_t += MISSILE_INTERVAL
 			for sx in [-0.42, 0.42]:   # one off each wing, thrown outwards before it turns in
-				rockets.append({"id": _id(), "pos": Vector2(player_x + sx, PLAYER_Y + 0.1),
+				rockets.append({"id": _id(), "pos": Vector2(player_x + sx, player_y + 0.1),
 					"vel": Vector2(sx * 9.0, -MISSILE_SPEED * 0.45), "t": 0.0, "target": 0})
 			events.append(["missile_fire"])
 
@@ -552,8 +858,15 @@ func _move_shots(dt: float) -> void:
 	var keep: Array = []
 	for s in shots:
 		var from: Vector2 = s.pos
-		s.pos += s.vel * dt
-		if s.pos.y < -HALF_H - 0.3 or absf(s.pos.x) > HALF_W + 0.3:
+		if s.has("back"):
+			# D-700: thrown back, it hangs by the jet for a moment, then is gone:
+			# very slow at first, then quickly up to its speed.
+			s["age"] = float(s.get("age", 0.0)) + dt
+			var up := clampf(float(s.age) / REFLECT_RAMP, 0.0, 1.0)
+			s.pos += (s.vel as Vector2) * (REFLECT_START + (1.0 - REFLECT_START) * up * up * up) * dt
+		else:
+			s.pos += s.vel * dt
+		if s.pos.y < -HALF_H - 0.3 or absf(s.pos.x) > HALF_W + 0.3 or s.pos.y > HALF_H + 0.3:
 			continue
 		var hit := false
 		for e in enemies:
@@ -561,7 +874,7 @@ func _move_shots(dt: float) -> void:
 				continue
 			var h: Vector2 = e.half
 			# Swept in y: a shot covers 0.4 units a step and must not skip a thin target.
-			if absf(s.pos.x - e.pos.x) <= h.x + 0.06 and s.pos.y <= e.pos.y + h.y and from.y >= e.pos.y - h.y:
+			if absf(s.pos.x - e.pos.x) <= h.x + 0.06 and minf(s.pos.y, from.y) <= e.pos.y + h.y and maxf(s.pos.y, from.y) >= e.pos.y - h.y:
 				if e.pos.y < -HALF_H - h.y * 0.5:
 					continue   # not on screen yet
 				events.append(["shot_hit", Vector2(s.pos.x, minf(from.y, e.pos.y + h.y)), e.id])
@@ -578,7 +891,7 @@ func _targetable(e: Dictionary) -> bool:
 	if e.entering and not e.boss:
 		return false
 	var pos: Vector2 = e.pos
-	return pos.y > -HALF_H and pos.y < HALF_H and absf(pos.x - view_x) < VIEW_HALF + 1.0
+	return pos.y > -HALF_H and pos.y < HALF_H and absf(pos.x - view_x) < view_half + 1.0
 
 
 ## Homing missiles (D-554): each picks the nearest target, turns towards it
@@ -635,8 +948,18 @@ func _move_rockets(dt: float) -> void:
 func _hurt(e: Dictionary, dmg: int) -> void:
 	if e.hp <= 0:
 		return
+	# D-616: a boss can't be hurt while it is still coming in (shots, missiles
+	# and bombs are stopped by it all the same); only once it is in place.
+	if e.boss and e.entering:
+		return
 	e.hp -= dmg
 	e.flash = 0.08
+	# D-665: a boss lets go a P for each third of its life lost (two: the last third is its end).
+	if e.boss and e.hp > 0:
+		var thirds := mini(2, int(floor(float(int(e.max_hp) - int(e.hp)) * 3.0 / float(e.max_hp))))
+		while int(e.get("p_drops", 0)) < thirds:
+			e["p_drops"] = int(e.get("p_drops", 0)) + 1
+			_pickup("P", Vector2(clampf(float(e.pos.x), -HALF_W + 0.8, HALF_W - 0.8), maxf(float(e.pos.y), -HALF_H + 1.5)))
 	if e.hp > 0:
 		return
 	enemies.erase(e)
@@ -655,8 +978,7 @@ func _hurt(e: Dictionary, dmg: int) -> void:
 		_set_state(State.CLEAR)
 		_set_speed(LAND_SPEED)   # afterburners: the run to the landing zone
 	else:
-		for i in int(e.medals):
-			_pickup("M", e.pos + Vector2((i - (int(e.medals) - 1) * 0.5) * 0.6, 0.0))
+		# D-680: no medals are dropped any more (the director took the point pick-ups out).
 		if e.kind == "bomber":
 			_pickup(_next_drop(), e.pos)
 		_group_lost(e, true)
@@ -678,8 +1000,16 @@ func _group_lost(e: Dictionary, shot_down: bool) -> void:
 
 
 func _next_drop() -> String:
+	# D-631: a capsule may be a 1UP instead: never with every jet left, 1 in
+	# 10 with one lost, 3 in 10 with two lost.
+	var lost := clampi(lives_total - lives, 0, ONEUP_CHANCE.size() - 1)
+	if lost > 0 and _rng.randf() < float(ONEUP_CHANCE[lost]):
+		return "L"
 	var k: String = DROP_CYCLE[_drop_i % DROP_CYCLE.size()]
 	_drop_i += 1
+	# D-609: no shield capsule for a full shield: firepower in its place.
+	if k == "S" and shield_cap >= SHIELD_LEVELS and shield >= float(SHIELD_LEVELS) - 0.001:
+		k = "P"
 	return k
 
 
@@ -719,11 +1049,29 @@ func spawn_pickup(kind: String, pos: Vector2) -> void:
 func _move_pickups(dt: float) -> void:
 	var keep: Array = []
 	for p in pickups:
-		p.pos += p.vel * dt
+		# D-615: a power-up (not a medal) that has come down to the bottom of
+		# the screen stays there, going round in circles, for ORBIT_STAY s;
+		# then it falls away.
+		if p.kind != "M" and not p.has("left"):
+			if not p.has("orbit") and p.pos.y >= ORBIT_Y - ORBIT_R.y:
+				p.orbit = Vector2(clampf(p.pos.x, -HALF_W + ORBIT_R.x + 0.5, HALF_W - ORBIT_R.x - 0.5), ORBIT_Y)
+				p.a = -PI * 0.5
+				p.turn = 1.0 if p.vel.x >= 0.0 else -1.0
+				p.stay = ORBIT_STAY
+			if p.has("orbit"):
+				p.a = float(p.a) + float(p.turn) * TAU / ORBIT_LAP * dt
+				p.stay = float(p.stay) - dt
+				var to: Vector2 = (p.orbit as Vector2) + Vector2(cos(p.a) * ORBIT_R.x, sin(p.a) * ORBIT_R.y)
+				p.pos = (p.pos as Vector2).move_toward(to, 6.0 * dt)   # (it eases onto the circle)
+				if float(p.stay) <= 0.0:
+					p.left = true
+					p.vel = Vector2(0.0, 3.0)
+		if not p.has("orbit") or p.has("left"):
+			p.pos += p.vel * dt
 		if absf(p.pos.x) > HALF_W - 0.5:
 			p.pos.x = signf(p.pos.x) * (HALF_W - 0.5)
 			p.vel.x = -p.vel.x
-		if alive and alt > 0.9 and absf(p.pos.x - player_x) <= CATCH.x and absf(p.pos.y - PLAYER_Y) <= CATCH.y:
+		if alive and alt > 0.9 and absf(p.pos.x - player_x) <= CATCH.x and absf(p.pos.y - player_y) <= CATCH.y:
 			_collect(p)
 			continue
 		if p.pos.y > HALF_H + 0.6:
@@ -754,9 +1102,11 @@ func _collect(p: Dictionary) -> void:
 			if not _shield_up():
 				gain = 2000
 		"K":
-			if kicks[0] and kicks[1]:   # (one alone gets its partner back)
+			if kicks[0] and kicks[1] and kick_hp[0] >= KICK_HP and kick_hp[1] >= KICK_HP:   # (one lost or hurt is made good)
 				gain = 2000
 			sidekicks = true
+		"L":   # D-629: a jet back
+			lives = mini(lives + 1, LIVES_MAX)   # D-674 (was: never more than the game started with)
 		"H":
 			if missiles:
 				gain = 2000
@@ -773,21 +1123,31 @@ func _collect(p: Dictionary) -> void:
 
 ## Dev and tests: the power-up's effect at once.
 func give(kind: String) -> void:
-	_collect({"id": 0, "kind": kind, "pos": Vector2(player_x, PLAYER_Y)})
+	_collect({"id": 0, "kind": kind, "pos": Vector2(player_x, player_y)})
 
 
 # --- enemies ---------------------------------------------------------------------------
 func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> Dictionary:
 	var k: Dictionary = KINDS.get(kind, {})
-	var tough := 1.0 + 0.5 * loop()
+	var tough := (1.0 + 0.5 * loop()) * float(stage_def().get("tough", 1.0))
 	var e := {"id": _id(), "kind": kind, "pos": pos, "vel": Vector2.ZERO, "path": path,
-		"hp": int(ceil(float(k.get("hp", 1)) * tough)), "half": k.get("half", Vector2(0.4, 0.4)),
+		"hp": maxi(1, roundi(float(k.get("hp", 1)) * tough * float(DIFFICULTIES[difficulty].hp))), "half": k.get("half", Vector2(0.4, 0.4)),
 		"score": k.get("score", 100), "ground": k.get("ground", false), "medals": k.get("medals", 0),
 		"t": 0.0, "fire": _rng.randf_range(0.6, 1.4), "heading": PI * 0.5, "aim": PI * 0.5, "flash": 0.0,
 		"boss": false, "entering": false, "group": 0, "side": 1.0, "x0": pos.x, "phase": 0, "burst": 0,
-		"turn": 0.0, "c": 0.0, "spin": 0.0, "dive": 0.0}
-	e.max_hp = e.hp
+		"turn": 0.0, "c": 0.0, "spin": 0.0, "dive": 0.0, "beam": 0, "beam_t": 0.0, "spiral": 0.0}
 	e.merge(opt, true)
+	# D-681: some of the ordinary enemies are the harder kind, in other colours
+	# (the view's): tougher, quicker on the trigger, worth more. None in the
+	# first stage; more of them each stage and each time round. Never the
+	# red power-up flights.
+	if ELITE_KINDS.has(kind) and not e.get("red", false):
+		var odds := minf(ELITE_MAX, ELITE_STEP * stage_index() + ELITE_LOOP * loop())
+		if odds > 0.0 and _elite_rng.randf() < odds:
+			e["elite"] = true
+			e.hp = int(e.hp) * ELITE_HP
+			e.score = int(e.score) * ELITE_SCORE
+	e.max_hp = e.hp
 	enemies.append(e)
 	events.append(["enemy_spawn", e.id, kind])
 	return e
@@ -799,12 +1159,61 @@ func _group(n: int, drop: bool) -> int:
 	return gid
 
 
+const ELITE_KINDS := ["fighter", "heli", "tank", "artillery", "drone", "gunboat"]   # D-681
+const ELITE_STEP := 0.1        # the odds, for each stage after the first
+const ELITE_LOOP := 0.25       # ... and for each time round
+const ELITE_MAX := 0.6
+const ELITE_HP := 2
+const ELITE_SCORE := 2
+const ELITE_RATE := 1.5        # times as often as the ordinary kind fires
+var _elite_rng := RandomNumberGenerator.new()
+
+
+const BIG_KINDS := ["bomber", "raider"]
+const BIG_HOLD_MAX := 20.0
+var _big_hold := 0.0
+
+
+func _big_alive() -> bool:
+	for e in enemies:
+		if BIG_KINDS.has(str(e.kind)):
+			return true
+	return false
+
+
 func _run_waves() -> void:
-	var waves: Array = stage_def().waves
+	var waves: Array = stage_waves()
+	var pair_t := -1.0   # a big plane sent in this call: its partner (same moment) may follow
 	while _wave_i < waves.size() and _stage_t >= float(waves[_wave_i][0]):
 		var w: Array = waves[_wave_i]
+		# D-663: a big plane waits until the last ones are gone: the script's
+		# clock stops for it (BIG_HOLD_MAX s at most). So there are never more
+		# than the two of a pair on screen.
+		if BIG_KINDS.has(str(w[1])) and not is_equal_approx(float(w[0]), pair_t) and _big_hold < BIG_HOLD_MAX and _big_alive():
+			_big_hold += _stage_t - float(w[0])
+			_stage_t = float(w[0])
+			break
+		if BIG_KINDS.has(str(w[1])):
+			pair_t = float(w[0])
+			_big_hold = 0.0
 		_wave_i += 1
 		_wave(str(w[1]), float(w[2]), w[3])
+
+
+## D-609: between the scripted waves, flights keep coming in from the sides
+## (left and right in turn) until the boss arrives; sooner each stage.
+func _reinforce(dt: float) -> void:
+	var script := stage_waves()
+	if not boss.is_empty() or _wave_i >= script.size():
+		return
+	if _stage_t > float(script[-1][0]) - BOSS_QUIET:   # D-675: quiet before the boss
+		return
+	_flank_t -= dt
+	if _flank_t > 0.0:
+		return
+	_flank_t = maxf(3.5, FLANK_EVERY - 0.8 * (stage_index() + 3 * loop())) * float(DIFFICULTIES[difficulty].flank)
+	_flank_n += 1
+	_wave("flank", 1.0 if _flank_n % 2 == 0 else -1.0, {})
 
 
 func _wave(kind: String, x: float, opt: Dictionary) -> void:
@@ -828,15 +1237,26 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 				if _line_n % 2 == 1:
 					# D-583: the hunters dive in from high above, over the top of
 					# the screen, one after the other.
+					# D-602: each flies up the screen high overhead, then a
+					# descending half turn brings it down onto the jet, nose first.
 					var sd := 1.0 if i % 2 == 0 else -1.0
-					# (it starts at the oval's side, so the oval lies about cx)
-					var cx := clampf(x * 0.8 + (i - 2) * 0.7, -HALF_W + DIVE_OVAL.x + 0.3, HALF_W - DIVE_OVAL.x - 0.3)
-					var at := Vector2(cx + sd * DIVE_OVAL.x, -5.9 + absf(i - 2) * 0.3)
-					_spawn("fighter", at, "hunt", {"group": g, "speed": 4.6, "side": sd, "red": drop,
-						"phase": 1, "entering": true, "dive": DIVE_TIME + i * 0.35})
+					var v := 4.6
+					var wide := 2.0 * v * DIVE_TURN_TIME / PI   # the half turn's width
+					var dive := DIVE_TIME + i * 0.35
+					# (the turn ends at cx; it starts `wide` to the fighter's side)
+					var cx := clampf(x * 0.8 + (i - 2) * 0.7, -(HALF_W + 2.5 - wide), HALF_W + 2.5 - wide)
+					var at := Vector2(cx + sd * wide, -5.0 + absf(i - 2) * 0.3 + v * (dive - DIVE_TURN_TIME))
+					_spawn("fighter", at, "hunt", {"group": g, "speed": v, "side": sd, "red": drop,
+						"phase": 1, "entering": true, "dive": dive, "heading": -PI * 0.5})
 				else:
 					_spawn("fighter", Vector2(x * 1.7, top - i * 1.5), "cork",
 						{"group": g, "speed": 5.2, "side": -signf(x), "red": drop})
+		"flank":   # D-609: in from the side (x: which), in trail, turning onto the jet
+			var sd := -1.0 if x < 0.0 else 1.0
+			# D-612: well apart, and first to the middle of the field; from there they hunt.
+			for i in 3 + mini(stage_index() + loop(), 2):
+				_spawn("fighter", Vector2(sd * (HALF_W + 1.2 + i * 2.2), -5.2 + i * 0.4), "flank",
+					{"speed": 4.4, "side": sd, "heading": PI if sd > 0.0 else 0.0})
 		"swoop":   # four that dive, then peel away to the side
 			var g := _group(4, drop)
 			for i in 4:
@@ -847,10 +1267,22 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 				_spawn("heli", Vector2(clampf(x + sx, -HALF_W + 1.2, HALF_W - 1.2), top), "hover",
 					{"hold_y": _rng.randf_range(-5.0, -3.2), "side": signf(sx)})
 		"bomber":
-			_spawn("bomber", Vector2(x, top - 0.6), "bomber", {})
+			# D-728: it comes in over us: seen first half way up the screen, high
+			# up, and dives quickly to its place.
+			_spawn("bomber", Vector2(x, BOMBER_FROM_Y), "bomber", {"entering": true, "dive": BOMBER_DIVE, "heading": -PI * 0.5})
+		"drones":   # D-650: a loose swarm of six, from the top
+			for i in 6 + mini(loop(), 2):
+				_spawn("drone", Vector2(clampf(x + (i % 3 - 1) * 1.3 + _rng.randf_range(-0.3, 0.3), -HALF_W + 0.6, HALF_W - 0.6),
+					top - (i / 3) * 1.4 - (i % 3) * 0.5), "ram", {"speed": DRONE_SPEED, "heading": PI * 0.5})
+		"raider":   # D-650: from behind us, clear of the jet
+			var rx := x
+			if absf(rx - player_x) < 2.0:
+				rx = player_x + (2.2 if player_x < 0.0 else -2.2)
+			_spawn("raider", Vector2(clampf(rx, -HALF_W + 1.0, HALF_W - 1.0), HALF_H + 1.3 + 0.4), "raider",
+				{"heading": -PI * 0.5, "fire": 1.0})
 		"tanks":
 			for i in 3:
-				_spawn("tank", Vector2(clampf(x + (i - 1) * 1.1, -HALF_W + 0.8, HALF_W - 0.8), top - absf(i - 1) * 0.9), "ground", {})
+				_spawn("tank", Vector2(clampf(x + (i - 1) * 1.1, -HALF_W + 0.8, HALF_W - 0.8), top - absf(i - 1) * 0.9), "ground", {"x0": x})   # D-671: one x0, so the three steer together
 		"artillery":
 			_spawn("artillery", Vector2(x, top), "ground", {})
 		"gunboat":
@@ -860,23 +1292,33 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			var hp := int(float(b.hp) * (1.0 + 0.5 * loop()))
 			boss = _spawn(str(b.kind), Vector2(0.0, -HALF_H - float(b.half.y) - 0.5), "boss",
 				{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
-				"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5})
+				"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5,
+				"gun": b.gun, "reach": b.reach, "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
+				"gun_h": b.get("gun_h", 0.0), "side_h": b.get("side_h", 0.0),
+				"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", 0.0), "dodge": b.get("dodge", false)})
+			if b.has("mounts"):
+				boss.mounts = b.mounts
+				boss.main = b.main
+				boss.aims = []
+				for i in (b.mounts as Array).size():
+					(boss.aims as Array).append(PI * 0.5)
 			events.append(["boss_warning", str(b.kind)])
 
 
 func _rate() -> float:
-	return float(DIFFICULTIES[difficulty].rate) * (1.0 + 0.25 * loop()) * FIRE_BOOST
+	return float(DIFFICULTIES[difficulty].rate) * (1.0 + 0.25 * loop()) * FIRE_BOOST * float(stage_def().get("rate", 1.0))
 
 
 func _bullet_speed() -> float:
-	return float(DIFFICULTIES[difficulty].bullet) * (1.0 + 0.1 * loop()) * BULLET_BOOST
+	# D-721: 5 % faster, and 2 % more for every stage behind the jet.
+	return float(DIFFICULTIES[difficulty].bullet) * (1.0 + 0.1 * loop()) * BULLET_BOOST * BULLET_FASTER * (1.0 + BULLET_PER_STAGE * (stage - 1))
 
 
 ## D-580: an aircraft goes where its nose points. It turns towards `want`
 ## (rad) no faster than `rate` (rad/s) and flies on; `e.turn` is how hard it
 ## is turning, for the view to bank it by.
-const DIVE_OVAL := Vector2(3.3, 1.5)   # D-587: the oval's half width and half height (field units)
-const DIVE_TIME := 2.6               # D-583: s a fighter takes to corkscrew down into the fight (one full circle)
+const DIVE_TIME := 2.6               # D-583: s a fighter takes to come down into the fight
+const DIVE_TURN_TIME := 2.0          # D-602: the last of them are its half turn; before that it flies straight
 const HUNT_TURN := 1.9
 const BREAK_TURN := 3.6
 const CORK_TURN := 4.4
@@ -892,27 +1334,33 @@ func _fly(e: Dictionary, pos: Vector2, want: float, rate: float, dt: float) -> V
 
 
 func _move_enemies(dt: float) -> void:
-	var player := Vector2(player_x, PLAYER_Y)
+	var player := Vector2(player_x, player_y)
 	for e in enemies.duplicate():
 		e.t += dt
 		e.flash = maxf(0.0, e.flash - dt)
 		var pos: Vector2 = e.pos
 		var away: bool = e.entering and not e.boss   # still up in its dive: out of the fight
-		if away:
-			# D-583: it comes down from high above in a corkscrew: round in a
-			# circle as it drops (the view has its height), to where its attack starts.
-			# D-587: the circle is a wide oval across the top of the screen.
+		if away and e.path == "bomber":   # D-728
 			e.dive = float(e.dive) - dt
-			if float(e.spin) <= 0.0:   # D-588: one full turn, however long its dive is
-				e.spin = maxf(float(e.dive) + dt, 0.1)
-			var rate := TAU / float(e.spin)
-			e.c = float(e.c) + rate * dt
-			var oa := PI * 0.5 + float(e.side) * float(e.c)
-			var ov := Vector2(cos(oa) * DIVE_OVAL.x, sin(oa) * DIVE_OVAL.y) * rate
-			var was := float(e.heading)
-			e.heading = ov.angle()
-			e.turn = wrapf(float(e.heading) - was, -PI, PI) / maxf(dt, 0.0001)
-			pos += ov * dt
+			var bk := smoothstep(0.0, 1.0, 1.0 - float(e.dive) / BOMBER_DIVE)
+			pos.y = lerpf(BOMBER_FROM_Y, BOMBER_HOLD_Y, bk)
+			if float(e.dive) <= 0.0:
+				e.entering = false
+				e.dive = 0.0
+				e.phase = 1
+				e.t = 0.0
+		elif away:
+			# D-583: it comes down from high above (the view has its height) to
+			# where its attack starts.
+			# D-602: no circling: like any aircraft it goes where its nose
+			# points, at its own speed. Straight on overhead, then one steady
+			# half turn to its side that ends as it levels out.
+			e.dive = float(e.dive) - dt
+			e.turn = 0.0
+			if float(e.dive) < DIVE_TURN_TIME:
+				e.turn = -float(e.side) * PI / DIVE_TURN_TIME
+				e.heading = float(e.heading) + float(e.turn) * dt
+			pos += Vector2(cos(e.heading), sin(e.heading)) * float(e.speed) * dt
 			if float(e.dive) <= 0.0:
 				e.entering = false
 				e.t = 0.0
@@ -934,11 +1382,19 @@ func _move_enemies(dt: float) -> void:
 					elif e.phase == 1:
 						var lead := player + Vector2(player_vx * 0.4, 0.0)
 						pos = _fly(e, pos, (lead - pos).angle(), HUNT_TURN, dt)
-						if pos.distance_to(player) < 3.6 or pos.y > PLAYER_Y - 2.8 or e.t > 6.0:
+						if pos.distance_to(player) < 3.6 or pos.y > player_y - 2.8 or e.t > 6.0:
 							e.phase = 2
 							e.side = 1.0 if pos.x >= player_x else -1.0
 					else:
 						pos = _fly(e, pos, (-0.4 if float(e.side) > 0.0 else PI + 0.4), BREAK_TURN, dt)
+				"flank":
+					# D-612: in from the side to the middle of the field, then it hunts.
+					var mid := Vector2(0.0, FLANK_TO_Y)
+					pos = _fly(e, pos, (mid - pos).angle(), HUNT_TURN, dt)
+					if pos.distance_to(mid) < 1.2 or e.t > 6.0:
+						e.path = "hunt"
+						e.phase = 1
+						e.t = 0.0
 				"cork":
 					# D-580: a corkscrew: straight in, a hard full turn, on again, a
 					# full turn the other way.
@@ -960,7 +1416,7 @@ func _move_enemies(dt: float) -> void:
 					# Dives at the jet's side of the field, then turns away and climbs out.
 					if e.phase == 0:
 						pos = _fly(e, pos, PI * 0.5 - float(e.side) * 0.35, 2.0, dt)
-						if pos.y > PLAYER_Y - 5.1:
+						if pos.y > player_y - 5.1:
 							e.phase = 1
 					else:
 						e.heading -= float(e.side) * 2.4 * dt
@@ -982,10 +1438,50 @@ func _move_enemies(dt: float) -> void:
 						pos.y += 4.5 * dt
 					e.heading = (player - pos).angle()
 				"bomber":
-					pos.y += (2.4 if pos.y < -5.0 else 0.75) * dt
-					e.heading = PI * 0.5
+					# D-627: it flies the way we do. We catch it up (it comes down
+					# the screen to BOMBER_HOLD_Y), then it slowly flies on ahead
+					# and off the top.
+					if int(e.phase) == 0:
+						pos.y += clampf((BOMBER_HOLD_Y - pos.y) * 1.5, 0.4, 2.4) * dt
+						if pos.y >= BOMBER_HOLD_Y - 0.05:
+							e.phase = 1
+					else:
+						pos.y -= BOMBER_AHEAD * dt
+					e.heading = -PI * 0.5
+				"ram":
+					# D-650: it turns onto the jet as fast as it can and flies into it;
+					# past the jet it can not come round, and goes off the bottom.
+					var want: float = (player - pos).angle() if (alive and pos.y < player_y - 0.4) else float(e.heading)
+					pos = _fly(e, pos, want, DRONE_TURN, dt)
+				"rocket":   # D-698: straight on, the way it was fired
+					pos = _fly(e, pos, float(e.heading), 0.0, dt)
+				"raider":
+					# D-650: up from behind, past us, to RAIDER_HOLD_Y; there it sways
+					# and fires back for RAIDER_STAY, then flies on off the top.
+					if int(e.phase) == 0:
+						pos.y -= 3.4 * dt
+						if pos.y <= RAIDER_HOLD_Y:
+							e.phase = 1
+							e.t = 0.0
+					elif int(e.phase) == 1:
+						pos.x = clampf(pos.x + sin(float(e.t) * 0.9) * 0.9 * dt, -HALF_W + 1.0, HALF_W - 1.0)
+						if float(e.t) > RAIDER_STAY:
+							e.phase = 2
+					else:
+						pos.y -= 4.5 * dt
+					e.heading = -PI * 0.5
 				"ground":
 					pos.y += speed * dt
+					if e.kind == "tank":
+						# D-671: it drives: forward the way its hull points, swinging
+						# from side to side of straight down the screen (each tank
+						# in its own time), and away from the field's edge.
+						var want := PI * 0.5 + sin(float(e.t) * TANK_WEAVE + float(e.x0) * 2.3) * TANK_SWING
+						if absf(pos.x) > HALF_W - 1.4:
+							want = PI * 0.5 + signf(pos.x) * TANK_SWING
+						var turn := clampf(wrapf(want - float(e.heading), -PI, PI), -TANK_TURN * dt, TANK_TURN * dt)
+						e.heading = float(e.heading) + turn
+						pos += Vector2(cos(e.heading), sin(e.heading)) * TANK_SPEED * dt
 					if e.kind == "gunboat":
 						pos.y -= 0.5 * dt   # under way, so it stays in the fight a little longer
 				"boss":
@@ -993,19 +1489,26 @@ func _move_enemies(dt: float) -> void:
 					pos = e.pos
 		e.pos = pos
 		if e.path != "boss" and not away:
-			e.aim = (player - pos).angle()
+			var bearing := (player - pos).angle()
+			if e.kind == "artillery":   # D-702: its guns take time to come round
+				bearing = float(e.aim) + clampf(wrapf(bearing - float(e.aim), -PI, PI), -GUN_TURN * dt, GUN_TURN * dt)
+			e.aim = bearing
 			_enemy_fire(e, dt, player)
 		if not e.ground and not away and _kick_hit(pos, e.half) and not e.boss:   # or into a wingman
 			_hurt(e, 3)
 		# Flying into the jet.
-		if not e.ground and not away and alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \
+		var passing: bool = e.path == "raider" and int(e.phase) == 0   # D-650: coming up past us: it is not flown into
+		if not e.ground and not away and not passing and alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \
 				and absf(pos.x - player_x) < float(e.half.x) + PLAYER_BODY.x \
-				and absf(pos.y - PLAYER_Y) < float(e.half.y) + PLAYER_BODY.y:
+				and absf(pos.y - player_y) < float(e.half.y) + PLAYER_BODY.y:
 			if not e.boss:
 				_hurt(e, 3)
 			_player_hit(DMG_CRASH)
-		var gone: bool = pos.y > HALF_H + float(e.half.y) + 0.6 or absf(pos.x) > HALF_W + 3.0 \
-			or (pos.y < -HALF_H - 4.0 and e.t > 3.0)
+		# (D-609: a flight from the side starts further out than that.)
+		var gone: bool = (pos.y > HALF_H + float(e.half.y) + 0.6 and e.path != "raider") or (absf(pos.x) > HALF_W + 3.0 and e.t > 3.0) \
+			or (pos.y < -HALF_H - 4.0 and e.t > 3.0) \
+			or (e.path == "bomber" and int(e.phase) == 1 and pos.y < -HALF_H - float(e.half.y) - 0.6) \
+			or (e.path == "raider" and int(e.phase) == 2 and pos.y < -HALF_H - float(e.half.y) - 0.6)
 		if gone and not e.boss and enemies.has(e):
 			enemies.erase(e)
 			events.append(["enemy_gone", e.id])
@@ -1018,9 +1521,9 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 	var pos: Vector2 = e.pos
 	# Nothing fires from off screen (above it, or to the side of the slice
 	# the player sees), or from so low that it can't be dodged.
-	if pos.y < -HALF_H + 0.3 or pos.y > FIRE_LOW or absf(pos.x - view_x) > VIEW_HALF + 0.2:
+	if pos.y < -HALF_H + 0.3 or pos.y > minf(FIRE_LOW, player_y - FIRE_BEHIND) or absf(pos.x - view_x) > view_half + 0.2:
 		return
-	e.fire -= dt * _rate()
+	e.fire -= dt * _rate() * (ELITE_RATE if e.get("elite", false) else 1.0)
 	if e.fire > 0.0:
 		return
 	match e.kind:
@@ -1034,28 +1537,45 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 				else:
 					e.fire = 0.12
 			else:
-				e.fire = 3.2 if e.path != "cork" else 2.6   # D-590: they all keep at it (the V flights and swoops fired once)
-				if _rng.randf() < 0.7 + 0.15 * loop():
+				e.fire = 2.4 if e.path != "cork" else 2.0   # D-590: they all keep at it; D-609: more often (3.2, 2.6)
+				if _rng.randf() < 0.85 + 0.15 * loop():
 					_aimed(pos + Vector2.from_angle(float(e.heading)) * 0.55, player, 5.2)   # from its nose (D-598)
 		"heli":
 			e.burst = (int(e.burst) + 1) % 3
 			e.fire = 1.7 if e.burst == 0 else 0.22
 			_aimed(_gun(pos, player, 0.8), player, 5.0)   # its chin gun
 		"bomber":
-			e.fire = 1.6
-			# a gun in each wing and one in the nose
-			for g in [[-0.3, Vector2(-0.62, 0.25)], [0.0, Vector2(0.0, 0.8)], [0.3, Vector2(0.62, 0.25)]]:
+			e.fire = 1.4
+			# a gun in each wing and one in the tail (D-609: and two more in the wings; D-627: it flies away from us)
+			for g in [[-0.55, Vector2(-0.95, 0.15)], [-0.28, Vector2(-0.62, 0.25)], [0.0, Vector2(0.0, 0.8)],
+					[0.28, Vector2(0.62, 0.25)], [0.55, Vector2(0.95, 0.15)]]:
 				_bullet(pos + (g[1] as Vector2), Vector2.from_angle((player - pos).angle() + float(g[0])) * 4.2, "ball")
+		"drone":
+			e.fire = 10.0   # it has no gun
+		"raider":
+			# D-650: its two turrets fire back at the jet: bursts of four from each.
+			if int(e.phase) != 1:
+				e.fire = 0.3
+			else:
+				e.burst = (int(e.burst) + 1) % 4
+				e.fire = 1.5 if int(e.burst) == 0 else 0.16
+				for g in RAIDER_GUNS:
+					_aimed(_gun(pos + (g as Vector2), player, 0.3), player, 5.4)
 		"tank":
-			e.fire = 2.4
-			_aimed(_gun(pos, player, 0.6), player, 4.6)   # the end of its barrel
+			e.fire = 2.2
+			_aimed(_gun(pos, player, 0.6), player, SHELL_SPEED, "shell")   # the end of its barrel (D-614: a shell)
 		"artillery":
-			e.fire = 2.8
-			_aimed(_gun(pos, player, 0.65), player, 3.4, "shell")
+			e.fire = 1.9   # D-614: more often (2.8), two at a time, faster (3.4)
+			# D-702: it fires where its guns point, which may not be at the jet yet.
+			var bore := Vector2.from_angle(float(e.aim))
+			var muzzle := pos + bore * 0.9   # D-651: the new gun's barrels are longer
+			if (player - muzzle).y >= 1.0 and bore.y > 0.2:
+				for a in [-0.11, 0.11]:
+					_bullet(muzzle, Vector2.from_angle(float(e.aim) + a) * SHELL_SPEED, "shell")
 		"gunboat":
 			e.fire = 1.5
 			# its two turrets (where the view mounts them: TURRETS)
-			_aimed(_gun(pos + Vector2(0, -0.72), player, 0.42), player, 4.8)
+			_aimed(_gun(pos + Vector2(0, -0.72), player, 0.42), player, SHELL_SPEED, "shell")   # D-614: its main gun fires shells
 			if int(e.burst) % 2 == 0:
 				_aimed(_gun(pos + Vector2(0, 1.02), player, 0.34), player, 4.0)
 			e.burst = int(e.burst) + 1
@@ -1079,9 +1599,39 @@ func _bullet(pos: Vector2, vel: Vector2, kind: String = "ball") -> void:
 	events.append(["enemy_fire", pos, kind])
 
 
+## Where a boss's fire comes from: the tips of its main turret's barrels (D-611).
+func boss_mouth() -> Vector2:
+	if boss.is_empty():
+		return Vector2.ZERO
+	return _mouth_of(boss)
+
+
+## D-613: the end of barrel `lat` (-1, 0, 1) of a boss's turret `i`, as it points.
+func _tip(e: Dictionary, i: int, lat: float = 0.0) -> Vector2:
+	var m: Array = e.mounts[i]
+	var dir := Vector2.from_angle(float(e.aims[i]))
+	return (e.pos as Vector2) + (m[0] as Vector2) + dir * float(m[1]) + dir.orthogonal() * float(m[2]) * lat
+
+
+func _mouth_of(e: Dictionary) -> Vector2:
+	if e.has("mounts"):
+		return _tip(e, int(e.main))
+	var dir := Vector2.from_angle(float(e.aim))
+	return _mount(e, e.get("gun", Vector2.ZERO), dir * float(e.get("reach", 0.0)) + Vector2(-dir.y, dir.x) * float(e.get("gun_side", 0.0)),
+		float(e.get("gun_h", 0.0)))
+
+
+## D-704: the muzzle of one of the robot's vulcan cannons (`s`: -1 or 1), when it points along `a`.
+func _vulcan(e: Dictionary, s: float, a: float) -> Vector2:
+	var dir := Vector2.from_angle(a)
+	var sg: Vector2 = e.gside
+	return _mount(e, e.get("gun", Vector2.ZERO), dir * float(e.side_reach) + Vector2(-dir.y, dir.x) * sg.x * s, float(e.get("side_h", 0.0)))
+
+
 ## The boss comes down to its line, then sways across it and works through
-## its attacks: aimed fans, a wide fan of slow balls, and straight streams
-## with gaps to sit in. Below half health everything comes faster.
+## its attacks: aimed fans, a wide fan of slow balls, straight streams with
+## gaps to sit in, and (D-609) a spiral of balls and a beam straight down
+## the screen, which charges first. Below half health everything comes faster.
 func _move_boss(e: Dictionary, dt: float) -> void:
 	var pos: Vector2 = e.pos
 	if e.entering:
@@ -1093,38 +1643,212 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			events.append(["boss_ready"])
 		e.pos = pos
 		return
-	pos.x = sin(e.t * 0.55) * float(e.sway) * XS
+	var was := pos.x
+	# D-710: it holds its course for the first BOSS_STRAIGHT s of the fight, then eases into its swaying.
+	var st := maxf(0.0, float(e.t) - BOSS_STRAIGHT)
+	pos.x = sin(st * 0.55) * float(e.sway) * XS * smoothstep(0.0, 2.5, st)
+	if e.ground:   # D-678, D-703: it steers the way it goes over the ground (it was the view's)
+		var want := clampf(atan2((pos.x - was) / maxf(dt, 0.0001), maxf(speed, 1.2)), -BOSS_STEER, BOSS_STEER)
+		e["steer"] = lerpf(float(e.get("steer", 0.0)), want, minf(1.0, dt * 3.0))
 	if not e.ground:
 		pos.y = float(e.hold_y) + sin(e.t * 0.9) * 0.6
+	var player := Vector2(player_x, player_y)
+	if e.get("dodge", false):
+		# D-733: the gunship does not sway: it side-slips, quickly, out of the
+		# jet's line of fire, to one side and the other, its nose on the jet all
+		# the time. Still while its beam is on.
+		pos.x = was
+		e["dodge_t"] = float(e.get("dodge_t", 0.0)) - dt
+		if st > 0.0 and int(e.beam) == 0 and float(e.dodge_t) <= 0.0:
+			var side := (1.0 if pos.x >= player_x else -1.0) if absf(pos.x - player_x) < DODGE_NEAR else (1.0 if _rng.randf() < 0.5 else -1.0)
+			var to := player_x + side * _rng.randf_range(DODGE_MIN, DODGE_MAX)
+			if absf(to) > HALF_W - DODGE_EDGE:   # no room that side: the other
+				to = player_x - side * _rng.randf_range(DODGE_MIN, DODGE_MAX)
+			e["dodge_x"] = clampf(to, -HALF_W + DODGE_EDGE, HALF_W - DODGE_EDGE)
+			e["dodge_t"] = _rng.randf_range(DODGE_EVERY.x, DODGE_EVERY.y) * (1.0 if e.hp > int(e.max_hp) / 2 else 0.7)
+		if int(e.beam) == 0:
+			pos.x = lerpf(was, float(e.get("dodge_x", was)), 1.0 - exp(-DODGE_RATE * dt))
+		e["bank"] = lerpf(float(e.get("bank", 0.0)), clampf((pos.x - was) / maxf(dt, 0.0001) / 9.0, -1.0, 1.0), minf(1.0, dt * 8.0))
+		var nose: float = PI * 0.5 if int(e.beam) > 0 else (player - pos).angle()
+		e.heading = float(e.heading) + clampf(wrapf(nose - float(e.heading), -PI, PI), -DODGE_TURN * dt, DODGE_TURN * dt)
 	e.pos = pos
-	var player := Vector2(player_x, PLAYER_Y)
-	e.aim = (player - pos).angle()
+	# Its turrets follow the jet (D-611: the main one from where it stands);
+	# for the beam they point straight down the screen.
+	var bearing: float = PI * 0.5 if int(e.beam) > 0 else (player - _mount(e, e.get("gun", Vector2.ZERO), Vector2.ZERO, float(e.get("gun_h", 0.0)))).angle()
+	if float(e.get("aim_t", 0.0)) > 0.0:   # D-704: held on what an attack points it at
+		e["aim_t"] = float(e.aim_t) - dt
+		bearing = float(e.aim_to)
+	if float(e.get("aim_rate", 0.0)) > 0.0:   # ... and it takes time to come round
+		var most := float(e.aim_rate) * dt
+		bearing = float(e.aim) + clampf(wrapf(bearing - float(e.aim), -PI, PI), -most, most)
+	if e.get("dodge", false):   # D-733: its guns are fixed: they point where its nose does
+		bearing = float(e.heading)
+	e.aim = bearing
 	if state != State.PLAY or not alive:
 		return
 	var rage := 1.0 if e.hp > int(e.max_hp) / 2 else 1.45
+	var attacks: Array = e.get("attacks", [0, 1, 2, 3, 4])
+	var attack: int = attacks[int(e.phase) % attacks.size()]
+	if e.has("mounts"):
+		# D-613: each turret follows the jet from where it stands; for the
+		# spiral the main one spins instead, quickly.
+		for i in (e.mounts as Array).size():
+			e.aims[i] = (player - (pos + (e.mounts[i][0] as Vector2))).angle()
+		if attack == 3:
+			e.spiral = wrapf(float(e.spiral) + SPIRAL_SPIN * rage * dt, 0.0, TAU)
+			e.aims[int(e.main)] = float(e.spiral)
+		else:
+			e.spiral = float(e.aims[int(e.main)])   # it starts its spin from where it points
+	var mouth: Vector2 = _mouth_of(e)
+	# D-609: the beam: `beam` 1 while it charges (it shows where it will be),
+	# 2 while it burns, straight down from the boss, which keeps swaying.
+	if int(e.beam) > 0:
+		e.beam_t = float(e.beam_t) - dt
+		if int(e.beam) == 2 and alt > 0.9 and absf(player_x - mouth.x) < BEAM_HALF + PLAYER_HIT.x:
+			_player_hit(DMG_SHELL)
+		if float(e.beam_t) <= 0.0:
+			if int(e.beam) == 1:
+				e.beam = 2
+				e.beam_t = BEAM_TIME
+				events.append(["boss_beam", mouth])
+			else:
+				e.beam = 0
+				e.phase = int(e.phase) + 1
+				e.fire = 0.9
+				events.append(["boss_beam_end"])
+		return
 	e.fire -= dt * _rate() * rage
 	if e.fire > 0.0:
 		return
-	var mouth: Vector2 = pos + Vector2(0.0, float(e.half.y) * 0.55)
-	var hx: float = float(e.half.x)
-	match int(e.phase) % 3:
+	match attack:
+		5:   # D-613: a salvo: three shells from each bow turret, one from each barrel
+			for i in [0, 1]:
+				for lat in [-1.0, 0.0, 1.0]:
+					_bullet(_tip(e, i, lat), Vector2.from_angle(float(e.aims[i]) + lat * 0.1) * SHELL_SPEED, "shell")
+			e.fire = 1.3
+		6:   # D-613: the small turrets: fast, small, aimed
+			for i in [3, 4]:
+				_bullet(_tip(e, i), Vector2.from_angle(float(e.aims[i])) * 5.8, "ball")
+			e.fire = 0.16
+		7:   # D-613: the aft turret: long bursts, three abreast
+			for lat in [-1.0, 0.0, 1.0]:
+				_bullet(_tip(e, int(e.main), lat), Vector2.from_angle(float(e.aims[int(e.main)])) * 5.0, "ball")
+			e.fire = 0.75 if (int(e.burst) + 1) % 6 == 0 else 0.11
+		3 when e.has("mounts"):   # D-613: the spiral is the aft turret spinning as it fires (one barrel)
+			_bullet(mouth, Vector2.from_angle(float(e.spiral)) * 3.6, "ball")
+			if difficulty == "hard":   # D-659: a second arm, opposite
+				_bullet(mouth, Vector2.from_angle(float(e.spiral) + PI) * 3.6, "ball")
+			e.fire = 0.085
+		3:   # D-609: a spiral: arms of balls that turn as they are laid
+			var arms := 2 if rage <= 1.0 else 3
+			if difficulty == "hard":   # D-659
+				arms *= 2
+			e.spiral = float(e.spiral) + SPIRAL_STEP
+			for i in arms:
+				_bullet(mouth, Vector2.from_angle(float(e.spiral) + TAU * i / arms) * 3.6, "ball")
+			e.fire = 0.17   # D-612: half as many (was 0.085, 44 shots)
+		10:   # D-704: the vulcans: a quick sweep from left to right, a short pause, and back
+			var i := int(e.burst)
+			var back := i >= SWEEP_SHOTS
+			var k := float(i % SWEEP_SHOTS) / float(SWEEP_SHOTS - 1)
+			var a := PI * 0.5 + lerpf(SWEEP_ARC, -SWEEP_ARC, 1.0 - k if back else k)
+			e["aim_to"] = a
+			e["aim_t"] = 0.5
+			if i == 0 and absf(wrapf(a - float(e.aim), -PI, PI)) > 0.15:
+				e.fire = 0.05   # it comes round to where the sweep starts first
+				return
+			_bullet(_vulcan(e, 1.0 if i % 2 == 0 else -1.0, a), Vector2.from_angle(a) * 5.4, "ball")
+			e.fire = SWEEP_PAUSE if i == SWEEP_SHOTS - 1 else 0.075
+		11:   # D-704: both vulcans at the jet, in a long burst
+			for s in [-1.0, 1.0]:
+				var from := _vulcan(e, s, float(e.aim))
+				if (player - from).y >= 1.0:
+					_bullet(from, Vector2.from_angle((player - from).angle() + _rng.randf_range(-0.05, 0.05)) * 5.8, "ball")
+			e.fire = 0.13
+		8:   # D-698: rockets, one at a time from each pod in turn, at where the jet is
+			var pod := 1.0 if int(e.burst) % 2 == 0 else -1.0
+			var from := _pod_of(e, pod)
+			_launch_rocket(from, (player - from).angle())
+			e.fire = 0.5
+		9:   # D-698: a salvo: three from each pod, fanned out
+			for pod in [-1.0, 1.0]:
+				for a in [-0.3, 0.0, 0.3]:
+					_launch_rocket(_pod_of(e, pod), float(e.aim) + a + pod * 0.12)
+			e.fire = 1.7
+		4:   # D-609: the beam
+			e.beam = 1
+			e.aim = PI * 0.5
+			mouth = _mouth_of(e)
+			e.beam_t = BEAM_CHARGE / rage
+			events.append(["boss_charge", mouth])
+			return
 		0:   # aimed fans
 			for a in [-0.22, 0.0, 0.22]:
 				_bullet(mouth, Vector2.from_angle((player - mouth).angle() + a) * 5.0, "ball")
 			e.fire = 0.75
 		1:   # a wide, slow fan
 			for i in 9:
-				_bullet(mouth, Vector2.from_angle(PI * 0.5 + (i - 4) * 0.2 + sin(e.t) * 0.08) * 3.3, "shell")
+				_bullet(mouth, Vector2.from_angle(PI * 0.5 + (i - 4) * 0.2 + sin(e.t) * 0.08) * (SHELL_SPEED - 0.4), "shell")
 			e.fire = 1.5
 		2:   # streams straight down from the side guns
-			for sx in [-hx * 0.8, hx * 0.8]:
-				_bullet(pos + Vector2(sx, float(e.half.y) * 0.3), Vector2(0.0, 5.6), "ball")
+			var sg: Vector2 = e.get("gside", Vector2(float(e.half.x) * 0.8, float(e.half.y) * 0.3))
+			for sx in [-1.0, 1.0]:   # D-611: from the side turrets' tips, as they point
+				var base := _mount(e, Vector2(sg.x * sx, sg.y), Vector2.ZERO, float(e.get("side_h", 0.0)))
+				_bullet(_mount(e, Vector2(sg.x * sx, sg.y), (player - base).normalized() * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0))),
+					Vector2(0.0, 5.6), "ball")
 			e.fire = 0.3
 	e.burst = int(e.burst) + 1
-	if int(e.burst) >= [5, 3, 12][int(e.phase) % 3]:
+	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12][attack]:
 		e.burst = 0
 		e.phase = int(e.phase) + 1
 		e.fire += 0.9
+
+
+## D-698: the mouth of one of the desert turret's two launcher pods (`pod`:
+## -1 or 1), as the turret points.
+const POD_OUT := 0.94          # each pod, from the turret's middle
+const POD_REACH := 0.7         # ... and its tubes' mouths, ahead of it
+const ROCKET_SPEED := 5.2
+const SWEEP_SHOTS := 13        # D-704: in each sweep of the vulcans
+const SWEEP_ARC := 0.85        # rad, each side of straight down
+const SWEEP_PAUSE := 0.55      # s between the sweep and the one back
+const GUN_TURN := 1.1          # D-702: rad/s: how fast an artillery turret turns
+
+
+func _pod_of(e: Dictionary, pod: float) -> Vector2:
+	var dir := Vector2.from_angle(float(e.aim))
+	return _mount(e, e.get("gun", Vector2.ZERO), dir * POD_REACH + Vector2(-dir.y, dir.x) * POD_OUT * pod, float(e.get("gun_h", 0.0)))
+
+
+## D-703: where on the field a point of a ground boss is seen. `local`: on
+## its hull (it turns with the hull as the boss steers); `out`: from there,
+## as a turret points; `h`: how high above the ground. The view looks down a
+## slope from below the field, so what stands high on a hull is seen further
+## up the screen than the ground under it: shots left from under the muzzles.
+const EYE := Vector2(0.0, 12.0)    # the view's camera, over the field (game.gd: CAM_Z)
+const EYE_HEIGHT := 34.0           # ... and above it (CAM_HEIGHT)
+const DODGE_NEAR := 1.8            # D-733: the jet is in line with it within this: it slips away from it
+const DODGE_MIN := 2.2             # how far to the side of the jet it goes...
+const DODGE_MAX := 4.0
+const DODGE_EDGE := 2.0            # ... but no nearer the field's edge than this
+const DODGE_EVERY := Vector2(1.0, 2.0)   # s between two side-slips (less when it is half shot)
+const DODGE_RATE := 3.2            # how quickly it gets there
+const DODGE_TURN := 2.2            # rad/s its nose comes round
+const BOSS_STRAIGHT := 5.0         # D-710
+const BOSS_STEER := 0.45           # D-678: rad, the most a ground boss turns off straight ahead
+
+
+func _mount(e: Dictionary, local: Vector2, out: Vector2, h: float) -> Vector2:
+	if e.get("dodge", false):   # D-733: it turns: so does everything on it
+		local = local.rotated(float(e.heading) - PI * 0.5)
+	if h <= 0.0:
+		return (e.pos as Vector2) + local + out
+	return EYE + ((e.pos as Vector2) - EYE + local.rotated(float(e.get("steer", 0.0))) + out) / (1.0 - h / EYE_HEIGHT)
+
+
+func _launch_rocket(from: Vector2, heading: float) -> void:
+	_spawn("rocket", from, "rocket", {"heading": heading, "speed": ROCKET_SPEED * _bullet_speed()})
+	events.append(["enemy_fire", from, "rocket"])
 
 
 ## A wingman in the way of something at `p` (half size `half`) is shot down (D-573).
@@ -1132,8 +1856,15 @@ func _kick_hit(p: Vector2, half: Vector2) -> bool:
 	if god or not alive or alt < 0.9 or roll_t > 0.0 or state != State.PLAY:
 		return false
 	for i in 2:
-		var at := Vector2(player_x + SIDEKICK_X * (i * 2 - 1), PLAYER_Y + SIDEKICK_Y)
+		var at := Vector2(player_x + SIDEKICK_X * (i * 2 - 1), player_y + SIDEKICK_Y)
 		if kicks[i] and absf(p.x - at.x) < SIDEKICK_HIT + half.x and absf(p.y - at.y) < SIDEKICK_HIT + half.y:
+			if _kick_safe[i] > 0.0:
+				return true   # (it stops the thing all the same)
+			kick_hp[i] = int(kick_hp[i]) - 1
+			_kick_safe[i] = KICK_SAFE
+			if int(kick_hp[i]) > 0:   # D-658
+				events.append(["kick_hit", at, i, int(kick_hp[i])])
+				return true
 			kicks[i] = false
 			events.append(["kick_dead", at, i])
 			return true
@@ -1150,7 +1881,14 @@ func _move_bullets(dt: float) -> void:
 			continue
 		if _kick_hit(p, Vector2(float(b.r), float(b.r))):
 			continue
-		if can_hit and absf(p.x - player_x) < PLAYER_HIT.x + float(b.r) and absf(p.y - PLAYER_Y) < PLAYER_HIT.y + float(b.r):
+		# D-659: a rolling jet throws back what reaches it.
+		# D-680: straight back the way it came, twice as fast (it was aimed at
+		# the nearest enemy, at a shot's speed).
+		if alive and roll_t > 0.0 and alt > 0.9 and p.distance_to(Vector2(player_x, player_y)) < ROLL_REFLECT + float(b.r):   # D-691: a big one is caught by its edge
+			shots.append({"id": _id(), "pos": p, "vel": -(b.vel as Vector2) * REFLECT_SPEED, "dmg": REFLECT_DMG * (2 if b.kind == "shell" else 1), "back": true, "of": b.kind})   # D-691: it is still what it was
+			events.append(["reflect", p])
+			continue
+		if can_hit and absf(p.x - player_x) < PLAYER_HIT.x + float(b.r) and absf(p.y - player_y) < PLAYER_HIT.y + float(b.r):
 			_player_hit(DMG_SHELL if b.kind == "shell" else DMG_BULLET)
 			can_hit = false
 			continue
@@ -1172,7 +1910,7 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 		var lost := shield_cap
 		shield_cap = mini(shield_cap, int(ceil(shield - 0.0001)))
 		safe_t = HIT_SAFE
-		events.append(["player_hit", Vector2(player_x, PLAYER_Y), amount, lost - shield_cap])
+		events.append(["player_hit", Vector2(player_x, player_y), amount, lost - shield_cap])
 		return
 	shield = 0.0
 	shield_cap = 0
@@ -1187,25 +1925,32 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 	roll_t = 0.0
 	bombs = maxi(bombs, START_BOMBS)
 	medal_chain = 0
-	events.append(["player_dead", Vector2(player_x, PLAYER_Y)])
+	events.append(["player_dead", Vector2(player_x, player_y)])
 	for b in bullets:
 		events.append(["bullet_pop", b.pos])
 	bullets.clear()
 
 
 # --- landing -----------------------------------------------------------------------------
+## Where across the field the zone's landing spot is.
+func land_x() -> float:
+	return carrier_x + float(ZONE_LAND[zone].x)
+
+
 func _touch_down() -> void:
-	var off := absf(player_x - carrier_x)
+	var off := absf(player_x - land_x())
 	landing = "perfect" if off <= LAND_PERFECT else ("good" if off <= LAND_GOOD else ("rough" if off <= DECK_HALF else "miss"))
-	if landing == "miss":
-		player_x = carrier_x + signf(player_x - carrier_x) * DECK_HALF * 0.6   # waved round onto the deck
+	if _waved:
+		landing = "miss"
+	elif landing == "miss":
+		player_x = land_x() + signf(player_x - land_x()) * DECK_HALF * 0.6   # waved round onto the deck
 	tally = {"landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs,
 		"bomb_bonus": bombs * BOMB_BONUS, "kills": stage_kills, "medals": stage_medals}
 	score += int(tally.landing_bonus) + int(tally.bomb_bonus)
 	alt = 0.0
 	speed = 0.0
-	scroll = zone_s
-	carrier_y = PLAYER_Y
+	scroll = zone_s - float(ZONE_LAND[zone].y)
+	_taxi_x0 = player_x
 	_shield_up()   # D-592: a shield level back for coming home
 	_set_state(State.LANDED)
 	events.append(["landed", landing, tally])
@@ -1221,7 +1966,7 @@ func debug_boss() -> void:
 			enemies.erase(e)
 			events.append(["enemy_gone", e.id])
 	_groups.clear()
-	var waves: Array = stage_def().waves
+	var waves: Array = stage_waves()
 	_wave_i = waves.size() - 1
 	_stage_t = float(waves[_wave_i][0])
 
@@ -1248,13 +1993,13 @@ func _id() -> int:
 func auto_dir() -> int:
 	var want := 0.0
 	if state == State.LANDING:
-		want = carrier_x
+		want = land_x()
 	elif not pickups.is_empty():
 		want = float(pickups[0].pos.x)
 	else:
 		var low := -99.0
 		for e in enemies:
-			if float(e.pos.y) > low and float(e.pos.y) < PLAYER_Y - 2.6 and float(e.pos.y) > -HALF_H:
+			if float(e.pos.y) > low and float(e.pos.y) < player_y - 2.6 and float(e.pos.y) > -HALF_H:
 				low = float(e.pos.y)
 				want = float(e.pos.x)
 	var best_x := player_x
@@ -1266,11 +2011,11 @@ func auto_dir() -> int:
 			var v: Vector2 = b.vel
 			if v.y < 0.5:
 				continue
-			var t: float = (PLAYER_Y - float(b.pos.y)) / v.y
+			var t: float = (player_y - float(b.pos.y)) / v.y
 			if t >= 0.0 and t < 1.3 and absf(float(b.pos.x) + v.x * t - cx) < 0.65:
 				cost += 10.0 * (1.5 - t)
 		for e in enemies:
-			if not e.ground and absf(float(e.pos.y) - PLAYER_Y) < 3.0 and absf(float(e.pos.x) - cx) < 1.1:
+			if not e.ground and absf(float(e.pos.y) - player_y) < 3.0 and absf(float(e.pos.x) - cx) < 1.1:
 				cost += 8.0
 		if cost < best:
 			best = cost

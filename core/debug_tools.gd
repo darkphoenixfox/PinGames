@@ -2,8 +2,10 @@
 ## debug builds (any run through the Godot binary / scripts; exported release
 ## builds ignore them, so cabinets are unaffected).
 ##   P  pause / resume the whole game (shows PAUSED on the TABLE)
-##   I  input monitor: live action states + focus on the TABLE, and a log of
-##      every press/release/focus change in user://input_log.txt (D-069)
+##   M  input monitor: live action states + focus on the TABLE, and a log of
+##      every press/release/focus change in user://input_log.txt (D-069; was I)
+##   I  game-specific "items" (D-669): one of each power-up at once
+##      (Redline Zero, Tilt Breaker)
 ##   C  game-specific "clear the level" (Tilt Breaker: instant level complete)
 ##   U  game-specific: Tilt Breaker drops the next power-up capsule over the ship
 ##   O  game-specific "officer" (Turbo Run: a police car comes from behind, D-138)
@@ -70,8 +72,12 @@ func _input(event: InputEvent) -> void:
 			if not get_tree().paused:
 				debug_action.emit(&"fire_line")
 			get_viewport().set_input_as_handled()
-		KEY_I:
+		KEY_M:
 			toggle_monitor()
+			get_viewport().set_input_as_handled()
+		KEY_I:   # D-669
+			if not get_tree().paused:
+				debug_action.emit(&"all_powerups")
 			get_viewport().set_input_as_handled()
 		KEY_U:
 			if not get_tree().paused:
@@ -102,9 +108,17 @@ func toggle_monitor() -> void:
 	Screens.table.add_child(_monitor)
 
 
+var _last_us := 0
+
+
 func _process(delta: float) -> void:
 	# --log-spikes (?log-spikes on the web): log frames slower than 80 ms, to
 	# find first-time stalls (shader compiles, uploads) (D-178).
+	# D-666: by the clock, not `delta`: the engine caps that, so every stall read as 133 ms.
+	var now_us := Time.get_ticks_usec()
+	if _last_us > 0:
+		delta = maxf(delta, (now_us - _last_us) / 1000000.0)
+	_last_us = now_us
 	if _log_spikes and delta > 0.08:
 		# Script time of the previous frame: low = the time went to rendering
 		# (shader compiles, texture uploads), high = to game code.

@@ -67,6 +67,8 @@ const POWERUP_COLORS := {"T": Color(0.3, 0.55, 1.0), "P": Color(1.0, 0.25, 0.2),
 const ATOM_ICON := preload("res://assets/textures/breakout/pu_atom.png")   # D-326
 const MUSIC := "res://assets/audio/music/breakout/tilt_breaker_original.ogg"   # D-318: the director's own (was n-Dimensions)
 const MUSIC_2 := "res://assets/audio/music/breakout/tilt_breaker_2_original.ogg"   # D-362: the director's, for levels 11-20
+const MUSIC_B := "res://assets/audio/music/breakout/tilt_breaker_3.ogg"   # D-667: the director's second song for levels 1-10: it follows the first
+const MUSIC_BOSS := "res://assets/audio/music/breakout/tilt_breaker_boss.ogg"   # D-667: the director's, for the boss levels
 const MUSIC_ATTRACT := "res://assets/audio/music/breakout/dead_ship_attract.ogg"  # D-082
 const MUSIC_GAME_OVER := "res://assets/audio/music/breakout/earths_end.ogg"   # D-320: the director's, after the last life
 const ION_SHADER = preload("res://games/breakout/shaders/ion_beam.gdshader")
@@ -197,10 +199,12 @@ const SOUNDS := {
 		 {"f": [1047.0, 1047.0], "t": 0.06, "w": "pulse25", "v": 0.22, "env": "hold"},
 		 {"f": [1568.0, 1568.0], "t": 0.35, "w": "pulse25", "v": 0.24, "vib": [8.0, 0.3]}],
 		[{"f": [262.0, 262.0], "t": 0.53, "w": "triangle", "v": 0.3}]], "echo": ECHO},
-	"tb_ion": {"voices": [
-		[{"f": [90.0, 60.0], "t": 0.7, "w": "saw", "v": 0.3, "lp": 0.3, "vib": [30.0, 0.8]}],
-		[{"f": [2400.0, 600.0], "t": 0.5, "w": "lfsr", "v": 0.18, "lp": 0.2}],
-		[{"f": [1200.0, 1200.0], "t": 0.5, "w": "sine", "v": 0.15, "vib": [45.0, 2.0]}]], "echo": [0.1, 0.35, 0.55]},
+	"tb_ion": {"voices": [   # D-655: the beam's body: a crack, a heavy burn, a hiss dying away (a big-gun recording goes with it)
+		[{"f": [4200.0, 300.0], "t": 0.09, "w": "noise", "v": 0.34, "lp": 0.7}],
+		[{"f": [70.0, 46.0], "t": 0.85, "w": "saw", "v": 0.36, "lp": 0.45, "a": 0.02, "vib": [34.0, 0.6]}],
+		[{"f": [1500.0, 500.0], "t": 0.8, "w": "noise", "v": 0.22, "lp": 0.4, "a": 0.02}],
+		[{"f": [990.0, 660.0], "t": 0.7, "w": "pulse25", "v": 0.09, "vib": [48.0, 1.2]}]],
+		"echo": [0.1, 0.35, 0.5], "reverb": [1.0, 0.3]},
 	"tb_shield_break": {"voices": [
 		[{"f": [700.0, 200.0], "t": 0.35, "w": "triangle", "v": 0.35, "vib": [25.0, 1.0]}],
 		[{"f": [4000.0, 900.0], "t": 0.25, "w": "noise", "v": 0.15, "lp": 0.3}]], "echo": ECHO},
@@ -303,6 +307,11 @@ func start(_players: int) -> void:
 	Screens.want_side_panels(true, load("res://assets/textures/breakout/circuit_blue.png"), self)
 	for s in SOUNDS:
 		Audio.register_sfx(s, Synth.make(SOUNDS[s]))
+	# D-655: the director's recordings from Redline Zero, where the built sounds were weak.
+	Audio.register_sfx("tb_ion_gun", load("res://assets/audio/sfx/shmup/shot.ogg"))
+	Audio.register_sfx("tb_low_power", load("res://assets/audio/sfx/shmup/powerdown.ogg"))
+	for i in 3:
+		Audio.register_sfx("tb_enemy_die_%d" % (i + 1), load("res://assets/audio/sfx/shmup/boom_%d.ogg" % (i + 1)))
 	sim = Sim.new()
 	sim.setup(int(Config.get_value("operator", "balls_per_game")), _start_difficulty())
 	if Config.cli.has("tb-level"):  # dev: start at level N
@@ -318,7 +327,7 @@ func start(_players: int) -> void:
 	if Config.cli.has("tb-2p"):   # dev: a 2-player game (D-286)
 		_go_two()
 	if Config.cli.has("tb-skip-intro"):  # dev: straight into play
-		Audio.play_music(_level_music())
+		_play_level_music()
 		_enter_play()
 	else:
 		_enter_attract()
@@ -394,6 +403,7 @@ func on_action(action: StringName, pressed: bool) -> void:
 func _process(delta: float) -> void:
 	if sim == null:
 		return
+	_music_tick(delta)
 	_phase_t += delta
 	if _phase == "attract":
 		_attract(delta)
@@ -616,7 +626,7 @@ func _handle_events() -> void:
 					(_boss_nodes.charge as CPUParticles3D).restart()
 					(_boss_nodes.charge as CPUParticles3D).emitting = true
 			"boss_fire":
-				_sfx("tb_ion")
+				_ion_sound(0.5)
 				_boss_charge_t = 0.0
 				_lights.pulse(BackglassLights.SHOTS, 0.8, 12.0)
 				if _boss_nodes.has("charge"):
@@ -681,7 +691,7 @@ func _handle_events() -> void:
 				_sfx("tb_shield_break")
 				_explode_brick(Vector3(rb.x, 0.3, rb.y), Color(1.0, 0.25, 0.2), 1.1)
 			"ray_hit":
-				_sfx("tb_ion")
+				_ion_sound(0.5)
 			"missile_blast":   # D-327: the 3x3-brick blast
 				var mp: Vector2 = e[1][0]
 				_sfx("tb_explode")
@@ -745,7 +755,9 @@ func _handle_events() -> void:
 				_remove_enemy_node(e[1][0])
 				var ep: Vector2 = e[1][1]
 				_explode_brick(Vector3(ep.x, 0.2, ep.y), ecol, 1.2)
-				_sfx("tb_enemy_die")
+				var boom := _sfx("tb_enemy_die_%d" % randi_range(1, 3))   # D-655
+				if boom != null:
+					boom.pitch_scale = randf_range(0.9, 1.25)
 				_lights.pulse(BackglassLights.IMPACTS + BackglassLights.SHOTS, 0.8, 10.0)
 				if e[1][2]:  # shot down (not a ship collision)
 					_dmd_anims.enemy_color = ecol
@@ -2142,6 +2154,13 @@ func _update_danger() -> void:
 
 ## Debug keys (D-057): F = piercing plasma along the ship's vertical line.
 func _on_debug_action(action: StringName) -> void:
+	if action == &"all_powerups" and sim != null and _phase == "play":   # D-669: one of each, in a row
+		sim.events.clear()
+		var n: int = Sim.POWERUP_KINDS.size()
+		for i in n:
+			var x: float = sim.field.position.x + sim.field.size.x * (i + 0.5) / n
+			sim.spawn_powerup(Sim.POWERUP_KINDS[i], Vector2(x, Sim.PADDLE_Y - 1.3 - 0.5 * (i % 2)))
+		_handle_events()
 	if action == &"powerup" and sim != null and _phase == "play":
 		var kind: String = Sim.POWERUP_KINDS[_debug_pu % Sim.POWERUP_KINDS.size()]
 		_debug_pu += 1
@@ -2356,6 +2375,33 @@ func _level_music() -> String:
 	return MUSIC_2 if (sim.level - 1) % 20 >= 10 else MUSIC
 
 
+## D-667: levels 1-10 have two songs, one after the other, round and round
+## (each played once through); levels 11-20 loop their one song as before.
+const PAIR := [MUSIC, MUSIC_B]
+var _pair_i := 0
+var _pair_t := 0.0
+
+
+func _play_level_music() -> void:
+	if sim.is_boss_level():   # the boss's own song; the level after goes back to its own
+		Audio.play_music(MUSIC_BOSS)
+	elif _level_music() == MUSIC_2:
+		Audio.play_music(MUSIC_2)
+	elif not (Audio.current_music() in PAIR and Audio.music_playing()):
+		_pair_t = 0.0
+		Audio.play_music(PAIR[_pair_i], 1.0, false, false)
+
+
+func _music_tick(delta: float) -> void:
+	if not (Audio.current_music() in PAIR):
+		return
+	_pair_t += delta
+	if _pair_t > 3.0 and not Audio.music_playing():   # it has run out: the other one
+		_pair_i = 1 - _pair_i
+		_pair_t = 0.0
+		Audio.play_music(PAIR[_pair_i], 0.0, true, false)
+
+
 ## Levels 11-20 (of each 20) use the space backdrop; the others the horizon.
 func _apply_backdrop() -> void:
 	if _planet_space == null:
@@ -2476,7 +2522,7 @@ func _spawn_flyby(hw: float) -> void:
 
 func _begin_intro() -> void:
 	# Game music: the director's own (D-318), by level (D-362).
-	Audio.play_music(_level_music())
+	_play_level_music()
 	_phase = "intro"
 	_phase_t = 0.0
 	_landed = 0
@@ -2633,7 +2679,7 @@ func _load_next_level() -> void:
 	DebugTools.mark("next_level")
 	sim.next_level()
 	_apply_backdrop()   # D-343
-	Audio.play_music(_level_music())   # D-362: changes going into level 11
+	_play_level_music()   # D-362: changes going into level 11
 	_build_bricks()
 	for n in _brick_nodes:
 		n.visible = false
@@ -2723,8 +2769,16 @@ func _remove_powerup_node(id: int) -> void:
 		_powerup_nodes.erase(id)
 
 
-func _fire_ion_beam(x: float) -> void:
+## D-655: an ion beam: the built burn, and the big gun's recording played low.
+func _ion_sound(pitch: float) -> void:
 	_sfx("tb_ion")
+	var gun := _sfx("tb_ion_gun")
+	if gun != null:
+		gun.pitch_scale = pitch * randf_range(0.95, 1.05)
+
+
+func _fire_ion_beam(x: float) -> void:
+	_ion_sound(0.62)
 	_recoil = 1.0
 	_lights.pulse(BackglassLights.SHOTS + BackglassLights.IMPACTS, 1.0, 14.0)
 	var m := MeshInstance3D.new()

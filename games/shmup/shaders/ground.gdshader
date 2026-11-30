@@ -6,7 +6,11 @@
 // any scenery can follow any other; each one goes on for ever until the
 // next edge is set. Where sea meets land there is a noisy coast with a
 // beach; two kinds of land run into each other raggedly.
-// Terrains: 0 sea, 1 desert, 2 jungle.
+// Terrains: 0 sea, 1 desert, 2 jungle, 3 forest, 4 ruined city, 5 snow.
+// D-652: the land is painted: each terrain has a tiling ground texture
+// (made with Qwen-Image), laid at two sizes and angles so its repeat does
+// not show, and shaded by the old drawn features (dunes, tracks, the river,
+// streets). The chunky texels are gone from the land.
 shader_type spatial;
 render_mode cull_disabled;
 
@@ -14,6 +18,25 @@ uniform float scroll = 0.0;
 uniform int terrain_a = 0;
 uniform int terrain_b = 0;
 uniform float edge_d = 1000000.0;
+// D-683: the forest's and the jungle's greens, muted: how much of their colour is kept, and of their light.
+const float GREEN_KEPT = 0.7;
+const float GREEN_LIGHT = 0.92;
+// D-675: the river bends round the airfield: where along the route, half how
+// long, the x it swings out to, how much.
+uniform vec4 strip_gap = vec4(-1000000.0, 0.0, 0.0, 0.0);
+// D-720: the river does not begin at the jungle's edge: it comes in from off
+// the screen's left a little way into the jungle and turns north, and before
+// the jungle ends it turns away off the right. Where the jungle begins and
+// ends along the route.
+uniform vec2 river_span = vec2(-1000000.0, 1000000.0);
+const float RIVER_IN = 7.0;     // how far inside the jungle its arm lies
+const float RIVER_TURN = 3.2;   // how tight the turn is
+const float RIVER_REACH = 10.0; // how far along the route the turn is felt
+uniform sampler2D tex_desert : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_jungle : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_forest : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_city : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texels = 10.0;   // per unit (the land; the water is smooth, D-586)
 // D-586: the ships that leave a wake: world x, world z, half width, half length.
 uniform int wake_n = 0;
@@ -238,35 +261,101 @@ vec3 sea(vec2 p, float depth, vec2 w) {
 	return mix(col, vec3(0.9, 0.97, 0.98), foam);
 }
 
-vec3 desert(vec2 q) {
+// A ground texture at `p`: once at 4.8 units a tile, once turned and 12
+// units a tile. `dx`, `dy`: p's change per pixel (taken outside any branch).
+vec3 paint(sampler2D t, vec2 p, vec2 dx, vec2 dy) {
+	vec3 near = textureGrad(t, p * 0.21, dx * 0.21, dy * 0.21).rgb;
+	vec2 r = vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) * 0.083 + 0.37;
+	vec3 far = textureGrad(t, r, dx * 0.083, dy * 0.083).rgb;
+	return mix(near, far, 0.4);
+}
+
+vec3 desert(vec2 q, vec3 t) {
 	float n = fbm(q * 0.35);
 	float dune = sin(q.y * 1.3 + n * 9.0 + q.x * 0.35) * 0.5 + 0.5;
-	vec3 col = mix(vec3(0.5, 0.36, 0.19), vec3(0.66, 0.52, 0.3), dune);
-	col = mix(col, vec3(0.36, 0.27, 0.17), smoothstep(0.62, 0.7, fbm(q * 0.6 + 21.0)));   // rocky flats
+	vec3 col = t * mix(0.82, 1.12, dune);
+	col = mix(col, col * vec3(0.7, 0.68, 0.7), smoothstep(0.62, 0.7, fbm(q * 0.6 + 21.0)));   // rocky flats
 	float road = abs(q.x - sin(q.y * 0.11) * 2.4 - 0.6);
-	col = mix(vec3(0.44, 0.34, 0.22), col, smoothstep(0.32, 0.4, road));                  // a dirt track
-	return col * (0.92 + 0.16 * grain(q * 3.0));
+	col = mix(col * vec3(0.8, 0.76, 0.72), col, smoothstep(0.3, 0.42, road));                  // a dirt track
+	return col;
 }
 
 // Jungle land; `water` is set to the river's depth (0..1) where the river
 // runs, otherwise left at -1 (the sea is drawn once, in fragment()).
-vec3 jungle(vec2 q, out float water) {
+vec3 jungle(vec2 q, vec3 t, out float water) {
 	float n = fbm(q * 1.1);
-	vec3 col = mix(vec3(0.06, 0.26, 0.1), vec3(0.2, 0.5, 0.16), n);
-	col = mix(col, vec3(0.42, 0.6, 0.22), smoothstep(0.66, 0.72, fbm(q * 0.3 + 9.0)));   // clearings
-	float river = abs(q.x - sin(q.y * 0.13) * 3.2 + 1.2) - 0.75 - 0.3 * sin(q.y * 0.5);
+	vec3 col = t * mix(0.72, 1.15, n);
+	col = mix(col, col * vec3(1.45, 1.3, 1.0), smoothstep(0.66, 0.72, fbm(q * 0.3 + 9.0)));   // clearings
+	float mid = sin(q.y * 0.13) * 3.2 - 1.2;
+	mid = mix(mid, strip_gap.z, smoothstep(strip_gap.y + 16.0, strip_gap.y + 2.0, abs(q.y - strip_gap.x)) * strip_gap.w);
+	// D-720: the turns at its ends: a curve that runs out sideways (K / u), so
+	// its width is measured across it, not across the screen.
+	float u = q.y - (river_span.x + RIVER_IN);
+	float v = (river_span.y - RIVER_IN) - q.y;
+	// The turn is the curve (x - mid) * u = -K (shifted so it meets the
+	// straight river at RIVER_REACH); how far a point is from it is F / |grad F|.
+	float across = abs(q.x - mid);
+	float shift = RIVER_TURN / RIVER_REACH;
+	if (u < RIVER_REACH) {
+		float dx = q.x - mid - shift;
+		across = max(abs(dx * u + RIVER_TURN) / length(vec2(u, dx)), dx);   // (the curve is all to the left of dx = 0)
+	} else if (v < RIVER_REACH) {
+		float dx = q.x - mid + shift;
+		across = max(abs(dx * v - RIVER_TURN) / length(vec2(v, dx)), -dx);
+	}
+	float river = across - 0.75 - 0.3 * sin(q.y * 0.5);
+	if (u <= 0.0 || v <= 0.0) {
+		river = 1.0;
+	}
 	water = -1.0;
 	if (river < 0.0) {
 		water = clamp(-river * 2.5, 0.0, 1.0);
 		return col;
 	}
 	col = mix(vec3(0.75, 0.68, 0.45), col, smoothstep(0.0, 0.18, river));              // banks
-	return col * (0.9 + 0.2 * grain(q * 3.0));
+	return col;
+}
+
+// D-652: forest: meadow and wood floor, darker where the trees stand thick, a dirt track through it.
+vec3 forest(vec2 q, vec3 t) {
+	float n = fbm(q * 0.5 + 40.0);
+	vec3 col = t * mix(0.74, 1.12, n);
+	col = mix(col, col * vec3(1.25, 1.2, 0.85), smoothstep(0.6, 0.7, fbm(q * 0.22 + 3.0)));   // sunlit meadows
+	float track = abs(q.x + sin(q.y * 0.09) * 3.0 - 1.0);
+	col = mix(vec3(0.4, 0.31, 0.2) * (0.85 + 0.3 * vnoise(q * 6.0)), col, smoothstep(0.28, 0.5, track));
+	return col;
+}
+
+// D-652: a ruined city: rubble and broken slabs, an avenue down the middle and cross streets, cracked.
+vec3 city(vec2 q, vec3 t) {
+	float n = fbm(q * 0.6 + 70.0);
+	vec3 col = t * mix(0.8, 1.1, n);
+	float avenue = abs(q.x);
+	float cross_st = abs(mod(q.y + 7.0, 14.0) - 7.0);
+	float street = min(avenue - 1.5, cross_st - 1.0);                  // < 0: on a street
+	float broken = smoothstep(0.55, 0.75, fbm(q * 1.3 + 5.0));          // where it is buried in rubble
+	vec3 tar = vec3(0.17, 0.17, 0.19) * (0.85 + 0.3 * vnoise(q * 9.0));
+	float dash = step(0.5, fract(q.y * 0.5)) * (1.0 - smoothstep(0.03, 0.07, avenue));
+	tar = mix(tar, vec3(0.62, 0.6, 0.5), dash * 0.7);
+	col = mix(col, tar, (1.0 - smoothstep(-0.12, 0.05, street)) * (1.0 - broken * 0.85));
+	return col;
+}
+
+// D-652: snow: drifts, blue in their hollows, bare rock showing through here and there.
+vec3 snow(vec2 q, vec3 t) {
+	float n = fbm(q * 0.45 + 90.0);
+	float drift = sin(q.y * 0.9 + n * 7.0 - q.x * 0.5) * 0.5 + 0.5;
+	vec3 col = t * mix(0.9, 1.06, drift);
+	col = mix(col, col * vec3(0.78, 0.87, 1.0), smoothstep(0.55, 0.3, n));                 // hollows in shadow
+	col = mix(col, vec3(0.3, 0.31, 0.34) * (0.8 + 0.4 * vnoise(q * 5.0)), smoothstep(0.71, 0.76, fbm(q * 0.8 + 13.0)));   // rock
+	return col;
 }
 
 void fragment() {
 	vec2 p = vec2(wpos.x, scroll - wpos.z);
-	vec2 q = floor(p * texels) / texels;
+	vec2 q = p;   // D-652: the land is no longer drawn in texels
+	vec2 gx = dFdx(p);
+	vec2 gy = dFdy(p);
 	vec2 w = wpos.xz;
 	float along = p.y + (fbm(p * vec2(0.22, 0.5)) - 0.5) * 6.0 - edge_d;   // > 0: past the edge
 	// Pick the one terrain this pixel is, then draw it once: the sea's loops
@@ -297,7 +386,19 @@ void fragment() {
 	if (kind == 0) {
 		water = other == 0 ? 1.0 : clamp(dist * 0.45, 0.0, 1.0);
 	} else {
-		col = kind == 1 ? desert(q) : jungle(q, water);
+		if (kind == 1) {
+			col = desert(q, paint(tex_desert, p, gx, gy));
+		} else if (kind == 2) {
+			col = jungle(q, paint(tex_jungle, p, gx, gy), water);
+			col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, GREEN_KEPT) * GREEN_LIGHT;   // D-683: muted
+		} else if (kind == 3) {
+			col = forest(q, paint(tex_forest, p, gx, gy));
+			col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, GREEN_KEPT) * GREEN_LIGHT;   // D-683: muted
+		} else if (kind == 4) {
+			col = city(q, paint(tex_city, p, gx, gy));
+		} else {
+			col = snow(q, paint(tex_snow, p, gx, gy));
+		}
 		if (water >= 0.0) {
 			tint = vec3(0.8, 1.0, 0.85);
 		} else if (other == 0) {

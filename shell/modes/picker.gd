@@ -26,6 +26,14 @@ var _bg_fill: ColorRect
 const LOGO_SELECTED := Vector2(700, 540)
 const LOGO_OTHER := Vector2(400, 300)
 var _bg_logo: TextureRect
+## D-690: the sliding row of games.
+const SLIDE_RATE := 10.0       # how fast it settles
+const SLIDE_GAP := 40.0        # between one logo and the next
+var _strip: Control
+var _big := LOGO_SELECTED
+var _small := LOGO_OTHER
+var _slide := 0.0              # where the row is (a game's place in the list, unwrapped)
+var _slide_to := 0.0
 var _bg_art: TextureRect  # the selected game's backglass (D-088)
 var _press_ms := {}
 var _idle := 0.0
@@ -56,16 +64,24 @@ func enter() -> void:
 		UI.SHELL_TEXT_FONT, 1))
 	col.add_child(UI.spacer(10))
 	_labels.clear()
-	# Landscape (D-255): the games side by side.
 	var land := Screens.table_base().x > Screens.table_base().y
-	var list: BoxContainer = col
 	col.offset_top = Screens.dmd_cover()   # D-255: clear of the DMD over the top
 	if land:
 		col.add_theme_constant_override("separation", 18)
-		list = HBoxContainer.new()
-		list.alignment = BoxContainer.ALIGNMENT_CENTER
-		list.add_theme_constant_override("separation", 60)
-		col.add_child(list)
+	# D-690: the games are a row that slides: the chosen one in the middle,
+	# big, its neighbours smaller and dim to either side, the rest off the
+	# edges. The row goes round (after the last comes the first).
+	_big = Vector2(580, 410) if land else LOGO_SELECTED
+	_small = Vector2(420, 300) if land else LOGO_OTHER
+	_strip = Control.new()
+	_strip.custom_minimum_size = Vector2(0, _big.y)
+	_strip.size_flags_horizontal = Control.SIZE_FILL
+	_strip.clip_contents = true
+	_strip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(_strip)
+	var list := _strip
+	_slide = float(_index)
+	_slide_to = _slide
 	for id in _ids:
 		# A game's logo replaces its name in the list; otherwise its styled title.
 		var info := Registry.info(id)
@@ -78,6 +94,8 @@ func enter() -> void:
 			item = UI.styled_label(tr(info.title_key), font, 2)
 		else:
 			item = UI.label(tr(info.title_key), 78)
+		if item is Label:
+			(item as Label).vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		list.add_child(item)
 		_labels.append(item)
 	col.add_child(UI.spacer(10 if land else 30))
@@ -157,7 +175,28 @@ func on_action(action: StringName, pressed: bool) -> void:
 			_show_quit_confirm()
 
 
+## D-690: where each game's logo is in the sliding row, and how big.
+func _lay_strip(delta: float) -> void:
+	if _strip == null:
+		return
+	_slide = lerpf(_slide, _slide_to, minf(1.0, delta * SLIDE_RATE)) if absf(_slide_to - _slide) > 0.002 else _slide_to
+	var n := _labels.size()
+	var mid := _strip.size * 0.5
+	for i in n:
+		var rel := float(i) - _slide
+		if n > 1:
+			rel = wrapf(rel, -n * 0.5, n * 0.5)
+		var near := clampf(1.0 - absf(rel), 0.0, 1.0)   # 1 in the middle, 0 a place or more away
+		var box := _small.lerp(_big, near)
+		var item := _labels[i]
+		item.custom_minimum_size = Vector2.ZERO
+		item.size = box
+		item.position = Vector2(mid.x + rel * (_big.x + _small.x) * 0.5 + rel * SLIDE_GAP - box.x * 0.5, mid.y - box.y * 0.5)
+		item.modulate = Color(0.45, 0.45, 0.5).lerp(Color.WHITE, near)
+
+
 func _process(delta: float) -> void:
+	_lay_strip(delta)
 	_idle += delta
 	if _quit_left > 0.0:
 		_quit_left -= delta
@@ -197,6 +236,7 @@ func _move(d: int) -> void:
 	if _ids.size() <= 1:
 		return
 	_index = posmod(_index + d, _ids.size())
+	_slide_to += d   # D-690: the row slides one place (it goes round)
 	Audio.sfx("move")
 	_refresh()
 
@@ -234,15 +274,8 @@ func _refresh() -> void:
 	for i in _labels.size():
 		var sel := i == _index
 		var item := _labels[i]
-		if item is TextureRect:
-			var land := Screens.table_base().x > Screens.table_base().y
-			if land:   # D-255: smaller, they share the width
-				item.custom_minimum_size = Vector2(620, 440) if sel else Vector2(440, 320)
-			else:
-				item.custom_minimum_size = LOGO_SELECTED if sel else LOGO_OTHER
-		elif item is Label:
+		if item is Label:
 			(item as Label).text = ("> %s <" if sel else "%s") % tr(Registry.info(_ids[i]).title_key)
-		item.modulate = Color.WHITE if sel else Color(0.45, 0.45, 0.5)
 	var best: Array = HighScores.get_table(id)[0]
 	_hiscore.text = tr("PICKER_HISCORE") % [best[0], ScoreTable.format_score(int(best[1]))]
 	_credits.text = Credits.status_text()
