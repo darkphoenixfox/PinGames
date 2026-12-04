@@ -6449,3 +6449,10 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** with up-down-left-right control, don't limit how far up the screen the hero goes.
 - **Change:** `LIFT_TOP` is the top edge, less the jet's own length (-HALF_H + 1.0; D-701: about the middle of the screen).
 - **Status:** Accepted
+
+## D-769: Redline Zero: a second jet, the RZ-6 Lance, and a hangar screen to choose on — 2026-12-04
+- **Decision (director):** a second hero plane to choose: a 6th-generation fighter, faster but weaker, with a focused gun that grows in power, with little spread and a lower rate of fire; three shields, but it takes more from each hit. A selection screen: both jets side by side on a carrier, noses to the camera, the deck behind; on every new game, before the take-off.
+- **Change (sim):** `JETS`: the Talon (`eagle`, the jet so far) and the Lance (`lance`): 1.25 times the speed across and up the screen, 1.4 times the damage from every hit, a shot every 0.183 s (1.5 times the gap). Its gun is one narrow line (`LANCE_SHOTS`): 2, 3, 2+3, 4+4, then three of 4 per volley: 11, 16, 27, 44 and 66 damage a second, all straight ahead (the Talon: 8, 16, 25, 49, 82, most of the last two to the sides). `sim.jet` is set before `setup`.
+- **Change (view):** the jet is mounted apart from the rest of the player (`_mount_jet`), so the chosen one is the one flown, the wreck that falls, and the spares on the lifts and at the hangars (`_apply_jet`). The Lance's shots are blue, longer, and wider the harder they hit. The hangar (`_enter_hangar`): after the difficulty and stage menus; a set far above the field with the carrier, both jets on its deck, its own camera ahead of them looking aft, and a sky; the jet not chosen is in shade (brightness only, pillar 6); name, one line, and four bars (speed, armour, power, spread). Flippers choose, launch starts; the choice is remembered (`shmup/jet`). Scripted runs skip it (`--press`), `--ss-jet=lance` names one, `--ss-hangar` shows the screen.
+- **Open:** the Lance flies the Talon's model until its own is made.
+- **Status:** Accepted (for the director to see)

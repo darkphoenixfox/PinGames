@@ -43,7 +43,8 @@ const PLANE_SIZE := 1.1          # D-627: every aircraft is drawn this much bigg
 const BOMBER_SIZE := 1.1         # and bombers this much on top of that
 const MODELS := "res://assets/models/shmup/%s.glb"
 ## D-572: the director's jets stand in for these placeholders.
-const MODEL_OF := {"player": "hero", "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat",
+const MODEL_OF := {"player": "hero", "lance": "hero",   # (lance: until its own model is in)
+	 "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat",
 	"bomber": "heavy_bomber",   # D-608
 	"carrier": "hero_carrier",   # D-610
 	"battleship": "battleship_boss",   # D-613
@@ -222,6 +223,7 @@ var _enemy_nodes := {}
 var _pickup_nodes := {}
 var _flash_mat: StandardMaterial3D
 var _mm_shots: MultiMesh
+var _mm_lance: MultiMesh
 var _mm_balls: MultiMesh
 var _mm_back: MultiMesh
 const SHOT_RED := Color(1.0, 0.12, 0.15)     # D-693: the jet's shots are red (they were blue)
@@ -307,6 +309,9 @@ func start(_players: int) -> void:
 	for i in BIG_BOOMS:
 		Audio.register_sfx("ss_boom_big_%d" % (i + 1), load(SFX_BOOM % ("big_%d" % (i + 1))))
 	sim = Sim.new()
+	if Config.cli.has("ss-jet") and Sim.JETS.has(str(Config.cli["ss-jet"])):   # D-769 (dev)
+		sim.jet = str(Config.cli["ss-jet"])
+		_jet_kind = sim.jet
 	sim.setup(int(Config.get_value("operator", "balls_per_game")), _start_difficulty(),
 		int(str(Config.cli.get("ss-stage", "1"))))
 	sim.events.clear()
@@ -314,7 +319,13 @@ func start(_players: int) -> void:
 	_build_hud()
 	_build_backglass()
 	DebugTools.debug_action.connect(_on_debug_action)
-	if Config.cli.has("ss-skip-intro"):   # dev: straight into play
+	if Config.cli.has("ss-hangar"):   # dev: the jets, to choose from (D-769)
+		_picked_difficulty = _start_difficulty()
+		_start_stage = int(str(Config.cli.get("ss-stage", "1")))
+		_enter_hangar()
+		if Config.cli.has("ss-hangar-jet"):
+			_move_hangar(1)
+	elif Config.cli.has("ss-skip-intro"):   # dev: straight into play
 		_begin_play()
 	else:
 		_enter_attract()
@@ -335,6 +346,14 @@ func on_action(action: StringName, pressed: bool) -> void:
 					_move_select(1)
 				&"launch", &"start":
 					_confirm_select()
+		"hangar":
+			match action:
+				&"flip_l", &"magna_l":
+					_move_hangar(-1)
+				&"flip_r", &"magna_r":
+					_move_hangar(1)
+				&"launch", &"start":
+					_confirm_hangar()
 		"play":
 			match action:
 				&"magna_l", &"magna_r":   # D-546: a magna save drops a bomb at once
@@ -351,6 +370,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 
 
 func back() -> bool:
+	if _phase == "hangar":
+		_leave_hangar()
+		_enter_attract()
+		return true
 	if _phase == "select":
 		_select_ui.queue_free()
 		_enter_attract()
@@ -370,6 +393,10 @@ func _process(delta: float) -> void:
 		"select":
 			if _phase_t > SELECT_IDLE_SECONDS:
 				_select_ui.queue_free()
+				_enter_attract()
+		"hangar":
+			if _phase_t > SELECT_IDLE_SECONDS:
+				_leave_hangar()
 				_enter_attract()
 		"play":
 			_music_tick(delta)
@@ -397,7 +424,7 @@ func _sfx(sound_name: String) -> AudioStreamPlayer:
 	if _warming:   # D-666: the warm-up builds effects, silently
 		return null
 	# D-302, D-304: attract and selection screens play menu sounds only.
-	if (_phase == "attract" or _phase == "select") and not (sound_name in MENU_SFX):
+	if (_phase == "attract" or _phase == "select" or _phase == "hangar") and not (sound_name in MENU_SFX):
 		return null
 	return Audio.sfx(sound_name)
 
@@ -656,7 +683,7 @@ func _handle_events() -> void:
 				_scene("dead", [tr("SS_DMD_DOWN"), _land() == "ocean"])
 				_stop_charge()
 				# D-598: the jet goes down, burning, and crashes.
-				var down := _model("player")
+				var down := _jet_node()
 				_root.add_child(down)
 				down.global_transform = _jet.global_transform
 				_wreck_fall(down, Vector3(randf_range(-0.7, 0.7), 1.2, -0.5), true, _player_colours, true)
@@ -1071,7 +1098,9 @@ func _build_world() -> void:
 	add_to_table(_root)
 
 	var env := WorldEnvironment.new()
+	_world_env = env
 	env.environment = Environment.new()
+	_env = env.environment
 	env.environment.background_mode = Environment.BG_COLOR
 	env.environment.background_color = Color(0.03, 0.2, 0.45)
 	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
@@ -1190,6 +1219,7 @@ func _build_world() -> void:
 
 	_build_player()
 	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
+	_mm_lance = _multimesh(Vector2(0.16, 1.1), LANCE_BLUE, 0.0, 2, 1)   # D-769: the lance's: blue, long
 	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
 	# the bigger flashing shell), their colours changed over.
 	# D-695: red, like the jet's own shots (they were the enemy's blue).
@@ -1256,23 +1286,7 @@ func _multimesh(size: Vector2, tint: Color, pulse: float, priority: int, shape: 
 func _build_player() -> void:
 	_player = Node3D.new()
 	_root.add_child(_player)
-	_jet = _model("player")
-	_player.add_child(_jet)
-	_player_colours = _colours_of(_jet)
-	for x in [-NOZZLE.x, NOZZLE.x]:
-		var f := _plume(0.05)
-		f.position = Vector3(x, NOZZLE.y, NOZZLE.z)
-		_jet.add_child(f)
-		_flames.append(f)
-	# Fire and smoke from the wings when the shield is nearly gone (D-563):
-	# particles (D-564), left behind in the air as the jet moves.
-	# D-750: the crash's fire (D-742), thinner: it is only starting.
-	for x in [-0.36, 0.36]:
-		for smoke in [true, false]:
-			var em := _smoke_trail_emitter(0.8, 0.4) if smoke else _flame_emitter(0.8, 0.6)
-			em.position = Vector3(x, 0.08 if smoke else 0.1, 0.3)
-			_jet.add_child(em)
-			_wing_fires.append(em)
+	_mount_jet()
 	# The bomb's charge dial: a flat ring round the jet.
 	_charge_ring = _ring_quad(2.6, Color(1.0, 0.8, 0.2), 0.86, 0.09, 0.0)
 	_charge_mat = _charge_ring.material_override
@@ -1285,6 +1299,69 @@ func _build_player() -> void:
 		_drone_rotors(k)   # D-670
 		_player.add_child(k)
 		_kicks.append(k)
+
+
+## D-769: the jets to fly (the sim's JETS): its model, and its engine nozzles
+## (as NOZZLE: half apart, up, astern).
+const JET_MODEL := {"eagle": "player", "lance": "lance"}
+const JET_NOZZLE := {"eagle": Vector3(0.085, -0.01, 0.54), "lance": Vector3(0.1, 0.0, 0.5)}
+const JET_NAMES := {"eagle": "SS_JET_EAGLE", "lance": "SS_JET_LANCE"}
+const JET_INFO := {"eagle": "SS_JET_EAGLE_INFO", "lance": "SS_JET_LANCE_INFO"}
+## What the hangar shows of each: speed, armour, firepower, spread (of 5).
+const JET_STATS := {"eagle": [3, 4, 3, 5], "lance": [5, 2, 5, 1]}
+const LANCE_BLUE := Color(0.25, 0.75, 1.0)   # its shots
+var _jet_kind := "eagle"
+
+
+## A jet's model, as it stands (the hero's own, or a spare, a wreck...).
+func _jet_node(kind: String = "") -> Node3D:
+	return _model(JET_MODEL[kind if kind != "" else _jet_kind])
+
+
+## The jet the player flies: its model, flames, and the fires its wings can
+## have. Again when another jet is chosen (D-769).
+func _mount_jet() -> void:
+	if is_instance_valid(_jet):
+		_jet.queue_free()
+	_flames.clear()
+	_wing_fires.clear()
+	_roll_lit = false
+	_jet = _jet_node()
+	_player.add_child(_jet)
+	_player_colours = _colours_of(_jet)
+	var nz: Vector3 = JET_NOZZLE[_jet_kind]
+	for x in [-nz.x, nz.x]:
+		var f := _plume(0.05)
+		f.position = Vector3(x, nz.y, nz.z)
+		_jet.add_child(f)
+		_flames.append(f)
+	# Fire and smoke from the wings when the shield is nearly gone (D-563):
+	# particles (D-564), left behind in the air as the jet moves.
+	# D-750: the crash's fire (D-742), thinner: it is only starting.
+	for x in [-0.36, 0.36]:
+		for smoke in [true, false]:
+			var em := _smoke_trail_emitter(0.8, 0.4) if smoke else _flame_emitter(0.8, 0.6)
+			em.position = Vector3(x, 0.08 if smoke else 0.1, 0.3)
+			_jet.add_child(em)
+			_wing_fires.append(em)
+
+
+## D-769: the chosen jet everywhere it shows: the one flown, and the spare
+## ones on the carrier's lifts and at the hangars' doors.
+func _apply_jet(kind: String) -> void:
+	if kind == _jet_kind:
+		return
+	_jet_kind = kind
+	_mount_jet()
+	for list in [_deck_jets, _strip_jets]:
+		for i in (list as Array).size():
+			var old: Node3D = list[i]
+			var spare := _jet_node()
+			spare.transform = old.transform
+			spare.visible = old.visible
+			old.get_parent().add_child(spare)
+			old.queue_free()
+			list[i] = spare
 
 
 func _ring_quad(size: float, tint: Color, radius: float, width: float, fill: float) -> MeshInstance3D:
@@ -3462,7 +3539,7 @@ func _animate_player(delta: float) -> void:
 	thrust += _burn * (1.6 + 0.3 * sin(sim.time * 70.0))
 	for f in _flames:
 		var fl: MeshInstance3D = f
-		_set_plume(fl, NOZZLE.z, thrust * 1.5, 1.0 + _burn * 1.2)
+		_set_plume(fl, float(JET_NOZZLE[_jet_kind].z), thrust * 1.5, 1.0 + _burn * 1.2)
 	# Hit: turbulence (D-564): the nose dips and lifts a few degrees, twice, dying away.
 	_jet_shake = maxf(0.0, _jet_shake - delta)
 	var wob := _jet_shake / JET_WOBBLE_TIME
@@ -3561,6 +3638,7 @@ func _animate_bullets() -> void:
 	var n := 0
 	var back := 0
 	var back_shells := 0
+	var lances := 0
 	for s in sim.shots:
 		var v: Vector2 = s.vel
 		var tf := Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), _to_world(s.pos, 0.15))
@@ -3573,10 +3651,16 @@ func _animate_bullets() -> void:
 			elif back < _mm_back.instance_count:
 				_mm_back.set_instance_transform(back, tf)
 				back += 1
+		elif s.has("lance"):   # D-769: wider the harder it hits
+			if lances < _mm_lance.instance_count:
+				tf.basis = tf.basis.scaled(Vector3(0.7 + 0.3 * float(s.dmg), 1.0, 1.0))
+				_mm_lance.set_instance_transform(lances, tf)
+				lances += 1
 		elif n < _mm_shots.instance_count:
 			_mm_shots.set_instance_transform(n, tf)
 			n += 1
 	_mm_shots.visible_instance_count = n
+	_mm_lance.visible_instance_count = lances
 	_mm_back.visible_instance_count = back
 	_mm_back_shells.visible_instance_count = back_shells
 	var balls := 0
@@ -4085,10 +4169,198 @@ func _confirm_select() -> void:
 			remove_meta("dev_boss")
 	if is_instance_valid(_select_ui):
 		_select_ui.queue_free()
+	_start_stage = stage
+	# D-769: then the jet, on the carrier (scripted runs name theirs: --ss-jet).
+	if Config.cli.has("press") or Config.cli.has("ss-jet"):
+		_launch_game(str(Config.cli.get("ss-jet", "eagle")))
+	else:
+		_enter_hangar()
+
+
+var _start_stage := 1
+var _world_env: WorldEnvironment
+
+
+## A new game with that jet, from the stage chosen.
+func _launch_game(kind: String) -> void:
 	sim = Sim.new()
-	sim.setup(int(Config.get_value("operator", "balls_per_game")), _picked_difficulty, stage)
+	sim.jet = kind if Sim.JETS.has(kind) else "eagle"
+	sim.setup(int(Config.get_value("operator", "balls_per_game")), _picked_difficulty, _start_stage)
 	sim.events.clear()
+	_apply_jet(sim.jet)
 	_begin_play()
+
+
+# --- the hangar: choosing a jet (D-769) ------------------------------------------------
+## Both jets stand side by side on the carrier's deck, noses to the camera,
+## the deck running away behind them. A set of its own, far above the field
+## (the game's camera never sees it), with its own camera.
+const HANGAR_AT := Vector3(0.0, 400.0, 0.0)
+const HANGAR_JET_X := 0.64          # each jet, from the middle (the carrier's units)
+const HANGAR_CAM := Vector3(0.0, 1.45, -2.1)   # ahead of them, a little above the deck
+const HANGAR_LOOK := Vector3(0.0, 0.9, 1.0)
+const HANGAR_FOV := 86.0
+const HANGAR_SHADE := Color(0.0, 0.01, 0.04, 0.8)   # over the jet not chosen
+var _hangar: Node3D
+var _hangar_cam: Camera3D
+var _hangar_jets: Array = []      # [node, its shade's material]
+var _hangar_ui: Control
+var _hangar_index := 0
+var _hangar_name: Label
+var _hangar_info: Label
+var _hangar_bars: Array = []      # of rows of ColorRects
+var _env: Environment
+var _sky_env: Environment
+
+
+func _build_hangar() -> void:
+	_hangar = Node3D.new()
+	_hangar.position = HANGAR_AT
+	_root.add_child(_hangar)
+	var ship := _model("carrier")
+	_hangar.add_child(ship)
+	var sea := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(900, 900)
+	sea.mesh = plane
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = Color(0.02, 0.16, 0.36)
+	sm.roughness = 0.25
+	sm.metallic = 0.2
+	sea.material_override = sm
+	sea.position = Vector3(0, -0.6, 0)
+	_hangar.add_child(sea)
+	for i in Sim.JET_ORDER.size():
+		var j := _jet_node(Sim.JET_ORDER[i])
+		var low := 0.0
+		for c in j.find_children("*", "MeshInstance3D", true, false):
+			var mi := c as MeshInstance3D
+			if mi.mesh != null:
+				low = minf(low, (mi.transform * mi.mesh.get_aabb()).position.y)
+		# (The camera looks aft: +x is on its left.)
+		j.position = Vector3((1 - i * 2) * HANGAR_JET_X, float(DECK_Y["carrier"]) - low, 0.0)
+		ship.add_child(j)
+		var shade := StandardMaterial3D.new()
+		shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shade.albedo_color = HANGAR_SHADE
+		_hangar_jets.append([j, shade])
+	_hangar_cam = Camera3D.new()
+	_hangar_cam.fov = HANGAR_FOV
+	_hangar.add_child(_hangar_cam)
+	_hangar_cam.look_at_from_position(HANGAR_AT + HANGAR_CAM, HANGAR_AT + HANGAR_LOOK, Vector3.UP)
+	# A sky for it (the field has none: it is seen from above).
+	_sky_env = _env.duplicate()
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.1, 0.32, 0.68)
+	psm.sky_horizon_color = Color(0.62, 0.78, 0.92)
+	psm.ground_bottom_color = Color(0.02, 0.12, 0.3)
+	psm.ground_horizon_color = Color(0.5, 0.68, 0.86)
+	sky.sky_material = psm
+	_sky_env.background_mode = Environment.BG_SKY
+	_sky_env.sky = sky
+	_sky_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+
+
+func _enter_hangar() -> void:
+	_phase = "hangar"
+	_phase_t = 0.0
+	_sfx("ss_confirm")
+	if _hangar == null:
+		_build_hangar()
+	_hangar.visible = true
+	_hangar_cam.current = true
+	_world_env.environment = _sky_env
+	_hangar_index = maxi(0, Sim.JET_ORDER.find(str(Config.get_value("shmup", "jet", "eagle"))))
+	_hangar_ui = Control.new()
+	_hangar_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var top := UI.vstack(20)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_top = 150
+	top.add_child(UI.styled_label(tr("SS_HANGAR_TITLE"), MSG_FONT, 3))
+	_hangar_ui.add_child(top)
+	var panel := ColorRect.new()   # the words read over the deck's lights
+	panel.color = Color(0.0, 0.02, 0.08, 0.62)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	panel.offset_top = -690
+	_hangar_ui.add_child(panel)
+	var low := UI.vstack(26)
+	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	low.offset_top = -640
+	low.offset_bottom = -120
+	_hangar_name = UI.styled_label("", MSG_FONT, 3)
+	low.add_child(_hangar_name)
+	_hangar_info = UI.label("", 36, UI.WHITE)
+	low.add_child(_hangar_info)
+	_hangar_bars.clear()
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 36)
+	grid.add_theme_constant_override("v_separation", 14)
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for key in ["SS_STAT_SPEED", "SS_STAT_ARMOUR", "SS_STAT_POWER", "SS_STAT_SPREAD"]:
+		grid.add_child(UI.label(tr(key), 36, UI.CYAN))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 8)
+		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		var cells: Array = []
+		for n in 5:
+			var cell := ColorRect.new()
+			cell.custom_minimum_size = Vector2(52, 22)
+			row.add_child(cell)
+			cells.append(cell)
+		grid.add_child(row)
+		_hangar_bars.append(cells)
+	low.add_child(grid)
+	low.add_child(UI.label(tr("SS_SELECT_HINT"), 36, UI.CYAN))
+	_hangar_ui.add_child(low)
+	_ui.add_child(_hangar_ui)
+	_refresh_hangar()
+
+
+func _refresh_hangar() -> void:
+	var kind: String = Sim.JET_ORDER[_hangar_index]
+	for i in _hangar_jets.size():
+		# The choice shows by brightness only: nothing moves (pillar 6).
+		for c in (_hangar_jets[i][0] as Node3D).find_children("*", "MeshInstance3D", true, false):
+			(c as MeshInstance3D).material_overlay = null if i == _hangar_index else _hangar_jets[i][1]
+	_hangar_name.text = tr(JET_NAMES[kind])
+	_hangar_info.text = tr(JET_INFO[kind])
+	var stats: Array = JET_STATS[kind]
+	for r in _hangar_bars.size():
+		for n in 5:
+			(_hangar_bars[r][n] as ColorRect).color = Color(1.0, 0.8, 0.2) if n < int(stats[r]) else Color(0.2, 0.24, 0.32, 0.8)
+	Dmd.show_text(tr(JET_NAMES[kind]), tr(JET_INFO[kind]), Dmd.YELLOW, Dmd.WHITE)
+
+
+func _move_hangar(step: int) -> void:
+	var i := clampi(_hangar_index + step, 0, Sim.JET_ORDER.size() - 1)
+	_phase_t = 0.0
+	if i == _hangar_index:
+		_sfx("error")
+		return
+	_hangar_index = i
+	_sfx("move")
+	_refresh_hangar()
+
+
+func _leave_hangar() -> void:
+	if is_instance_valid(_hangar_ui):
+		_hangar_ui.queue_free()
+	if _hangar != null:
+		_hangar.visible = false
+	_cam.current = true
+	_world_env.environment = _env
+
+
+func _confirm_hangar() -> void:
+	var kind: String = Sim.JET_ORDER[_hangar_index]
+	if str(Config.get_value("shmup", "jet", "eagle")) != kind:
+		Config.set_value("shmup", "jet", kind)
+		Config.save()
+	_leave_hangar()
+	_launch_game(kind)
 
 
 # --- music (D-565) ---------------------------------------------------------------------

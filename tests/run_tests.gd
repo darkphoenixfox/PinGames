@@ -3818,6 +3818,36 @@ func test_shmup_sim() -> void:
 			miss = absf((Vector2(rb.player_x, rb.player_y) - rb.boss_mouth()).cross(line))
 			break
 	check(miss < 0.15, "it fires through the jet's middle, off to the side (%.2f off)" % miss)
+	# D-769: the second jet: faster, hurt more by each hit, one narrow line of fire that hits harder.
+	var lj = Sim.new()
+	lj.jet = "lance"
+	lj.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		lj.step(dt, false, false)
+	lj._wave_i = 9999
+	lj._flank_t = 9999.0
+	lj.enemies.clear()
+	lj.weapon = 5
+	lj.weapon_t = 99.0
+	lj.shots.clear()
+	lj._fire_t = 0.0
+	lj.step(dt, false, false)
+	var widest := 0.0
+	var volley := 0
+	for sh in lj.shots:
+		widest = maxf(widest, absf(float(sh.pos.x) - lj.player_x))
+		volley += int(sh.dmg)
+		check(absf(float(sh.vel.x)) < 0.001, "the lance's shots fly straight ahead")
+	check(lj.shots.size() == 3 and widest < 0.2 and volley == 12, "at full power the lance fires three hard shots close together (%d, %.2f, %d)" % [lj.shots.size(), widest, volley])
+	var before_hit: float = lj.shield
+	lj.safe_t = 0.0
+	lj._player_hit(Sim.DMG_BULLET)
+	check(absf((before_hit - lj.shield) - Sim.DMG_BULLET * 1.4) < 0.001, "a hit takes 1.4 times as much of its shield")
+	var top_vx := 0.0
+	for i in 20:
+		lj.step(dt, false, true)
+		top_vx = maxf(top_vx, lj.player_vx)
+	check(top_vx > Sim.PLAYER_MAX_SPEED * 1.2, "and it flies a quarter faster across (%.1f)" % top_vx)
 	# D-764: the hovercraft's rear corner guns fire too, from behind its middle.
 	var hv = Sim.new()
 	hv.setup(3, "normal", 6)

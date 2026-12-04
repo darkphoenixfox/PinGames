@@ -163,6 +163,25 @@ const DIFFICULTIES := {
 	"hard": {"damage": 1.0, "bullet": 1.0, "rate": 1.0, "hp": 1.0, "flank": 1.0, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
 }
 const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
+## D-769: the jets to choose from. "speed": how fast it moves across and up
+## the screen; "hurt": how much of each hit it takes; "gap": s between its
+## shots, times FIRE_INTERVAL; "focus": its gun is one narrow line that hits
+## harder with each level, not wider (LANCE_DMG, per shot).
+const JETS := {
+	"eagle": {"speed": 1.0, "hurt": 1.0, "gap": 1.0, "focus": false},
+	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.5, "focus": true},
+}
+const JET_ORDER := ["eagle", "lance"]
+## The lance's shots at each weapon level: [across from its nose, damage]. A
+## shot every 0.183 s: 11, 16, 27, 44 and 66 a second (the eagle's 8, 16, 25,
+## 49 and 82, most of the last two off to the sides).
+const LANCE_SHOTS := [
+	[[0.0, 2]],
+	[[0.0, 3]],
+	[[-0.09, 2], [0.09, 3]],
+	[[-0.1, 4], [0.1, 4]],
+	[[-0.14, 4], [0.0, 4], [0.14, 4]],
+]
 
 ## hp, half size (x, y), score, ground (scrolls with the scenery, can't be
 ## flown into), medals dropped.
@@ -324,6 +343,7 @@ var view_half := VIEW_HALF     # D-729: half the slice's width (the view sets th
 var _speed_target := SCROLL_SPEED
 var time := 0.0
 
+var jet := "eagle"             # D-769: which of JETS is flown (set before `setup`)
 var player_x := 0.0
 var player_vx := 0.0
 ## D-701: up and down too, when the game was started with UP held on the pad.
@@ -683,7 +703,7 @@ func _set_state(s: State) -> void:
 ## back to its line.
 func _move_lift(dt: float) -> void:
 	if vertical and alive and state == State.PLAY and bomb_t <= 0.0:
-		var want := clampf(lift, -1.0, 1.0) * LIFT_SPEED
+		var want := clampf(lift, -1.0, 1.0) * LIFT_SPEED * float(JETS[jet].speed)
 		player_vy = move_toward(player_vy, want, (PLAYER_ACCEL if absf(want) > 0.01 else PLAYER_STOP) * dt)
 		player_y = clampf(player_y + player_vy * dt, LIFT_TOP, LIFT_LOW)
 		if player_y == LIFT_TOP or player_y == LIFT_LOW:
@@ -699,7 +719,7 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 	if not alive:
 		dir = 0.0
 	if absf(dir) > 0.01:
-		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED, PLAYER_ACCEL * dt)
+		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED * float(JETS[jet].speed), PLAYER_ACCEL * float(JETS[jet].speed) * dt)
 	else:
 		player_vx = move_toward(player_vx, 0.0, PLAYER_STOP * dt)
 	player_x += player_vx * dt
@@ -833,9 +853,13 @@ func _fire(dt: float) -> void:
 			events.append(["weapon_down"])
 	_fire_t -= dt
 	if _fire_t <= 0.0:
-		_fire_t += FIRE_INTERVAL
+		_fire_t += FIRE_INTERVAL * float(JETS[jet].gap)
 		var y := player_y - 0.55
-		match weapon:   # D-594: one line of shots to begin with
+		match (0 if JETS[jet].focus else weapon):   # D-594: one line of shots to begin with
+			0:   # D-769: the lance: straight ahead, harder with each level
+				for ls in LANCE_SHOTS[clampi(weapon, 1, MAX_WEAPON) - 1]:
+					_shot(float(ls[0]), y - 0.1, 0.0, int(ls[1]))
+					shots[-1]["lance"] = true
 			1:
 				_shot(0.0, y - 0.1, 0.0, 1)
 			2:
@@ -2145,7 +2169,7 @@ func _move_bullets(dt: float) -> void:
 func _player_hit(amount: float = DMG_BULLET) -> void:
 	if god or not alive or safe_t > 0.0 or roll_t > 0.0:
 		return
-	shield -= amount * float(DIFFICULTIES[difficulty].damage)
+	shield -= amount * float(DIFFICULTIES[difficulty].damage) * float(JETS[jet].hurt)
 	_regen_wait = SHIELD_REGEN_DELAY
 	if shield > 0.001:
 		var lost := shield_cap
