@@ -16,7 +16,8 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT="${GODOT_BIN:-/c/Users/Phoenixfox/Dev/Godot/Godot_v4.7.2-stable_win64_console.exe}"
 OVERRIDE="$ROOT/override.cfg"
 # Always starts off the desktop, so nothing ever flashes on the main monitor.
-printf '[display]
+printf '; written by scripts/dev_run.sh for one test run (D-759)
+[display]
 
 window/size/no_focus=true
 window/size/initial_position_type=0

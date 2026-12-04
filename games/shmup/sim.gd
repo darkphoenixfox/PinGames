@@ -81,6 +81,7 @@ const ROLL_COOLDOWN := 5.0         # s from the start of one roll to the next
 const SHIELD_LEVELS := 3
 const DMG_BULLET := 0.5            # of a level: a ball
 const DMG_SHELL := 0.8             # an artillery or boss shell
+const DMG_BEAM := DMG_BULLET * 3.0 # D-743: a boss's beam, each time it catches the jet
 const DMG_CRASH := 1.2             # flying into an aircraft
 const SHIELD_REGEN := 0.1          # levels a second
 const SHIELD_REGEN_DELAY := 2.5    # s after a hit before it starts to come back
@@ -102,18 +103,35 @@ const FLANK_EVERY := 6.5           # D-609: s between flights that come in from 
 const BEAM_CHARGE := 1.5           # D-609: s a boss's beam charges (seen coming)
 const BEAM_TIME := 1.3             # s it then burns
 const BEAM_HALF := 0.5             # its half width
+const BEAM_LOCK := 0.35            # D-751: s before it fires that a tracking beam stops following the jet
 const ORBIT_Y := PLAYER_Y - 0.9     # D-615: the middle of the circles power-ups make at the bottom
 const ORBIT_R := Vector2(1.7, 1.1)  # their half width and half height
 const ORBIT_LAP := 3.2              # s a lap
 const ORBIT_STAY := 12.0            # s one stays before it falls away
-const BOMBER_HOLD_Y := -4.0        # D-627: where a bomber takes its place (D-728: three quarters up the screen; -2.2)
-const BOMBER_FROM_Y := 0.0         # D-728: where it is first seen, high above: half way up the screen
-const BOMBER_DIVE := 1.1           # s its dive takes
-const BOMBER_AHEAD := 0.45         # u/s it then flies on ahead (up the screen)
+## D-763 (director's sketch): it shows up high in the top of the view (the
+## view draws it twice its size), comes down quickly to its place, then turns
+## inwards, towards the middle, and flies on up and off the top.
+const BOMBER_HOLD_Y := -2.9        # where its dive ends and its U-turn starts (D-736: -1.0)
+const BOMBER_MID_X := 1.9          # ... no further than this from the middle of the view (D-736: 1.2)
+const BOMBER_FROM_Y := -9.4        # D-767: where it shows up: high, only its nose in from the top edge (drawn twice its size, it is 4 long; D-763: -6.0)
+const BOMBER_DIVE := 1.2           # s its dive takes (slowing to BOMBER_SPEED; was 2.0)
+## D-763: a pair comes down at once, side by side across the middle, and both
+## turn the same way, one U-turn inside the other: the outer one stops higher
+## and turns wider and deeper, so their paths never cross; the inner one is
+## round its turn and gone up before the outer one passes under where it was.
+## D-767: both show up at once, noses in from the top edge, as far apart as their turns allow.
+## [x out from the middle on the side they turn from, where it stops, its turn's half width and depth]
+const BOMBER_PAIR := [[2.6, -3.6, Vector2(2.6, 4.6)], [-0.2, -1.6, Vector2(1.0, 1.4)]]
+const BOMBER_SPEED := 2.2          # D-736: u/s on the screen through its U-turn, always nose first
+const BOMBER_TURN_R := Vector2(1.65, 2.4)  # D-736: the U-turn's half width and depth (down the screen) (D-763: was 1.4, 2.6)
+const BOMBER_AWAY := 1.3           # u/s it slows to as it flies on up and off the top
 const ONEUP_CHANCE := [0.0, 0.1, 0.3]   # D-631: by jets lost
 const STRIP_VIEW := 1.0            # D-629: on the airfield the jet stands this far right of the screen's middle
 const SHELL_SPEED := 4.7           # D-614: the big bullets (were 3.3 to 3.4)
 const SPIRAL_SPIN := 5.0           # D-613: rad/s a boss's turret spins for its spiral
+const SPIRAL_TURNS := 3.0          # D-752: the hovercraft's spinning spiral: whole turns (D-754: 3, was 2)
+const SPIRAL_MAIN_DENSE := 2.0     # D-756: ... and fires this many times as often again
+const SPIRAL_MAIN_PACE := 1.5      # D-754: ... and it spins (and fires) this much faster than SPIRAL_SPIN
 const SPIRAL_STEP := 0.37          # rad a boss's spiral turns between shots
 const ZONE_AHEAD := 21.0           # how far ahead the landing zone is when the approach starts
 const CARRIER_FROM_Y := PLAYER_Y - ZONE_AHEAD   # where on screen its landing spot is then
@@ -170,6 +188,10 @@ const DRONE_SPEED := 4.44          # u/s; DRONE_TURN rad/s it can turn onto the 
 const DRONE_TURN := 1.9
 const RAIDER_HOLD_Y := -2.6        # where a raider stays, firing back
 const RAIDER_STAY := 9.0           # s there, then it flies on
+const RAIDER_UP := 3.4             # u/s it flies up the screen, coming in and past us
+const RAIDER_FROM_Y := HALF_H + 3.0   # D-736: it comes in high, nose up, just under the bottom edge...
+const RAIDER_START_Y := 4.0        # ... and comes down to its height by here (three quarters down the screen)
+const RAIDER_DIVE := (RAIDER_FROM_Y - RAIDER_START_Y) / RAIDER_UP   # s that takes
 const RAIDER_GUNS := [Vector2(-0.2, 0.35), Vector2(0.2, 0.35)]   # its turrets, from its middle
 ## Stage bosses: kind, hp, half size, ground, the y it holds at, how far it
 ## sways, and its arena (D-552): "sea" bosses are fought over open water,
@@ -180,30 +202,36 @@ const BOSSES := [
 		# D-613: the director's model: its turrets, each aimed on its own: where
 		# (from the middle), how long its barrels are, how far apart (0: one line of fire).
 		# 0, 1: the two triple turrets at the bow; 2: the triple turret aft; 3, 4: the small ones.
-		"mounts": [[Vector2(0.0, -2.49), 1.04, 0.18], [Vector2(0.0, -1.47), 1.04, 0.18], [Vector2(0.0, 2.84), 1.04, 0.18],
-			[Vector2(0.76, 0.45), 0.6, 0.0], [Vector2(-0.76, 0.45), 0.6, 0.0]], "main": 2},
+		# D-761: and how high its muzzles stand (the turret's place, plus its barrels' height at its size).
+		"mounts": [[Vector2(0.0, -2.49), 1.04, 0.18, 2.62], [Vector2(0.0, -1.47), 1.04, 0.18, 2.07], [Vector2(0.0, 2.84), 1.04, 0.18, 1.05],
+			[Vector2(0.76, 0.45), 0.6, 0.0, 1.8], [Vector2(-0.76, 0.45), 0.6, 0.0, 1.8]], "main": 2},
 	# D-697: the director's desert tank: its main turret amidships, a small one in each corner ring.
 	{"kind": "desert_tank", "hp": 600, "half": Vector2(1.77, 2.04), "ground": true, "hold_y": -4.6, "sway": 2.0, "arena": "land",
 		"gun": Vector2(0.0, 0.0), "reach": 0.9, "side": Vector2(1.2, 1.23), "side_reach": 0.7, "attacks": [8, 2, 9, 2],
 		"gun_h": 1.82, "side_h": 1.14},   # D-698: rockets from its main turret, no beam
 	{"kind": "flying_wing", "hp": 750, "half": Vector2(3.0, 0.9), "ground": false, "hold_y": -5.2, "sway": 1.2, "arena": "air",
-		"gun": Vector2(0.0, -0.1), "reach": 0.95, "side": Vector2(1.9, 0.35), "side_reach": 0.69, "attacks": [0, 1, 2, 3, 4]},
+		"gun": Vector2(0.0, -0.1), "reach": 0.88, "side": Vector2(1.9, 0.35), "side_reach": 0.6, "attacks": [0, 1, 2, 3, 4],   # D-761: the turrets' barrels
+		"spiral_side": true, "beam_long": 2.0},   # D-740: its spiral comes from one wing turret, spinning, the other side each time
 	# D-652: stages 4 to 6 (forest, ruined city, snowy mountains): the fortress and the wing again, stronger and
 	# with their attacks in another order, then a last fortress with every attack.
 	# D-731: the forest's: the director's gunship (a helicopter), nose towards us: the gun in its nose
 	# ("gun"), a small turret in the ring at each wing tip ("side"). It took the second fortress's place
 	# (D-721: 1000 hit points, the spiral twice a round).
 	{"kind": "heli_boss", "hp": 1000, "half": Vector2(1.5, 2.2), "ground": false, "hold_y": -4.8, "sway": 2.4, "arena": "air",
-		"gun": Vector2(0.0, 1.9), "reach": 0.6, "side": Vector2(1.59, 0.17), "side_reach": 0.5, "attacks": [2, 0, 3, 4, 1, 3], "dodge": true},
+		"gun": Vector2(0.0, 1.9), "reach": 0.6, "side": Vector2(1.59, 0.17), "side_reach": 0.43, "attacks": [2, 0, 3, 12, 1, 3], "dodge": true, "spiral_side": true},   # D-748: a stream of bullets (12), not the beam
 	# D-704: the city's: the director's tracked base with a robot standing in its ring. The robot turns
 	# (`aim_rate`, rad/s); "side": its two vulcan cannons, out from its middle, and how far ahead their
 	# muzzles are; "gun": its shoulder laser (`gun_side`: out from its middle), for the beam.
 	{"kind": "mecha_tank", "hp": 950, "half": Vector2(1.5, 1.9), "ground": true, "hold_y": -4.6, "sway": 2.4, "arena": "land",
 		"gun": Vector2(0.0, 0.0), "reach": 1.05, "gun_side": 0.59, "gun_h": 2.7,
-		"side": Vector2(0.94, 0.0), "side_reach": 1.0, "side_h": 1.7, "aim_rate": 5.0, "attacks": [10, 11, 4]},
+		"side": Vector2(0.94, 0.0), "side_reach": 1.0, "side_h": 1.7, "aim_rate": 5.0, "attacks": [10, 11, 4],
+		"beam_track": true},   # D-751: its laser follows the jet while it charges
 	# D-672: the last one is the director's hovercraft: a triple turret amidships, a gun at each corner.
 	{"kind": "hovertank", "hp": 1100, "half": Vector2(1.62, 2.69), "ground": true, "hold_y": -4.6, "sway": 2.6, "arena": "land",
-		"gun": Vector2(0.0, 0.0), "reach": 1.3, "side": Vector2(0.975, 1.84), "side_reach": 0.81, "attacks": [0, 3, 2, 4, 1]},
+		"gun": Vector2(0.0, 0.0), "reach": 0.92, "side": Vector2(0.975, 1.84), "side_reach": 0.7, "attacks": [0, 3, 2, 4, 1],
+		"gun_h": 1.29, "side_h": 0.99, "barrels": 0.156,   # D-762: its triple turret's barrels, apart   # D-761: measured on the turrets, at their places and sizes (it fired from 1.3 out, on the ground)
+		"beam_track": true, "spiral_main": true,
+		"rear": Vector2(0.975, -1.84)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
 ]
 ## D-611: "gun": the boss's main turret, from its middle, and "reach" how
 ## long its barrels are: it fires from their tips, wherever they point.
@@ -257,7 +285,7 @@ const STAGES := [
 	{"scenery": "forest", "speed": 2.4, "tough": 1.7, "rate": 1.25, "waves": [
 		[1.5, "v", 0.0, {}], [4.0, "drones", -2.0, {}], [6.5, "tanks", 2.0, {}], [9.0, "line", 1.0, {"drop": true}],
 		[11.5, "artillery", -2.0, {}], [13.5, "helis", 1.0, {}], [17.0, "raider", 2.5, {}], [21.5, "swoop", -1.0, {}],
-		[24.0, "tanks", -2.5, {}], [26.0, "drones", 1.5, {}], [29.5, "bomber", -1.6, {}], [29.5, "bomber", 1.6, {}],
+		[24.0, "tanks", -2.5, {}], [26.0, "drones", 1.5, {}], [29.5, "bomber", -2.0, {"pair": true}], [29.5, "bomber", 2.0, {"pair": true}],
 		[35.0, "artillery", 2.6, {}], [37.0, "v", -2.0, {"drop": true}], [40.0, "helis", -1.5, {}],
 		[43.0, "tanks", 0.0, {}], [45.5, "raider", -2.5, {}], [50.0, "line", -1.0, {}], [52.5, "drones", 0.0, {}],
 		[55.0, "artillery", -1.5, {}], [57.0, "swoop", 1.0, {}], [60.5, "bomber", 1.8, {}],
@@ -268,12 +296,12 @@ const STAGES := [
 		[22.0, "artillery", 2.5, {}], [24.0, "drones", 2.0, {}], [26.5, "v", -1.5, {}], [30.0, "bomber", 1.5, {}],
 		[34.5, "tanks", 0.0, {}], [36.5, "line", 1.0, {"drop": true}], [39.5, "helis", 2.0, {}],
 		[42.0, "drones", -1.5, {}], [44.0, "artillery", 0.0, {}], [46.5, "swoop", 1.0, {}],
-		[49.0, "tanks", 2.5, {}], [52.0, "bomber", -1.6, {}], [52.0, "bomber", 1.6, {}], [58.0, "v", 0.0, {}],
+		[49.0, "tanks", 2.5, {}], [52.0, "bomber", -2.0, {"pair": true}], [52.0, "bomber", 2.0, {"pair": true}], [58.0, "v", 0.0, {}],
 		[60.5, "drones", 0.0, {}], [63.0, "raider", 2.5, {}], [67.5, "line", -1.0, {}], [72.0, "boss", 0.0, {}]]},
 	{"scenery": "snow", "speed": 2.6, "tough": 1.9, "rate": 1.35, "waves": [
 		[1.5, "swoop", -1.0, {}], [3.5, "swoop", 1.0, {"drop": true}], [6.0, "drones", 1.5, {}], [8.0, "artillery", -2.5, {}],
 		[10.0, "artillery", 2.5, {}], [12.5, "raider", 2.5, {}], [17.0, "helis", 0.0, {}], [19.5, "tanks", -1.5, {}],
-		[21.5, "v", 0.0, {}], [23.5, "drones", -2.0, {}], [26.5, "bomber", -1.6, {}], [26.5, "bomber", 1.6, {}],
+		[21.5, "v", 0.0, {}], [23.5, "drones", -2.0, {}], [26.5, "bomber", -2.0, {"pair": true}], [26.5, "bomber", 2.0, {"pair": true}],
 		[32.5, "line", 1.0, {"drop": true}], [35.0, "tanks", 1.5, {}], [37.5, "raider", -2.5, {}], [37.5, "raider", 2.5, {}],
 		[43.5, "helis", -2.0, {}], [45.5, "artillery", 0.0, {}], [47.5, "drones", 0.0, {}], [50.0, "tanks", 2.5, {}],
 		[52.0, "swoop", -1.0, {}], [54.5, "v", 1.5, {}], [58.0, "bomber", 0.0, {}], [62.5, "drones", 2.0, {}],
@@ -291,6 +319,7 @@ var difficulty := "normal"
 var scroll := 0.0              # total distance the ground has slid, in screen units
 var speed := 0.0               # u/s it slides at now: the jet's speed over the ground
 var view_x := 0.0              # the middle of the slice of the field on screen
+var _pair_side := 1.0        # D-763: the way a pair of bombers turns
 var view_half := VIEW_HALF     # D-729: half the slice's width (the view sets the whole field on a wide screen)
 var _speed_target := SCROLL_SPEED
 var time := 0.0
@@ -298,7 +327,7 @@ var time := 0.0
 var player_x := 0.0
 var player_vx := 0.0
 ## D-701: up and down too, when the game was started with UP held on the pad.
-const LIFT_TOP := PLAYER_Y - 4.5   # as far up the screen as the jet goes: about its middle
+const LIFT_TOP := -HALF_H + 1.0      # D-768: as far up the screen as the jet goes: the top edge (D-701: about its middle, PLAYER_Y - 4.5)
 const LIFT_LOW := PLAYER_Y + 1.3   # ... and down: clear of the HUD
 const LIFT_SPEED := 7.5
 const LIFT_HOME := 5.0             # u/s back to its line, when it is not the player's to fly
@@ -1267,9 +1296,22 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 				_spawn("heli", Vector2(clampf(x + sx, -HALF_W + 1.2, HALF_W - 1.2), top), "hover",
 					{"hold_y": _rng.randf_range(-5.0, -3.2), "side": signf(sx)})
 		"bomber":
-			# D-728: it comes in over us: seen first half way up the screen, high
-			# up, and dives quickly to its place.
-			_spawn("bomber", Vector2(x, BOMBER_FROM_Y), "bomber", {"entering": true, "dive": BOMBER_DIVE, "heading": -PI * 0.5})
+			# D-728: it comes in high up and dives quickly to its place. D-734:
+			# from the top edge, down the screen, nose first.
+			# D-736: and close to the middle, so it has room to turn outwards.
+			# D-746: a pair ({"pair": true}) comes in further apart, clear of each other.
+			# D-763: one alone turns towards the middle; a pair: one U-turn inside the other.
+			var bx := view_x + clampf(x - view_x, -BOMBER_MID_X, BOMBER_MID_X)
+			var o := {"entering": true, "dive": BOMBER_DIVE, "heading": PI * 0.5, "hold_y": BOMBER_HOLD_Y, "r": BOMBER_TURN_R}
+			if opt.get("pair", false):
+				if x < 0.0:   # (the first of the two: it picks the way they both turn)
+					_pair_side = 1.0 if _rng.randf() < 0.5 else -1.0
+				var pp: Array = BOMBER_PAIR[0 if x < 0.0 else 1]
+				bx = view_x - _pair_side * float(pp[0])
+				o.hold_y = float(pp[1])
+				o.r = pp[2]
+				o.pair_side = _pair_side
+			_spawn("bomber", Vector2(bx, float(o.get("from_y", BOMBER_FROM_Y))), "bomber", o)
 		"drones":   # D-650: a loose swarm of six, from the top
 			for i in 6 + mini(loop(), 2):
 				_spawn("drone", Vector2(clampf(x + (i % 3 - 1) * 1.3 + _rng.randf_range(-0.3, 0.3), -HALF_W + 0.6, HALF_W - 0.6),
@@ -1278,8 +1320,11 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			var rx := x
 			if absf(rx - player_x) < 2.0:
 				rx = player_x + (2.2 if player_x < 0.0 else -2.2)
-			_spawn("raider", Vector2(clampf(rx, -HALF_W + 1.0, HALF_W - 1.0), HALF_H + 1.3 + 0.4), "raider",
-				{"heading": -PI * 0.5, "fire": 1.0})
+			rx = clampf(rx, -HALF_W + 1.0, HALF_W - 1.0)
+			# D-736: high up, nose up, just under the bottom edge; it comes down
+			# to its height as it flies on up the screen.
+			_spawn("raider", Vector2(rx, RAIDER_FROM_Y), "raider", {"heading": -PI * 0.5, "fire": 1.0,
+				"entering": true, "dive": RAIDER_DIVE})
 		"tanks":
 			for i in 3:
 				_spawn("tank", Vector2(clampf(x + (i - 1) * 1.1, -HALF_W + 0.8, HALF_W - 0.8), top - absf(i - 1) * 0.9), "ground", {"x0": x})   # D-671: one x0, so the three steer together
@@ -1293,9 +1338,14 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			boss = _spawn(str(b.kind), Vector2(0.0, -HALF_H - float(b.half.y) - 0.5), "boss",
 				{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
 				"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5,
-				"gun": b.gun, "reach": b.reach, "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
+				"gun": b.gun, "reach": b.reach, "barrels": b.get("barrels", 0.0), "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
 				"gun_h": b.get("gun_h", 0.0), "side_h": b.get("side_h", 0.0),
-				"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", 0.0), "dodge": b.get("dodge", false)})
+				"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", BOSS_TURRET_TURN), "dodge": b.get("dodge", false),
+				"side_aims": [PI * 0.5, PI * 0.5],
+				"spiral_side": b.get("spiral_side", false), "spin_side": 1.0, "spinning": false,
+				"beam_long": b.get("beam_long", 1.0), "beam_track": b.get("beam_track", false),
+				"spiral_main": b.get("spiral_main", false), "spun": 0.0,
+				"rear": b.get("rear", Vector2.ZERO), "rear_aims": [PI * 0.5, PI * 0.5], "rear_fire": REAR_GAP, "rear_k": 0})
 			if b.has("mounts"):
 				boss.mounts = b.mounts
 				boss.main = b.main
@@ -1340,14 +1390,28 @@ func _move_enemies(dt: float) -> void:
 		e.flash = maxf(0.0, e.flash - dt)
 		var pos: Vector2 = e.pos
 		var away: bool = e.entering and not e.boss   # still up in its dive: out of the fight
-		if away and e.path == "bomber":   # D-728
+		if away and e.path == "bomber":   # D-728, D-735
+			# Down the screen, nose first, slowing evenly to BOMBER_SPEED.
 			e.dive = float(e.dive) - dt
-			var bk := smoothstep(0.0, 1.0, 1.0 - float(e.dive) / BOMBER_DIVE)
-			pos.y = lerpf(BOMBER_FROM_Y, BOMBER_HOLD_Y, bk)
+			var bt := clampf(BOMBER_DIVE - float(e.dive), 0.0, BOMBER_DIVE)
+			var hy := float(e.get("hold_y", BOMBER_HOLD_Y))
+			var fy := float(e.get("from_y", BOMBER_FROM_Y))
+			var v0 := 2.0 * (hy - fy) / BOMBER_DIVE - BOMBER_SPEED
+			pos.y = fy + v0 * bt + 0.5 * (BOMBER_SPEED - v0) / BOMBER_DIVE * bt * bt
+			e.heading = PI * 0.5
+			if float(e.dive) <= 0.0:
+				pos.y = hy
+				e.entering = false
+				e.dive = 0.0
+				e.t = 0.0
+				_bomber_turn(e, pos)
+		elif away and e.path == "raider":   # D-736: straight up the screen, coming down as it goes
+			e.dive = float(e.dive) - dt
+			pos.y -= RAIDER_UP * dt
+			e.heading = -PI * 0.5
 			if float(e.dive) <= 0.0:
 				e.entering = false
 				e.dive = 0.0
-				e.phase = 1
 				e.t = 0.0
 		elif away:
 			# D-583: it comes down from high above (the view has its height) to
@@ -1438,16 +1502,36 @@ func _move_enemies(dt: float) -> void:
 						pos.y += 4.5 * dt
 					e.heading = (player - pos).angle()
 				"bomber":
-					# D-627: it flies the way we do. We catch it up (it comes down
-					# the screen to BOMBER_HOLD_Y), then it slowly flies on ahead
-					# and off the top.
+					# D-736: it always flies nose first: down the screen to
+					# BOMBER_HOLD_Y, a U-turn outwards (half an ellipse, at
+					# BOMBER_SPEED all the way round, so it keeps moving the way
+					# its nose points), then on up and off the top, slowing.
+					e.turn = 0.0
 					if int(e.phase) == 0:
-						pos.y += clampf((BOMBER_HOLD_Y - pos.y) * 1.5, 0.4, 2.4) * dt
-						if pos.y >= BOMBER_HOLD_Y - 0.05:
-							e.phase = 1
+						e.heading = PI * 0.5
+						pos.y += BOMBER_SPEED * dt
+						if pos.y >= float(e.get("hold_y", BOMBER_HOLD_Y)):
+							_bomber_turn(e, pos)
+					elif int(e.phase) == 1:
+						var sd := float(e.side)
+						var r: Vector2 = e.get("r", BOMBER_TURN_R)
+						var th := float(e.c)
+						var tan := Vector2(sd * r.x * sin(th), r.y * cos(th))
+						th = minf(PI, th + BOMBER_SPEED * dt / maxf(tan.length(), 0.01))
+						e.c = th
+						var o: Vector2 = e.from
+						pos = o + Vector2(sd * r.x * (1.0 - cos(th)), r.y * sin(th))
+						var h := Vector2(sd * r.x * sin(th), r.y * cos(th)).angle()
+						e.turn = wrapf(h - float(e.heading), -PI, PI) / maxf(dt, 0.0001)
+						e.heading = h
+						if th >= PI:
+							e.phase = 2
+							e.heading = -PI * 0.5
+							e.speed = BOMBER_SPEED
 					else:
-						pos.y -= BOMBER_AHEAD * dt
-					e.heading = -PI * 0.5
+						e.speed = move_toward(float(e.speed), BOMBER_AWAY, 0.6 * dt)
+						e.heading = -PI * 0.5
+						pos.y -= float(e.speed) * dt
 				"ram":
 					# D-650: it turns onto the jet as fast as it can and flies into it;
 					# past the jet it can not come round, and goes off the bottom.
@@ -1459,7 +1543,7 @@ func _move_enemies(dt: float) -> void:
 					# D-650: up from behind, past us, to RAIDER_HOLD_Y; there it sways
 					# and fires back for RAIDER_STAY, then flies on off the top.
 					if int(e.phase) == 0:
-						pos.y -= 3.4 * dt
+						pos.y -= RAIDER_UP * dt
 						if pos.y <= RAIDER_HOLD_Y:
 							e.phase = 1
 							e.t = 0.0
@@ -1507,12 +1591,25 @@ func _move_enemies(dt: float) -> void:
 		# (D-609: a flight from the side starts further out than that.)
 		var gone: bool = (pos.y > HALF_H + float(e.half.y) + 0.6 and e.path != "raider") or (absf(pos.x) > HALF_W + 3.0 and e.t > 3.0) \
 			or (pos.y < -HALF_H - 4.0 and e.t > 3.0) \
-			or (e.path == "bomber" and int(e.phase) == 1 and pos.y < -HALF_H - float(e.half.y) - 0.6) \
+			or (e.path == "bomber" and int(e.phase) == 2 and pos.y < -HALF_H - float(e.half.y) - 0.6) \
 			or (e.path == "raider" and int(e.phase) == 2 and pos.y < -HALF_H - float(e.half.y) - 0.6)
 		if gone and not e.boss and enemies.has(e):
 			enemies.erase(e)
 			events.append(["enemy_gone", e.id])
 			_group_lost(e, false)
+
+
+## D-736: a bomber at its place starts its U-turn. D-763: inwards, towards
+## the middle of the view (one in the middle picks a side; one of a pair has its side).
+func _bomber_turn(e: Dictionary, pos: Vector2) -> void:
+	e.phase = 1
+	e.c = 0.0   # how far round its half ellipse it is (0 to PI)
+	e.from = pos
+	if e.has("pair_side"):
+		e.side = float(e.pair_side)
+		return
+	var off := pos.x - view_x
+	e.side = (-1.0 if off > 0.0 else 1.0) if absf(off) > 0.3 else (1.0 if int(e.id) % 2 == 0 else -1.0)
 
 
 func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
@@ -1596,7 +1693,7 @@ func _aimed(from: Vector2, player: Vector2, speed: float, kind: String = "ball")
 func _bullet(pos: Vector2, vel: Vector2, kind: String = "ball") -> void:
 	bullets.append({"id": _id(), "pos": pos, "vel": vel * _bullet_speed(), "kind": kind,
 		"r": 0.2 if kind == "shell" else 0.12})
-	events.append(["enemy_fire", pos, kind])
+	events.append(["enemy_fire", pos, kind, vel])   # (D-758: its way, for the muzzle flash)
 
 
 ## Where a boss's fire comes from: the tips of its main turret's barrels (D-611).
@@ -1606,11 +1703,40 @@ func boss_mouth() -> Vector2:
 	return _mouth_of(boss)
 
 
+## D-751: which way a boss's beam points: down the screen, or (`beam_track`) along its gun.
+func beam_dir() -> Vector2:
+	if boss.is_empty() or not boss.get("beam_track", false):
+		return Vector2(0.0, 1.0)
+	return Vector2.from_angle(float(boss.aim))
+
+
+## D-753: the angle that puts the line out of a boss's muzzle through `target`.
+## The muzzle moves as the gun turns (it is ahead of the turret, and maybe to
+## one side), so this settles on it in a few steps.
+func _aim_through(e: Dictionary, target: Vector2) -> float:
+	var was := float(e.aim)
+	var a := (target - _mount(e, e.get("gun", Vector2.ZERO), Vector2.ZERO, float(e.get("gun_h", 0.0)))).angle()
+	for i in 4:
+		e.aim = a
+		a = (target - _mouth_of(e)).angle()
+	e.aim = was
+	return a
+
+
+func _in_beam(e: Dictionary, mouth: Vector2, p: Vector2) -> bool:
+	if not e.get("beam_track", false):
+		return absf(p.x - mouth.x) < BEAM_HALF + PLAYER_HIT.x
+	var dir := Vector2.from_angle(float(e.aim))
+	var rel := p - mouth
+	return rel.dot(dir) > -PLAYER_HIT.y and absf(rel.cross(dir)) < BEAM_HALF + PLAYER_HIT.x
+
+
 ## D-613: the end of barrel `lat` (-1, 0, 1) of a boss's turret `i`, as it points.
 func _tip(e: Dictionary, i: int, lat: float = 0.0) -> Vector2:
 	var m: Array = e.mounts[i]
 	var dir := Vector2.from_angle(float(e.aims[i]))
-	return (e.pos as Vector2) + (m[0] as Vector2) + dir * float(m[1]) + dir.orthogonal() * float(m[2]) * lat
+	# D-761: as the view sees it: turned with the hull as it steers, and its height (m[3]) seen up the slope.
+	return _mount(e, m[0], dir * float(m[1]) + dir.orthogonal() * float(m[2]) * lat, float(m[3]) if m.size() > 3 else 0.0)
 
 
 func _mouth_of(e: Dictionary) -> Vector2:
@@ -1619,6 +1745,48 @@ func _mouth_of(e: Dictionary) -> Vector2:
 	var dir := Vector2.from_angle(float(e.aim))
 	return _mount(e, e.get("gun", Vector2.ZERO), dir * float(e.get("reach", 0.0)) + Vector2(-dir.y, dir.x) * float(e.get("gun_side", 0.0)),
 		float(e.get("gun_h", 0.0)))
+
+
+## D-762: the muzzle of one barrel of a triple main gun (`lat` -1, 0, 1:
+## across it; +1 on the side a shot turned by + goes), or the mouth if it has one barrel.
+func _barrel_of(e: Dictionary, lat: float) -> Vector2:
+	if float(e.get("barrels", 0.0)) <= 0.0 or lat == 0.0:
+		return _mouth_of(e)
+	var dir := Vector2.from_angle(float(e.aim))
+	return _mount(e, e.get("gun", Vector2.ZERO), dir * float(e.get("reach", 0.0)) + Vector2(-dir.y, dir.x) * float(e.barrels) * lat,
+		float(e.get("gun_h", 0.0)))
+
+
+## D-764: a boss's rear corner guns ("rear": the +x one's place; the view's
+## turrets 3 and 4): they follow the jet and, through every attack but the
+## beam, take turns at an aimed shot every REAR_GAP s.
+const REAR_GAP := 0.9
+const REAR_SPEED := 5.0
+
+
+func _rear_guns(e: Dictionary, dt: float, player: Vector2, attack: int) -> void:
+	var rg: Vector2 = e.get("rear", Vector2.ZERO)
+	if rg == Vector2.ZERO:
+		return
+	var tips: Array = []
+	for k in 2:
+		var sx := 1.0 if k == 0 else -1.0
+		var at := _mount(e, Vector2(rg.x * sx, rg.y), Vector2.ZERO, float(e.get("side_h", 0.0)))
+		var most := BOSS_TURRET_TURN * dt
+		e.rear_aims[k] = float(e.rear_aims[k]) + clampf(wrapf((player - at).angle() - float(e.rear_aims[k]), -PI, PI), -most, most)
+		var dir := Vector2.from_angle(float(e.rear_aims[k]))
+		tips.append(_mount(e, Vector2(rg.x * sx, rg.y), dir * float(e.side_reach), float(e.get("side_h", 0.0))))
+	if e.entering or int(e.beam) != 0 or attack == 4 or state != State.PLAY or not alive:
+		return
+	e.rear_fire = float(e.rear_fire) - dt * _rate()
+	if float(e.rear_fire) > 0.0:
+		return
+	e.rear_fire = REAR_GAP
+	var k := int(e.rear_k) % 2
+	e.rear_k = int(e.rear_k) + 1
+	var from: Vector2 = tips[k]
+	if (player - from).y >= 1.0:   # (never back up the screen)
+		_bullet(from, Vector2.from_angle(float(e.rear_aims[k])) * REAR_SPEED, "ball")
 
 
 ## D-704: the muzzle of one of the robot's vulcan cannons (`s`: -1 or 1), when it points along `a`.
@@ -1672,10 +1840,33 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 		var nose: float = PI * 0.5 if int(e.beam) > 0 else (player - pos).angle()
 		e.heading = float(e.heading) + clampf(wrapf(nose - float(e.heading), -PI, PI), -DODGE_TURN * dt, DODGE_TURN * dt)
 	e.pos = pos
+	var rage := 1.0 if e.hp > int(e.max_hp) / 2 else 1.45
+	var attacks: Array = e.get("attacks", [0, 1, 2, 3, 4])
+	var attack: int = attacks[int(e.phase) % attacks.size()]
 	# Its turrets follow the jet (D-611: the main one from where it stands);
 	# for the beam they point straight down the screen.
-	var bearing: float = PI * 0.5 if int(e.beam) > 0 else (player - _mount(e, e.get("gun", Vector2.ZERO), Vector2.ZERO, float(e.get("gun_h", 0.0)))).angle()
-	if float(e.get("aim_t", 0.0)) > 0.0:   # D-704: held on what an attack points it at
+	# D-745: every turret points where it fires: the main one down the screen
+	# for the wide fan, along the spiral as it lays it; they come round at
+	# BOSS_TURRET_TURN (the shots leave along the barrels).
+	var at_jet: float = (player - _mount(e, e.get("gun", Vector2.ZERO), Vector2.ZERO, float(e.get("gun_h", 0.0)))).angle()
+	var bearing: float = PI * 0.5 if int(e.beam) > 0 else at_jet
+	if int(e.beam) > 0 and e.get("beam_track", false):
+		# D-751: it follows the jet while it charges, and holds still from
+		# BEAM_LOCK before it fires until the beam is out.
+		# D-753: aimed so the line from its muzzle (off to the side, for the robot) runs through the
+		# jet's middle; from the lock, through where the jet was then (it keeps swaying: the beam pivots).
+		if int(e.beam) == 1 and float(e.beam_t) > BEAM_LOCK:
+			e["beam_at"] = player
+		bearing = _aim_through(e, e.get("beam_at", player))
+	var own_spiral: bool = not e.has("mounts") and not e.get("spiral_side", false)
+	if int(e.beam) == 0 and not e.has("mounts"):
+		if attack == 1:
+			bearing = PI * 0.5
+		elif attack == 3 and own_spiral:
+			bearing = float(e.spiral)
+	if own_spiral and attack != 3:
+		e.spiral = float(e.aim)   # its spiral starts from where it points
+	if float(e.get("aim_t", 0.0)) > 0.0 and int(e.beam) == 0:   # D-704: held on what an attack points it at
 		e["aim_t"] = float(e.aim_t) - dt
 		bearing = float(e.aim_to)
 	if float(e.get("aim_rate", 0.0)) > 0.0:   # ... and it takes time to come round
@@ -1683,33 +1874,57 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 		bearing = float(e.aim) + clampf(wrapf(bearing - float(e.aim), -PI, PI), -most, most)
 	if e.get("dodge", false):   # D-733: its guns are fixed: they point where its nose does
 		bearing = float(e.heading)
+	if e.get("spiral_main", false) and attack == 3 and int(e.beam) == 0 and state == State.PLAY and alive and int(e.burst) > 0:
+		# D-752: from its first shot its turret spins (faster than it otherwise turns), two whole turns.
+		var step := SPIRAL_SPIN * SPIRAL_MAIN_PACE * rage * dt
+		e.spiral = float(e.spiral) + step
+		e.spun = float(e.spun) + step
+		bearing = float(e.spiral)
 	e.aim = bearing
 	if state != State.PLAY or not alive:
 		return
-	var rage := 1.0 if e.hp > int(e.max_hp) / 2 else 1.45
-	var attacks: Array = e.get("attacks", [0, 1, 2, 3, 4])
-	var attack: int = attacks[int(e.phase) % attacks.size()]
 	if e.has("mounts"):
 		# D-613: each turret follows the jet from where it stands; for the
 		# spiral the main one spins instead, quickly.
 		for i in (e.mounts as Array).size():
-			e.aims[i] = (player - (pos + (e.mounts[i][0] as Vector2))).angle()
+			var mi: Array = e.mounts[i]   # (D-761: from where it is seen)
+			e.aims[i] = (player - _mount(e, mi[0], Vector2.ZERO, float(mi[3]) if mi.size() > 3 else 0.0)).angle()
 		if attack == 3:
 			e.spiral = wrapf(float(e.spiral) + SPIRAL_SPIN * rage * dt, 0.0, TAU)
 			e.aims[int(e.main)] = float(e.spiral)
 		else:
 			e.spiral = float(e.aims[int(e.main)])   # it starts its spin from where it points
+	# D-740: a wing turret's spiral: that turret spins as it fires (`spinning`, for the view).
+	e.spinning = bool(e.get("spiral_side", false)) and attack == 3 and int(e.beam) == 0
+	if e.spinning:
+		e.spiral = wrapf(float(e.spiral) + SPIRAL_SPIN * rage * dt * float(e.spin_side), 0.0, TAU)
+	elif e.get("spiral_side", false):   # it starts its spin from where that turret points
+		e.spiral = float(e.side_aims[0 if float(e.spin_side) > 0.0 else 1])
+	# D-745: the side turrets ([+x, -x]): at the jet from where each stands,
+	# straight down the screen for their streams, spinning for the wing's spiral.
+	var sg_all: Vector2 = e.get("gside", Vector2.ZERO)
+	for k in 2:
+		var sx := 1.0 if k == 0 else -1.0
+		var want := (player - _mount(e, Vector2(sg_all.x * sx, sg_all.y), Vector2.ZERO, float(e.get("side_h", 0.0)))).angle()
+		if e.spinning and sx == float(e.spin_side):
+			e.side_aims[k] = float(e.spiral)
+			continue
+		if attack == 2 and int(e.beam) == 0:
+			want = PI * 0.5
+		var most := BOSS_TURRET_TURN * dt
+		e.side_aims[k] = float(e.side_aims[k]) + clampf(wrapf(want - float(e.side_aims[k]), -PI, PI), -most, most)
+	_rear_guns(e, dt, player, attack)
 	var mouth: Vector2 = _mouth_of(e)
 	# D-609: the beam: `beam` 1 while it charges (it shows where it will be),
 	# 2 while it burns, straight down from the boss, which keeps swaying.
 	if int(e.beam) > 0:
 		e.beam_t = float(e.beam_t) - dt
-		if int(e.beam) == 2 and alt > 0.9 and absf(player_x - mouth.x) < BEAM_HALF + PLAYER_HIT.x:
-			_player_hit(DMG_SHELL)
+		if int(e.beam) == 2 and alt > 0.9 and _in_beam(e, mouth, Vector2(player_x, player_y)):
+			_player_hit(DMG_BEAM)
 		if float(e.beam_t) <= 0.0:
 			if int(e.beam) == 1:
 				e.beam = 2
-				e.beam_t = BEAM_TIME
+				e.beam_t = BEAM_TIME * float(e.get("beam_long", 1.0))   # D-744: the wing's burns twice as long
 				events.append(["boss_beam", mouth])
 			else:
 				e.beam = 0
@@ -1724,7 +1939,7 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 		5:   # D-613: a salvo: three shells from each bow turret, one from each barrel
 			for i in [0, 1]:
 				for lat in [-1.0, 0.0, 1.0]:
-					_bullet(_tip(e, i, lat), Vector2.from_angle(float(e.aims[i]) + lat * 0.1) * SHELL_SPEED, "shell")
+					_bullet(_tip(e, i, lat), Vector2.from_angle(float(e.aims[i]) - lat * 0.1) * SHELL_SPEED, "shell")   # (D-762: out the way its barrel stands)
 			e.fire = 1.3
 		6:   # D-613: the small turrets: fast, small, aimed
 			for i in [3, 4]:
@@ -1739,6 +1954,23 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			if difficulty == "hard":   # D-659: a second arm, opposite
 				_bullet(mouth, Vector2.from_angle(float(e.spiral) + PI) * 3.6, "ball")
 			e.fire = 0.085
+		3 when e.get("spiral_main", false):   # D-752: one stream, along where the turret points, for two turns
+			_bullet(_barrel_of(e, float(int(e.get("spun_shot", 0)) % 3 - 1)), Vector2.from_angle(float(e.aim)) * 3.6, "ball")   # D-762: each barrel in turn
+			e.spun_shot = int(e.get("spun_shot", 0)) + 1
+			e.fire = (0.06 if difficulty == "hard" else 0.08) / SPIRAL_MAIN_PACE / SPIRAL_MAIN_DENSE   # (D-756: twice as dense)
+			e.burst = 1   # (it has started: the turret spins)
+			if float(e.spun) >= TAU * SPIRAL_TURNS:
+				e.spun = 0.0
+				e.burst = 0
+				e.phase = int(e.phase) + 1
+				e.fire += 0.9
+			return
+		3 when e.get("spiral_side", false):   # D-740: from the barrel of one wing turret, spinning
+			var sg: Vector2 = e.gside
+			var dir := Vector2.from_angle(float(e.spiral))
+			var tip := _mount(e, Vector2(sg.x * float(e.spin_side), sg.y), dir * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0)))
+			_bullet(tip, dir * 3.6, "ball")
+			e.fire = 0.06 if difficulty == "hard" else 0.085   # (D-659: hard, faster)
 		3:   # D-609: a spiral: arms of balls that turn as they are laid
 			var arms := 2 if rage <= 1.0 else 3
 			if difficulty == "hard":   # D-659
@@ -1775,31 +2007,35 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				for a in [-0.3, 0.0, 0.3]:
 					_launch_rocket(_pod_of(e, pod), float(e.aim) + a + pod * 0.12)
 			e.fire = 1.7
-		4:   # D-609: the beam
+		12:   # D-748: a dense stream from the nose gun, along where the nose points (it follows the jet)
+			_bullet(mouth, Vector2.from_angle(float(e.aim) + _rng.randf_range(-STREAM_SPREAD, STREAM_SPREAD)) * STREAM_SPEED, "ball")
+			e.fire = STREAM_GAP
+		4:   # D-609: the beam (D-745: its gun comes round to point down the screen as it charges)
 			e.beam = 1
-			e.aim = PI * 0.5
-			mouth = _mouth_of(e)
 			e.beam_t = BEAM_CHARGE / rage
 			events.append(["boss_charge", mouth])
 			return
 		0:   # aimed fans
-			for a in [-0.22, 0.0, 0.22]:
-				_bullet(mouth, Vector2.from_angle((player - mouth).angle() + a) * 5.0, "ball")
+			for a in [-0.22, 0.0, 0.22]:   # D-762: a triple gun: one from each barrel
+				var from := _barrel_of(e, signf(a))
+				_bullet(from, Vector2.from_angle((player - mouth).angle() + a) * 5.0, "ball")
 			e.fire = 0.75
 		1:   # a wide, slow fan
-			for i in 9:
-				_bullet(mouth, Vector2.from_angle(PI * 0.5 + (i - 4) * 0.2 + sin(e.t) * 0.08) * (SHELL_SPEED - 0.4), "shell")
+			for i in 9:   # (D-762: three from each barrel of a triple gun)
+				_bullet(_barrel_of(e, clampf(roundf((i - 4) / 3.0), -1.0, 1.0)), Vector2.from_angle(PI * 0.5 + (i - 4) * 0.2 + sin(e.t) * 0.08) * (SHELL_SPEED - 0.4), "shell")
 			e.fire = 1.5
 		2:   # streams straight down from the side guns
 			var sg: Vector2 = e.get("gside", Vector2(float(e.half.x) * 0.8, float(e.half.y) * 0.3))
-			for sx in [-1.0, 1.0]:   # D-611: from the side turrets' tips, as they point
-				var base := _mount(e, Vector2(sg.x * sx, sg.y), Vector2.ZERO, float(e.get("side_h", 0.0)))
-				_bullet(_mount(e, Vector2(sg.x * sx, sg.y), (player - base).normalized() * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0))),
-					Vector2(0.0, 5.6), "ball")
+			for k in 2:   # D-611: from the side turrets' tips; D-745: along their barrels (down the screen)
+				var sx := 1.0 if k == 0 else -1.0
+				var dir := Vector2.from_angle(float(e.side_aims[k]))
+				_bullet(_mount(e, Vector2(sg.x * sx, sg.y), dir * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0))), dir * 5.6, "ball")
 			e.fire = 0.3
 	e.burst = int(e.burst) + 1
-	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12][attack]:
+	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") or e.get("spiral_side", false) else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12, STREAM_SHOTS][attack]:
 		e.burst = 0
+		if attack == 3 and e.get("spiral_side", false):   # D-740: next time, the other wing's turret
+			e.spin_side = -float(e.spin_side)
 		e.phase = int(e.phase) + 1
 		e.fire += 0.9
 
@@ -1835,6 +2071,11 @@ const DODGE_EVERY := Vector2(1.0, 2.0)   # s between two side-slips (less when i
 const DODGE_RATE := 3.2            # how quickly it gets there
 const DODGE_TURN := 2.2            # rad/s its nose comes round
 const BOSS_STRAIGHT := 5.0         # D-710
+const STREAM_SHOTS := 28           # D-748: the gunship's stream: how many,
+const STREAM_GAP := 0.06           # ... how close together (s),
+const STREAM_SPEED := 6.0          # ... how fast,
+const STREAM_SPREAD := 0.03        # ... and how loose (rad either way)
+const BOSS_TURRET_TURN := 5.0      # D-745: rad/s a boss's turrets come round (the robot's own: aim_rate)
 const BOSS_STEER := 0.45           # D-678: rad, the most a ground boss turns off straight ahead
 
 

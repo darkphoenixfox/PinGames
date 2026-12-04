@@ -3750,8 +3750,12 @@ func test_shmup_sim() -> void:
 		if bl.kind == "shell": shells += 1
 	check(shells == 6, "the bow turrets fire three shells each (%d)" % shells)
 	var tip: Vector2 = hd.boss_mouth()
-	var turret: Vector2 = hd.boss.pos + hd.boss.gun
-	check(absf(tip.distance_to(turret) - float(hd.boss.reach)) < 0.01 and float(hd.boss.reach) > 1.0, "it fires from the tips of its barrels (D-611)")
+	# D-761: the barrel's end as the view sees it: at its turret's height, up the slope.
+	var mm: Array = hd.boss.mounts[int(hd.boss.main)]
+	var bore := Vector2.from_angle(float(hd.boss.aims[int(hd.boss.main)]))
+	var seen: Vector2 = hd._mount(hd.boss, mm[0], bore * float(mm[1]), float(mm[3]))
+	var turret: Vector2 = hd._mount(hd.boss, mm[0], Vector2.ZERO, float(mm[3]))
+	check(tip.distance_to(seen) < 0.01 and tip.distance_to(turret) > 1.0, "it fires from the tips of its barrels, as they are seen (D-611, D-761)")
 	hd.boss.attacks = [3]
 	hd.boss.phase = 0
 	hd.boss.burst = 0
@@ -3784,9 +3788,57 @@ func test_shmup_sim() -> void:
 		hd.step(dt, false, false)
 	check(int(hd.boss.beam) == 2 and hd.shield < 3.0, "the beam burns what is under it (shield %.1f)" % hd.shield)
 	hd.god = true
-	for i in int(Sim.BEAM_TIME / dt) + 2:
+	for i in int(Sim.BEAM_TIME * float(hd.boss.get("beam_long", 1.0)) / dt) + 2:   # D-744: the wing's lasts twice as long
 		hd.step(dt, false, false)
 	check(int(hd.boss.beam) == 0, "and stops")
+	# D-751, D-753: the robot's laser follows the jet as it charges, from its
+	# muzzle (off to one side) through the jet's middle, and holds on where it was.
+	var rb = Sim.new()
+	rb.setup(3, "normal", 5)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		rb.step(dt, false, false)
+	rb.god = true
+	rb.enemies.clear()
+	rb.debug_boss()
+	for i in 900:
+		rb.step(dt, false, false)
+		if not rb.boss.is_empty() and not rb.boss.entering:
+			break
+	check(str(rb.boss.get("kind", "")) == "mecha_tank" and rb.boss.get("beam_track", false), "stage 5's boss has a tracking laser")
+	rb.boss.attacks = [4]
+	rb.boss.phase = 0
+	rb.boss.fire = 0.0
+	var miss := 99.0
+	for i in 600:
+		rb.player_x = 3.0
+		rb.bullets.clear()
+		rb.step(dt, false, false)
+		if int(rb.boss.beam) == 2:
+			var line := Vector2.from_angle(float(rb.boss.aim))
+			miss = absf((Vector2(rb.player_x, rb.player_y) - rb.boss_mouth()).cross(line))
+			break
+	check(miss < 0.15, "it fires through the jet's middle, off to the side (%.2f off)" % miss)
+	# D-764: the hovercraft's rear corner guns fire too, from behind its middle.
+	var hv = Sim.new()
+	hv.setup(3, "normal", 6)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		hv.step(dt, false, false)
+	hv.god = true
+	hv.enemies.clear()
+	hv.debug_boss()
+	for i in 900:
+		hv.step(dt, false, false)
+		if not hv.boss.is_empty() and not hv.boss.entering:
+			break
+	hv.boss.attacks = [0]
+	var rear_shots := 0
+	for i in 300:
+		hv.bullets.clear()
+		hv.step(dt, false, false)
+		for bl in hv.bullets:
+			if (bl.pos as Vector2).y < float(hv.boss.pos.y) - 0.5:
+				rear_shots += 1
+	check(str(hv.boss.get("kind", "")) == "hovertank" and rear_shots >= 4, "stage 6's boss fires from its rear guns (%d)" % rear_shots)
 	var ld = Sim.new()
 	ld.setup(3)
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
@@ -3828,7 +3880,7 @@ func test_shmup_sim() -> void:
 	for n in 6:
 		oneup.give("L")
 	check(oneup.lives == Sim.LIVES_MAX, "but never more than LIVES_MAX")
-	# D-627: a bomber comes down to its place, then flies slowly on ahead.
+	# D-627: a bomber comes down to its place, then flies on ahead. D-735: a U-turn between.
 	var bm = Sim.new()
 	bm.setup(3)
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
@@ -3838,12 +3890,47 @@ func test_shmup_sim() -> void:
 	bm.god = true
 	var big: Dictionary = bm._spawn("bomber", Vector2(3.0, -8.6), "bomber")
 	var low_y := -99.0
-	for i in int(9.0 / dt):
+	var r: Vector2 = Sim.BOMBER_TURN_R
+	for i in int(16.0 / dt):
 		bm.step(dt, false, false)
 		bm.shots.clear()
 		low_y = maxf(low_y, big.pos.y)
-	check(absf(low_y - Sim.BOMBER_HOLD_Y) < 0.3 and big.pos.y < low_y - 0.5 and absf(float(big.heading) + PI * 0.5) < 0.01,
-		"a bomber comes down the screen, then flies slowly on ahead, nose forward (%.1f, then %.1f)" % [low_y, big.pos.y])
+	check(absf(low_y - (Sim.BOMBER_HOLD_Y + r.y)) < 0.3 and big.pos.y < low_y - 0.5 and absf(float(big.heading) + PI * 0.5) < 0.01
+		and absf(big.pos.x - (3.0 - 2.0 * r.x)) < 0.3,
+		"a bomber comes down the screen, U-turns inwards (D-763), then flies on ahead, nose forward (%.1f, then %.1f, x %.1f)" % [low_y, big.pos.y, big.pos.x])
+	# D-763: a pair: one U-turn inside the other, never crossing, nor ever close.
+	var bp = Sim.new()
+	bp.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		bp.step(dt, false, false)
+	bp._wave_i = 9999
+	bp._flank_t = 9999.0
+	bp.god = true
+	bp.enemies.clear()
+	bp._wave("bomber", -2.0, {"pair": true})
+	bp._wave("bomber", 2.0, {"pair": true})
+	var pair: Array = bp.enemies.duplicate()
+	var pair_gap := 99.0
+	for i in int(9.0 / dt):
+		bp.step(dt, false, false)
+		bp.shots.clear()
+		if bp.enemies.has(pair[0]) and bp.enemies.has(pair[1]) and not pair[0].entering:
+			pair_gap = minf(pair_gap, (pair[0].pos as Vector2).distance_to(pair[1].pos))
+	check(pair.size() == 2 and float(pair[0].side) == float(pair[1].side) and float(pair[0].hold_y) < float(pair[1].hold_y) and pair_gap > 2.0,
+		"a pair of bombers turn the same way, the outer one higher, and keep apart (%.1f)" % pair_gap)
+	# D-767: a stage's pair really comes in as two, together (stage 4's at 29.5 s).
+	var s4 = Sim.new()
+	s4.setup(3, "normal", 4)
+	s4.god = true
+	var most_bombers := 0
+	for i in int(45.0 / dt):
+		s4.step(dt, false, false)
+		s4.shots.clear()
+		var nb := 0
+		for e in s4.enemies:
+			if e.kind == "bomber": nb += 1
+		most_bombers = maxi(most_bombers, nb)
+	check(most_bombers == 2, "stage 4 sends its bombers in as a pair (%d at once)" % most_bombers)
 	# D-624: no steering while the bomb's sequence runs.
 	var bl = Sim.new()
 	bl.setup(3)

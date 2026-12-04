@@ -215,13 +215,19 @@ func _speed(p, t: float, n := 7, col := DARK) -> void:
 		p.block(x, 2 + int(_rand(i + 4.0) * 27.0), 5 + int(_rand(i + 6.0) * 6.0), 1, col)
 
 
-## The jet's flame, behind (x, y) (its tail), flickering.
-func _flame(p, x: float, y: float, t: float, length := 7.0) -> void:
+## The jet's flame, behind (x, y) (its tail), flickering. D-765: `angle`:
+## the jet's, as `_rot` turns it (its nose up: negative): the flame goes out
+## straight behind it.
+func _flame(p, x: float, y: float, t: float, length := 7.0, angle := 0.0) -> void:
 	var n := int(length + 2.0 * sin(t * 50.0))
+	var back := Vector2(-cos(angle), -sin(angle))
+	var across := Vector2(-back.y, back.x)
 	for i in n:
-		p.dot(x - 1 - i, y, WHITE if i < 2 else (YELLOW if i < n / 2 else ORANGE))
-	p.dot(x - 1, y - 1, YELLOW)
-	p.dot(x - 1, y + 1, YELLOW)
+		var at: Vector2 = Vector2(x, y) + back * (1 + i)
+		p.dot(roundf(at.x), roundf(at.y), WHITE if i < 2 else (YELLOW if i < n / 2 else ORANGE))
+	for sd in [-1.0, 1.0]:
+		var at: Vector2 = Vector2(x, y) + back + across * float(sd)
+		p.dot(roundf(at.x), roundf(at.y), YELLOW)
 
 
 func _hazard(p, t: float, y: int, dir := 1.0) -> void:
@@ -272,18 +278,23 @@ func takeoff(p, t: float, title: String, sub: String, carrier: bool, land: Strin
 	var run := clampf(t / 1.25, 0.0, 1.0)
 	var x := 8.0 + 34.0 * run * run
 	var y := hy
+	var climb := 0.0   # D-765: its nose up, as it is drawn turned
 	if t > 1.25:
 		var k := t - 1.25
 		x += k * 26.0
 		y = maxf(9.0, hy - 15.0 * (1.0 - pow(1.0 - minf(k / 1.2, 1.0), 2.0)))
-		_rot(p, "hero", x + 15.0, y + 4.0, -0.22 * minf(k * 3.0, 1.0))
+		climb = -0.22 * minf(k * 3.0, 1.0)
+		_rot(p, "hero", x + 15.0, y + 4.0, climb)
 	else:
 		_spr(p, "hero", x, y)
 		if t > 0.2:   # deck smoke behind it
 			for i in 5:
 				p.dot(x - 8 - i * 3 - fmod(t * 30.0, 3.0), y + 6 - (i % 2), SMOKE)
 	if t > 0.15:
-		_flame(p, x, y + 4.0 - (2.0 if t > 1.4 else 0.0), t, 5.0 + 6.0 * run)
+		# D-765: from its nozzle (the sprite's (1, 5), 13.5 and 1.5 from where
+		# `_rot` turns it), turned with it, straight out behind it.
+		var nz := Vector2(-13.5, 1.5).rotated(climb) + Vector2(x + 15.0, y + 4.0) if t > 1.25 else Vector2(x + 1.0, y + 5.0)
+		_flame(p, nz.x, nz.y, t, 5.0 + 6.0 * run, climb)
 	if t < 2.2 or _blink(t, 0.2):
 		p.text_center(title, 1, 1, YELLOW)
 	if t > 1.7:

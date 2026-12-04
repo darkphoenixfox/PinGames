@@ -10,6 +10,7 @@
 ##   U  game-specific: Tilt Breaker drops the next power-up capsule over the ship
 ##   O  game-specific "officer" (Turbo Run: a police car comes from behind, D-138)
 ##   S  game-specific "skip stage" (Turbo Run: jump to stage 5, night, D-121)
+##   N  game-specific "next song" (Redline Zero: skips to the next track, D-749)
 ##   F  game-specific debug action (`debug_action` signal, e.g. Tilt Breaker's
 ##      piercing plasma that destroys everything in a vertical line; Turbo Run
 ##      freezes the race clock, D-118)
@@ -94,6 +95,10 @@ func _input(event: InputEvent) -> void:
 		KEY_C:
 			if not get_tree().paused:
 				debug_action.emit(&"clear_level")
+			get_viewport().set_input_as_handled()
+		KEY_N:   # D-749
+			if not get_tree().paused:
+				debug_action.emit(&"next_song")
 			get_viewport().set_input_as_handled()
 
 

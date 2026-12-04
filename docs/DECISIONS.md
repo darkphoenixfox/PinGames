@@ -6267,3 +6267,185 @@ un.ps1 --layout=single` (or add `--stereo=sr`).
 ## D-733: Redline Zero: the gunship side-slips and keeps its nose on the jet — 2026-11-30
 - **Decision (director):** the gunship makes sideways evasive moves while it targets the player. It does not sway like the other bosses: every 1 to 2 s (sooner when half shot) it slips quickly to a spot 2.2 to 4 units to one side of the jet, away from it when the jet is in line; it leans into the slip. Its nose turns to follow the jet (2.2 rad/s), and its nose gun and wing turrets fire where the nose points (the sim turns their mounts with it). It holds still, nose down the screen, while its beam is on. As for every boss, not for the first 5 s (D-710).
 - **Status:** Accepted (the figures are a proposal)
+
+## D-734: Redline Zero: the bomber comes in nose first from the top; the raider dives in from a bottom corner — 2026-12-03
+- **Context (director):** the bomber (its nose points down the screen) was first seen half way up and climbed the screen to its place: flying backwards. The raider (the black jet) only rose in from under the bottom edge.
+- **Decision (director):** the bomber is first seen at the top edge (`BOMBER_FROM_Y` -8.6), high up, and dives down the screen, nose first and nose down, to `BOMBER_HOLD_Y` in the same 1.1 s. Supersedes D-728's start half way up. Its model sits tail first (D-689), so its dive pitch has the other sign.
+- **Decision (director):** the raider comes in high from the bottom corner on its side of the screen (`RAIDER_FROM_Y`, just past the view's edge) and over 1.3 s (`RAIDER_DIVE`) comes down and up the screen on a curve that ends heading straight up, at its old x near the bottom (`RAIDER_START_Y` 6.8). It is out of the fight while it dives, like the bomber; from there it runs past us as in D-650. Its nose follows its way in (it is no longer drawn always pointing up the screen). Curve, height and time are a proposal.
+- **Unchanged:** the bomber still drifts slowly up the screen after it takes its place (D-627), nose to the bottom.
+- **Status:** Accepted (for the director to see)
+
+## D-735: Redline Zero: the bomber turns round; it never flies backwards — 2026-12-03
+- **Context (director):** the bomber still went backwards: after its dive it drifted up the screen with its nose to the bottom (D-627). And it should start almost wholly off the screen.
+- **Decision (director):** it starts all but off the top edge, high up (`BOMBER_FROM_Y` -11.0), and dives down the screen nose first, slowing evenly over 2 s (`BOMBER_DIVE`) to `BOMBER_SPEED`, to `BOMBER_HOLD_Y` -2.0, nearer the middle (was -4.0). There it makes a slow U-turn towards the middle of the view (half a turn in 4.5 s, `BOMBER_TURN`; at 1.1 u/s that is about 3.2 wide and takes it down to -0.4), leaning gently into it, then flies straight on up and off the top. Supersedes D-734's start and D-627's slow drift ahead.
+- **Decision:** the sim's heading for the bomber is now the way it flies; the view adds half a turn because its model sits tail first (D-689). Speeds, turn time and lean are a proposal.
+- **Status:** Accepted (for the director to see)
+
+## D-736: Redline Zero: the bomber's U-turn goes outwards and keeps moving; the raider comes straight up from under the bottom edge — 2026-12-03
+- **Context (director):** the bomber's U-turn (D-735) looked like turning in place: in a U-turn a plane still moves the way its nose points. In a pair the two turned into each other. The raider's shadow pointed a strange way before the model was on screen (it came in on a curve from the corner, D-734).
+- **Decision (director):** the bomber's dive ends closer to the middle: at y -1.0 (`BOMBER_HOLD_Y`; was -2.0), no more than 1.2 from the middle of the view across (`BOMBER_MID_X`). Its U-turn goes outwards (away from the middle; one in the middle picks a side), so a pair turn away from each other.
+- **Decision:** the U-turn is half an ellipse, 2.8 across and 2.6 deep (`BOMBER_TURN_R`), flown at 2.2 u/s (`BOMBER_SPEED`, which its dive now slows to) all the way round, its nose along its way; about 3 s. Then it flies on up and off the top, slowing to 1.3 u/s (`BOMBER_AWAY`). Supersedes D-735's slow circle. Figures are a proposal.
+- **Decision (director):** the raider starts high up, nose up, just under the bottom edge (`RAIDER_FROM_Y` 11.0), and flies straight up the screen at its usual 3.4 u/s (`RAIDER_UP`), coming down as it goes, until it reaches its height three quarters of the way down the screen (y 4.0, `RAIDER_START_Y`, about 2 s). It flies on up past us as in D-650. Supersedes D-734's curve from the corner; the raider is again always drawn nose up the screen.
+- **Status:** Accepted (for the director to see)
+
+## D-737: Stereo 3D is opt-in: `--stereo=sr` turns it on — 2026-12-04
+- **Report (director):** `scripts
+un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
+- **Cause:** the default was `auto` (D-418, D-419), and the SR service reports an active SR display whenever the Odyssey 3D is on the Windows desktop, whatever its 3D setting.
+- **Decision (director):** stereo is off unless asked for. `--stereo=sr` weaves for the SR display; `--stereo=auto` keeps the old detection; `sbs` and `anaglyph` are unchanged. Supersedes the default in D-418 and the run command in D-419.
+- **Status:** Accepted
+
+## D-738: Redline Zero: the flying wing: dark turrets, engine exhaust, banking, a finer beam charge — 2026-12-04
+- **Report (director):** its turrets were lighter than its hull; its engines (the two notches in the trailing edge) showed nothing; it didn't bank as it swayed, as the other planes do; the sparks drawn in before its beam were too big.
+- **Decision:** its turrets' skins are multiplied by 0.5 (`WING_GUN_SHADE`). Each engine (`WING_NOZZLE`, measured on the model: x ±0.58, 1.22 back) streams small hot sparks down the screen (`_exhaust_emitter`, CPU particles, colours over 1 so they glow). It banks into its sway, up to 0.35 rad at the sway's top speed (`WING_BANK`), the same sign as the hero. Its charge: 220 small sparks from a ring 2.2 out, aimed inwards, each timed (start speed and pull) to reach the beam's start point just as it fades.
+- **Status:** Accepted (for the director to see)
+
+## D-739: Redline Zero: the boss beam redrawn after the director's sketch — 2026-12-04
+- **Decision (director):** a beam like the director's painted mock-up: an orb at the gun, a thick glowing core with a bright line down its middle, and thin arcs twisting round it.
+- **Change:** `beam.gdshader` now works in field units (`size`, `start`) on a quad 2.9 wide that starts 0.6 behind the gun: a glow; the core (half width 0.42 against the sim's 0.5, pulsing in waves running down it, a darker line inside its edge, white sparks racing along it); two strands of a helix (0.95 out, about 6 units a turn), drawn as bright lines with dark outlines, broken where they cross the core, their back halves behind it; and a bumpy orb at the gun with a turning ring inside. Mixed, not added, so the outlines can be dark. Every boss's beam uses it, in that boss's colour. The charge line is unchanged.
+- **Status:** Accepted (for the director to see)
+
+## D-740: Redline Zero: the flying wing's spiral comes from a wing turret, spinning, alternating sides — 2026-12-04
+- **Decision (director):** the spiral attack comes from one of the small wing turrets, which turns as it fires; the next time it is the other one.
+- **Change:** the wing's definition has `spiral_side`. Its spiral is the battleship's kind (D-613): one ball at a time from the barrel's tip as the turret spins (`SPIRAL_SPIN`, faster in a rage; every 0.085 s, 0.06 on hard), 44 shots. The turret starts its spin from where it points (at the jet), spins one way on the right and the other on the left, and `spin_side` flips when the attack ends. The view turns that turret's mesh to the sim's angle (`spinning`). Dev: `--ss-attack=N` makes the boss use only attack N.
+- **Status:** Accepted (for the director to see)
+
+## D-741: Redline Zero: the flying wing's beam and charge are blue — 2026-12-04
+- **Decision (director):** the wing's beam and its charge sparks are blue, like the robot's laser (D-704). Its charge keeps its own fine sparks (D-738), now blue; the robot keeps its fan of motes.
+- **Status:** Accepted
+
+## D-742: Redline Zero: the hero's jet goes down well alight — 2026-12-04
+- **Report (director, with a painted reference):** the fire from the jet as it crashes should be much more visible, much more like flames, with more smoke.
+- **Change:** the falling jet (D-598) carries its own particles (`_set_ablaze`), left in the world so they stream out behind it and the scroll carries them down the screen: from each wing and the engines, tongues of flame streaming back (colours over 1, so they glow) and a thick trail of dark smoke (160 a second each, 2.6 s); embers fly off all round. The other wrecks keep D-598's puffs.
+- **Status:** Accepted (for the director to see)
+
+## D-743: Redline Zero: a boss's beam hurts three times as much as a bullet — 2026-12-04
+- **Decision (director):** `DMG_BEAM` is 3 × `DMG_BULLET` (1.5 of a level; it was a shell's 0.8), each time it catches the jet.
+- **Status:** Accepted
+
+## D-744: Redline Zero: the flying wing's beam burns twice as long — 2026-12-04
+- **Decision (director):** 2.6 s (`beam_long` 2.0 on its definition). Its sound plays again when it runs out while the beam burns.
+- **Status:** Accepted
+
+## D-745: Redline Zero: every boss turret points where it fires — 2026-12-04
+- **Decision (director):** turrets look where they are shooting, all the time.
+- **Change:** a boss's main turret points down the screen for its wide fan and along the spiral as it lays it, and comes round (`BOSS_TURRET_TURN` 5 rad/s, the default `aim_rate`) instead of snapping, also to point down for the beam. The side turrets have their own angles in the sim (`side_aims`, [+x, −x]): at the jet from where each stands, down the screen for their streams (which now leave along the barrels), spinning for the wing's spiral (D-740). The view turns them to those; turrets that never fire (the rear corners) watch the jet. The hovercraft's triple turret was never turned (its mesh name was not in the list): it turns now. The battleship (`mounts`) and the ordinary enemies already aimed where they fired.
+- **Status:** Accepted (for the director to see)
+
+## D-746: Redline Zero: a pair of bombers comes in further apart — 2026-12-04
+- **Report (director):** stage 4's two bombers came in too close together.
+- **Cause:** every bomber is held within `BOMBER_MID_X` (1.2) of the middle (D-736), so a pair at ±1.6 came in 2.4 apart, each 2.3 wide.
+- **Change:** a wave entry can say `{"pair": true}`: it is held within `BOMBER_PAIR_X` (2.0) instead. The pairs in stages 4, 5 and 6 are at ±2.0: 4.0 apart. Further out, their outward U-turns would leave the view.
+- **Status:** Accepted
+
+## D-747: Redline Zero: the raider's engines stream sparks too — 2026-12-04
+- **Decision (director):** the flying wing's exhaust (D-738) on the raider as well, from its two nozzles (measured on the model: x ±0.18, 1.27 back), at 0.65 of the size.
+- **Status:** Accepted
+
+## D-748: Redline Zero: the gunship fires a dense stream of bullets instead of the beam — 2026-12-04
+- **Decision (director):** stage 4's boss shoots a dense stream of bullets instead of a laser beam.
+- **Change:** a new boss attack (12) in the gunship's list where the beam (4) was: 28 balls, 0.06 s apart, at 6 u/s, from its nose gun along where its nose points (it keeps turning to the jet, D-733, so the stream follows it), ±0.03 rad loose.
+- **Status:** Accepted
+
+## D-749: Debug key N: the next song (Redline Zero) — 2026-12-04
+- **Decision (director):** a debug key to skip songs in Redline Zero. `N` (DebugTools, debug builds only) sends `next_song`; Redline Zero plays the next track while a song is playing.
+- **Status:** Accepted
+
+## D-750: Redline Zero: every fire is the hero's crash fire — 2026-12-04
+- **Decision (director):** the hero's crash flames (D-742) are the base for every other flame.
+- **Change:** they are built in one place: `_flame_emitter`, `_smoke_trail_emitter`, `_ember_emitter` (sized by `k`, thinned by `rate`, `back` the way the model's tail points), and `_set_ablaze` puts all three at points on a model. The jet's wings when its shield is nearly gone (D-563) burn with them, smaller and thinner (it is only starting); the bomber and the raider going down (D-598, D-687) burn as the hero does, from their wings and engines (`ABLAZE_OF`; the bomber's tail is its −Z). The small flame puffs on the wrecks are gone. (A boss going down only smokes, as before.)
+- **Status:** Accepted (for the director to see)
+
+## D-751: Redline Zero: the robot's and the hovercraft's lasers follow the jet while they charge — 2026-12-04
+- **Decision (director):** the stage 5 boss aims its laser at the jet while it charges and stops following it just before it fires; the same for stage 6's.
+- **Change:** a boss with `beam_track` turns its gun to the jet while the beam charges (at its turning speed), holds still from `BEAM_LOCK` (0.35 s) before it fires until the beam is out, and burns along that line (it hurts what is within `BEAM_HALF` of the line, ahead of the gun). The view draws the beam, the charge line and the robot's fan of motes along it (`sim.beam_dir()`). The others' beams still burn straight down the screen.
+- **Status:** Accepted (for the director to see)
+
+## D-752: Redline Zero: the gunship's spiral from its wing turrets; the hovercraft's one stream, two turns — 2026-12-04
+- **Decision (director):** stage 4's spiral also comes from its side turrets, spinning, the other one each time (D-740's, `spiral_side`). Stage 6's spiral comes only from where its turret points, for two whole turns.
+- **Change:** the hovercraft (`spiral_main`): from its first shot its triple turret spins at `SPIRAL_SPIN` (faster in a rage) and fires one ball at a time along its barrels (every 0.08 s, 0.06 on hard); after `SPIRAL_TURNS` (2) whole turns the attack ends. (It had laid two or three arms at once from the turret, whatever it pointed at.)
+- **Status:** Accepted (for the director to see)
+
+## D-753: Redline Zero: a tracking laser goes through the jet's middle — 2026-12-04
+- **Report (director):** the lasers seemed to track the top left of the jet, not its middle.
+- **Cause:** the gun was turned to the jet from the turret's middle, but the beam leaves from the muzzle, ahead of it and (the robot's shoulder laser) 0.59 to one side, so the beam ran beside the line to the jet. And after the lock the boss kept swaying with its angle held, so the beam slid sideways.
+- **Change:** the gun is turned so the line from its muzzle runs through the jet (`_aim_through`, which settles on it in four steps, since the muzzle moves as the gun turns). The lock holds the point (`beam_at`, where the jet was), not the angle: as the boss sways the beam pivots on it. A test checks the robot's beam passes within 0.15 of a jet off to its side.
+- **Status:** Accepted
+
+## D-754: Redline Zero: the hovercraft's spiral is faster and turns three times — 2026-12-04
+- **Decision (director):** 1.5 × as fast (`SPIRAL_MAIN_PACE`), 3 turns (was 2). It fires 1.5 × as often too, so the stream stays as dense.
+- **Status:** Accepted
+
+## D-755: Redline Zero: a boss on the ground crushes the trees in its way — 2026-12-04
+- **Decision (director):** bosses that run over scenery (trees) break it apart, in smoke, with a light sound.
+- **Change:** each frame, what the bomb's crater flattens (`BLASTED`: trees, pines, palms, cacti, snowy pines) under a ground boss's hull (90 % of its half size, turned with it) breaks apart: pieces in its own colours, carried with the ground, and a puff of smoke (snow on snow), then it is gone. The sound is a synth crack and rustle (`ss_crush`), at most one every 0.12 s, a little different each time. Rocks, bunkers and buildings stay.
+- **Status:** Accepted (for the director to see)
+
+## D-756: Redline Zero: the hovercraft's spiral is twice as dense — 2026-12-04
+- **Decision (director):** more density. It fires twice as often (`SPIRAL_MAIN_DENSE`): every 0.027 s on normal, 0.02 on hard, before the difficulty's fire rate. Same speed and three turns (D-754).
+- **Status:** Accepted
+
+## D-757: Redline Zero: the boss beam redrawn after the director's second reference — 2026-12-04
+- **Decision (director):** what a turret laser should feel like (a painted reference): a burst of particles at the cannon's tip, a powerful blast with a white core, rays of light sparking round it, plasma blasting towards the target.
+- **Change:** `beam.gdshader` (still in field units, D-739): at the muzzle a white-hot flare in a halo, with rays bursting out of it all round (longer forward) that flicker; a core with a thin white heart in the boss's colour and a stronger glow; three bolts of lightning crackling along it, in pieces, drawn anew 18 times a second; streaks of plasma racing down it (about 26 u/s) with bright heads and fading tails, fanning out as they go. The helix arcs (D-739) are gone. The quad is 4.0 wide and starts 1.4 behind the gun. While it burns, sparks burst from the muzzle along it and out to the sides (`_beam_sparks`, in the beam's colour, over 1 so they glow). Every boss's beam, in its own colour.
+- **Status:** Accepted (for the director to see)
+
+## D-758: Redline Zero: muzzle flashes on every cannon shot; the hovercraft's laser is cyan; no ring round a laser's gun — 2026-12-04
+- **Decision (director):** a muzzle flash (blue) on every cannon shot; the stage 6 boss's laser cyan; no wide circle round the cannon in laser shots.
+- **Change:** every enemy shot but a rocket leaves in a blue-white flash where it starts (glowing, 0.09 s, bigger for a shell) from a pool of 32, and a few sparks the way it goes (at most a burst every 0.05 s, as a stream is dense). The shot's event now carries its velocity. The hovercraft's beam, its charge (the fine sparks, D-738, coloured by the beam) and its muzzle sparks are cyan (`BEAM_CYAN`). The charge-and-fire ring round the gun (D-609's `_beam_glow`) is no longer shown; the beam's own muzzle flare (D-757) is there.
+- **Status:** Accepted (for the director to see)
+
+## D-759: run.ps1 never starts with a test run's override.cfg
+- **Report (director):** the game ran like a test run, and the gameplay did not render.
+- **Cause:** `scripts/dev_run.sh` writes a temporary `override.cfg` in the project (the window off the desktop, without focus) and deletes it when its run ends. Godot reads it for every run from the project, so a game the director started while a test run was going (several at once, here) took those settings.
+- **Change:** the file says it was written by `dev_run.sh`, and `scripts/run.ps1` removes such a file before it starts the game. (A test run going at that moment may then show its window on the main monitor.)
+- **Status:** Accepted
+
+## D-760: Redline Zero: the muzzle flash starts at the tip and points the way the cannon does; the hovercraft's laser is blue — 2026-12-04
+- **Decision (director):** the muzzle flash must start at the cannon's tip and point the way the cannon points; the stage 6 boss's laser is blue, not cyan.
+- **Change:** the flash (D-758) is a flat quad on the field from the shot's start out along its way (`muzzle_flash.gdshader`): a white-hot heart at the tip, a tongue of flame narrowing ahead, two short spikes to the sides, a soft glow; 0.6 × 1.1 (a shell's 1.4 times), 0.09 s. The hovercraft's beam, charge and sparks are the robot's blue (`BEAM_STAGE6`).
+- **Status:** Accepted (for the director to see)
+
+## D-761: Redline Zero: shots and beams leave from the barrels the view shows; trees are crushed as a boss comes in — 2026-12-04
+- **Report (director):** at least the stage 6 boss's laser and bullets started far from its cannons' tips; trees under a boss coming in (when it can't be hurt yet) went through it and only broke once the fight began.
+- **Cause:** the hovercraft's sim had its main gun's barrels 1.3 long (they are 0.92) and no height for its guns, so shots left from the ground under them; the view looks up the field from below, so what stands high is seen further up the screen. The battleship's turrets (`mounts`) left from their places on the ground too, and did not turn with the hull as it steers. The crushing (D-755) skipped a boss still coming in.
+- **Change:** measured on the turret models (barrels along −Z: the triple turret's 0.74 out and 0.23 up, the small one's 0.70 and 0.21), at each boss's mounts and sizes: the hovercraft fires from 0.92 out and 1.29 up (its corner guns 0.7 and 0.99); the battleship's mounts have their muzzles' heights (2.62, 2.07, 1.05, 1.8), and `_tip` goes through `_mount` (turned with the hull, seen at its height), as do its turrets' aims; the wing's barrels are 0.88 and 0.6 (were 0.95 and 0.69), the gunship's side barrels 0.43 (were 0.5). The desert tank and the robot were measured before. Trees are crushed from the moment a boss is there. The barrel test checks the tip as it is seen.
+- **Status:** Accepted (for the director to see)
+
+## D-762: Redline Zero: a triple gun fires from all three barrels — 2026-12-04
+- **Decision (director):** a triple cannon firing several shots shows three muzzles; check every gun's flashes (the stage 5 robot seemed to flash on one side only).
+- **Change:** the hovercraft's triple turret (`barrels`: 0.156 apart, measured on `tri_turret.glb` at its size) fires its aimed fan one shot per barrel, its wide fan three per barrel, and its spiral from each barrel in turn (`_barrel_of`). The battleship's salvos already left from three barrels, but each shot turned towards the far side and crossed the others: now each goes out the way its barrel stands. The robot's double burst flashes on both vulcans (screenshots); its sweep fires them one at a time, by design (D-704). One flash per shot already (D-758), so every muzzle a shot leaves from flashes. Also: D-761's comment had swallowed the wing's attack list; restored.
+- **Status:** Accepted (for the director to see)
+
+## D-763: Redline Zero: bombers come in high and big, drop to their place and turn inwards; a pair nests its turns — 2026-12-04
+- **Decision (director, with a sketch):** a bomber shows up high in the top of the view, twice its size, drops quickly to its place, then turns as the arrow (inwards, towards the middle). Two at once stop at different heights and their turns never cross; timed, one path wider.
+- **Change:** it shows up at y -6.0 (in view; was above the top edge), drawn half as far from the camera (`BOMBER_HIGH`, twice its size; was near three times), and dives in 1.2 s (was 2.0) to -2.9 (was -1.0), no further than 1.9 from the middle (was 1.2), then U-turns inwards (D-736: outwards), 1.65 wide and 2.4 deep each side. A pair (`BOMBER_PAIR`) both turn the same way (picked at random): the outer one comes in at 2.6 from the middle, shows up at -6.6, stops at -3.6 and turns 2.6 wide and 4.0 deep; the inner one at 0.8, -2.9, stops at -1.6, 0.8 wide and 1.4 deep. They land at once; the inner one is round and gone up before the outer passes beneath (tested: never within 2.0). Dev: `--ss-wave=kind[:pair]` spawns that wave 3 s in.
+- **Supersedes:** D-736's outward turn and D-746's pair spacing.
+- **Status:** Accepted (for the director to see)
+
+## D-764: Redline Zero: the hovercraft's rear guns fire — 2026-12-04
+- **Report (director):** the stage 6 boss's back turrets never fired.
+- **Change:** a boss with `rear` (the hovercraft's rear corners) aims those two at the jet in the sim (`rear_aims`, the view turns them so) and, through every attack but the beam, they take turns at an aimed shot every 0.9 s (`_rear_guns`). Tested.
+- **Status:** Accepted (for the director to see)
+
+## D-765: Redline Zero DMD: the takeoff flame leaves from the jet's tail, angled with it — 2026-12-04
+- **Report (director):** the DMD takeoff's flame was not where it should be, nor angled right.
+- **Change:** it starts at the sprite's nozzle (its (1, 5)) and, once the jet climbs (drawn turned), turns with it and goes straight out behind it (`_flame` takes the angle); it no longer jumps 2 dots up at 1.4 s.
+- **Status:** Accepted
+
+## D-766: Redline Zero: every gun firing in the same frame gets its muzzle sparks — 2026-12-04
+- **Report (director):** the stage 5 robot's double burst still showed its muzzle burst on one vulcan only.
+- **Cause:** the flash's sparks (D-758) were held to one burst every 0.05 s so a dense stream stays light; two guns firing in the same frame got one burst between them, so only the first gun sparked.
+- **Change:** shots in the same frame as the last burst get theirs too; the 0.05 s gap still holds from frame to frame. Screenshots: both vulcans spark.
+- **Status:** Accepted
+
+## D-767: Redline Zero: bombers come in high, noses first from the top edge; a pair together — 2026-12-04
+- **Decision (director):** bombers show up high (drawn big) and high on the screen: at first only the nose shows, as they come down into the play area. The director did not see pairs any more.
+- **Change:** a bomber shows up at y -9.4 (D-763: -6.0): drawn twice its size it is about 4 long, so only its nose is in from the top edge; it comes down in 1.2 s to its place, shrinking to its size. A pair: both at once from the top edge (D-763 had one of them pop up mid-screen at -2.9): the outer one 2.6 out from the middle on the side they turn from, stopping at -3.6 and turning 2.6 wide and 4.6 deep; the inner one 0.2 past the middle, stopping at -1.6, turning 1.0 wide and 1.4 deep. A new test runs stage 4's script and checks its bombers come in as two at once (the stages' pairs had kept spawning: the script was not changed).
+- **Supersedes:** D-763's places where they show up, and its pair layout.
+- **Status:** Accepted (for the director to see)
+
+## D-768: Redline Zero: in up-down mode the jet goes all the way up the screen — 2026-12-04
+- **Decision (director):** with up-down-left-right control, don't limit how far up the screen the hero goes.
+- **Change:** `LIFT_TOP` is the top edge, less the jet's own length (-HALF_H + 1.0; D-701: about the middle of the screen).
+- **Status:** Accepted

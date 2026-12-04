@@ -6,10 +6,11 @@
 ## background layers such as stars), then the 2D overlay on top: the whole
 ## single-screen page (HUD, DMD, panels) drawn once, without the game's world,
 ## and shifted so it floats in front of the screen.
-##   --stereo=sr        weave for the SR display (the default when one is found)
+##   --stereo=sr        weave for the SR display (3D is opt-in, D-737)
+##   --stereo=auto      sr if an SR display is found, else off
 ##   --stereo=sbs       side-by-side preview in the window (screenshots)
 ##   --stereo=anaglyph  red/cyan preview
-##   --stereo=off       no stereo
+##   --stereo=off       no stereo (the default)
 ## Depths are in window pixels at a 1920-wide window (scaled to the window),
 ## positive in front of the screen. The pair is laid out side by side, each
 ## eye at the window's size, and woven by the LeiaSR GDExtension (native/).
@@ -45,7 +46,9 @@ var _sr_display := PackedFloat64Array()
 
 func _ready() -> void:
 	process_priority = 1000   # after the games have moved their cameras
-	var want := str(Config.cli.get("stereo", "auto"))
+	# D-737: off unless asked for. The SR service reports the Odyssey as long as
+	# it is on the desktop, even with its 3D switched off.
+	var want := str(Config.cli.get("stereo", "off"))
 	if want == "auto":
 		# Dev runs (scripts/dev_run.sh) stay off the director's screens (D-393),
 		# so they never take the SR display fullscreen unless asked to.

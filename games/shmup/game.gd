@@ -118,6 +118,9 @@ const SOUNDS := {
 	"ss_shot": {"voices": [[{"f": [1500.0, 500.0], "t": 0.05, "w": "pulse25", "v": 0.07}]]},
 	"ss_hit": {"voices": [[{"f": [900.0, 600.0], "t": 0.04, "w": "lfsr", "v": 0.12}]]},
 	"ss_enemy_fire": {"voices": [[{"f": [420.0, 260.0], "t": 0.07, "w": "square", "v": 0.07}]]},
+	"ss_crush": {"voices": [   # D-755: a tree going down under a boss: a light crack and rustle
+		[{"f": [2400.0, 500.0], "t": 0.16, "w": "noise", "v": 0.1, "lp": 0.35}],
+		[{"f": [180.0, 90.0], "t": 0.09, "w": "square", "v": 0.04, "lp": 0.3}]]},
 	"ss_pickup": {"voices": [[{"f": [660.0, 660.0], "t": 0.06, "w": "pulse25", "v": 0.2, "env": "hold"},
 		{"f": [990.0, 990.0], "t": 0.06, "w": "pulse25", "v": 0.2, "env": "hold"},
 		{"f": [1320.0, 1320.0], "t": 0.2, "w": "pulse25", "v": 0.22, "vib": [9.0, 0.3]}]], "echo": ECHO},
@@ -185,6 +188,9 @@ var _anims := DmdAnims.new()   # D-653: the DMD's scenes
 var _anim_prio := -1           # the priority of the scene playing (see DmdAnims.PRIORITY)
 const LOOP_PEAK := CAM_HEIGHT * 0.8   # D-574: at the top of the take-off loop the jet is 5 times its size on screen
 const DIVE_FROM := CAM_HEIGHT * 1.1   # D-583: the height a diving fighter starts from (above the camera)
+## D-763: a bomber shows up twice its size: half as far from the camera (from
+## its height, -0.5, it is DIVE_FROM * BOMBER_HIGH^1.6 up). (D-728: 0.72, near three times.)
+const BOMBER_HIGH := 0.6158
 const LOOP_WIDEN := 1.3              # D-579: at the top of the loop it covers this much more of the screen than at the bottom
 const RUN_REACH := 4.6               # D-575: how far up the screen the take-off run carries it before the loop
 var _loop := 0.0                     # rad round the loop
@@ -396,7 +402,7 @@ func _sfx(sound_name: String) -> AudioStreamPlayer:
 	return Audio.sfx(sound_name)
 
 
-## Dev options (D-030 style): --ss-give=P,K,S  --ss-god  --ss-boss  --ss-clear-at=N
+## Dev options (D-030 style): --ss-give=P,K,S  --ss-god  --ss-boss  --ss-attack=N  --ss-clear-at=N
 ## --ss-over-at=N  --ss-bomb-at=N  --ss-roll-at=N  (seconds into play).
 func _dev_hooks() -> void:
 	var cli: Dictionary = Config.cli
@@ -454,6 +460,19 @@ func _dev_hooks() -> void:
 		_from_boss = false
 		sim.debug_boss()
 		_handle_events()
+	if cli.has("ss-attack") and not sim.boss.is_empty() and not has_meta("dev_attack"):   # D-740: --ss-attack=N: only that boss attack
+		set_meta("dev_attack", true)
+		sim.boss.attacks = [int(str(cli["ss-attack"]))]
+	# D-763: --ss-wave=kind[:pair]: that wave 3 s in (a pair: two, at -2 and 2, as the stages have them).
+	if cli.has("ss-wave") and _phase_t >= 3.0 and not has_meta("dev_wave"):
+		set_meta("dev_wave", true)
+		var wv := str(cli["ss-wave"]).split(":")
+		if wv.size() > 1 and wv[1] == "pair":
+			sim._wave(wv[0], -2.0, {"pair": true})
+			sim._wave(wv[0], 2.0, {"pair": true})
+		else:
+			sim._wave(wv[0], -1.5, {})
+		_handle_events()
 	if cli.has("ss-clear-at") and _phase_t >= float(str(cli["ss-clear-at"])) and not has_meta("dev_clear"):
 		set_meta("dev_clear", true)
 		sim.debug_clear()
@@ -481,6 +500,10 @@ func _dev_hooks() -> void:
 
 
 func _on_debug_action(action: StringName) -> void:
+	if action == &"next_song":   # D-749: N skips to the next song (in any phase, while one plays)
+		if _song >= 0:
+			_play_song(_song + 1)
+		return
 	if sim == null or _phase != "play":
 		return
 	sim.events.clear()
@@ -561,6 +584,8 @@ func _handle_events() -> void:
 			"enemy_dead":
 				_on_enemy_dead(e[1], e[2], e[3], e[4], e[5])
 			"enemy_fire":
+				if str(e[2]) != "rocket":   # D-758: a cannon's shot leaves in a flash
+					_muzzle_flash(e[1], e[3] if e.size() > 3 else Vector2(0.0, 1.0), str(e[2]) == "shell")
 				if str(e[2]) == "shell" or str(e[2]) == "rocket":   # D-630: a big gun; one sound for a salvo
 					var now := Time.get_ticks_msec()
 					if now - _shell_snd_at > 70:
@@ -635,6 +660,7 @@ func _handle_events() -> void:
 				_root.add_child(down)
 				down.global_transform = _jet.global_transform
 				_wreck_fall(down, Vector3(randf_range(-0.7, 0.7), 1.2, -0.5), true, _player_colours, true)
+				_set_ablaze(down)   # D-742: it goes down well alight
 				_boom(true)
 				_shake = 0.5
 				var wreck := _to_world(e[1], 0.3)
@@ -778,6 +804,7 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 		var tail_first := kind == "bomber"
 		var nose := hulk.global_transform.basis.z.normalized() * (1.0 if tail_first else -1.0)
 		_wreck_fall(hulk, nose * (1.3 if tail_first else 0.7) + Vector3(0.0, 0.0, sim.speed * (0.0 if tail_first else 0.25)), true, colours, false, tail_first)
+		_set_ablaze(hulk, ABLAZE_OF[kind], 1.2 if tail_first else 1.0, -1.0 if tail_first else 1.0)   # D-750: burning as the hero's does
 	# D-594: what is destroyed on land leaves a burnt-out crater, smoking, with cinders.
 	if ground and not boss and not WAKE_OF.has(kind):
 		var gd := _scroll_w - at.z
@@ -1239,9 +1266,10 @@ func _build_player() -> void:
 		_flames.append(f)
 	# Fire and smoke from the wings when the shield is nearly gone (D-563):
 	# particles (D-564), left behind in the air as the jet moves.
+	# D-750: the crash's fire (D-742), thinner: it is only starting.
 	for x in [-0.36, 0.36]:
 		for smoke in [true, false]:
-			var em := _wing_emitter(smoke)
+			var em := _smoke_trail_emitter(0.8, 0.4) if smoke else _flame_emitter(0.8, 0.6)
 			em.position = Vector3(x, 0.08 if smoke else 0.1, 0.3)
 			_jet.add_child(em)
 			_wing_fires.append(em)
@@ -1387,6 +1415,11 @@ func _rotor() -> MeshInstance3D:
 	return r
 
 
+## D-745: which of a boss's TURRETS are the sim's side turrets ([+x, -x]);
+## by default the two after the main one.
+const SIDE_GUNS := {"heli_boss": [0, 1]}
+
+
 ## D-582: where the director's turret (`turret.glb`, reusable) sits on each
 ## model that carries it: [place, size]. Its mesh is named "turret", so it
 ## is aimed like the placeholders' turrets.
@@ -1453,6 +1486,8 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 						_camo_skin = skin.duplicate()
 						_camo_skin.albedo_texture = load(TURRET_CAMO)
 					(c as MeshInstance3D).set_surface_override_material(0, _camo_skin)
+		if kind == "flying_wing":   # D-738: its turrets as dark as its hull
+			_darken(gun, WING_GUN_SHADE)
 		gun.position = mount[0]
 		gun.scale = Vector3.ONE * float(mount[1])
 		n.add_child(gun)
@@ -1480,7 +1515,7 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 	for c in n.find_children("*", "MeshInstance3D", true, false):
 		rec.meshes.append(c)
 		var cn := String(c.name)
-		if cn.begins_with("turret") or cn.begins_with("desert_turret") or cn.begins_with("mecha_top"):   # D-700: the rocket turret turns too
+		if cn.begins_with("turret") or cn.begins_with("desert_turret") or cn.begins_with("mecha_top") or cn.begins_with("tri_turret"):   # D-700: the rocket turret turns too (D-745: and the hovercraft's triple one)
 			rec.turrets.append(c)
 		elif cn.begins_with("rotor"):
 			rec.rotor = c
@@ -1516,6 +1551,13 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 		n.add_child(disc)
 	if kind == "drone":   # D-670: its rotors turn
 		_drone_rotors(n)
+	if kind in ["flying_wing", "raider"]:   # D-738: a stream of hot sparks from each engine (D-747: the raider's too)
+		var nz: Vector3 = WING_NOZZLE if kind == "flying_wing" else RAIDER_NOZZLE
+		for x in [-nz.x, nz.x]:
+			var ex := _exhaust_emitter(1.0 if kind == "flying_wing" else 0.65)
+			ex.position = Vector3(x, nz.y, nz.z)
+			n.add_child(ex)
+			ex.emitting = true
 	if kind == "fighter":   # D-580: enemy jets have plumes too
 		for x in [-NOZZLE.x * 0.8, NOZZLE.x * 0.8]:
 			var f := _plume(0.04)
@@ -1642,6 +1684,14 @@ var _beam_node: MeshInstance3D
 var _beam_glow: MeshInstance3D
 var _beam_em: CPUParticles3D
 var _beam_em_blue: CPUParticles3D   # D-706
+var _beam_em_fine: CPUParticles3D   # D-738: the wing's charge
+const BEAM_W := 4.0      # D-739: the beam's picture, across (what hurts is the sim's BEAM_HALF); D-757: room for the plasma's fan
+const BEAM_BACK := 1.4   # and how far it starts behind the gun (D-757: the muzzle's rays)
+var _beam_sparks: CPUParticles3D   # D-757: sparks bursting from the muzzle while it fires
+var _beam_sparks_tint := Color.BLACK
+var _fine_tint := Color.BLACK
+const BEAM_STAGE6 := Color(0.15, 0.45, 1.0)   # D-758: the hovercraft's laser (D-760: blue, like the robot's and the wing's; it was cyan)
+const BEAM_REACH := 30.0 # D-751: how long a beam at an angle is drawn (past any edge)
 var _beam_sound: AudioStreamPlayer
 var _flash: ColorRect      # D-609: the bomb's flash, over the whole TABLE
 var _flash_a := 0.0
@@ -1657,6 +1707,10 @@ func _animate_beam(_delta: float) -> void:
 			_beam_em.emitting = false
 			if is_instance_valid(_beam_em_blue):
 				_beam_em_blue.emitting = false
+			if is_instance_valid(_beam_em_fine):
+				_beam_em_fine.emitting = false
+			if is_instance_valid(_beam_sparks):
+				_beam_sparks.emitting = false
 			if b.is_empty() and is_instance_valid(_beam_sound) and _beam_sound.playing \
 					and _beam_sound.stream in [Audio._sounds.get("ss_beam"), Audio._sounds.get("ss_boss_charge")]:
 				_beam_sound.stop()   # the boss went down in the middle of it
@@ -1693,8 +1747,9 @@ func _animate_beam(_delta: float) -> void:
 		_beam_em.radial_accel_max = -20.0
 		_fx_root.add_child(_beam_em)
 	# D-704: the robot's shoulder laser is blue; the others' beams are red.
-	var blue: bool = b.kind == "mecha_tank"
-	if blue and not is_instance_valid(_beam_em_blue):
+	# D-741: so is the flying wing's (its charge: the fine sparks, D-738, in blue).
+	var blue: bool = b.kind in ["mecha_tank", "flying_wing"]
+	if blue and b.kind == "mecha_tank" and not is_instance_valid(_beam_em_blue):
 		# D-706: its charge: small blue motes, from in front of the cannon into its mouth.
 		_beam_em_blue = _wing_emitter(false)
 		_beam_em_blue.local_coords = true
@@ -1719,28 +1774,122 @@ func _animate_beam(_delta: float) -> void:
 		ramp.colors = PackedColorArray([Color(0.2, 0.5, 1.0, 0.0), Color(0.35, 0.7, 1.0, 1.0), Color(0.85, 0.95, 1.0, 1.0)])
 		_beam_em_blue.color_ramp = ramp
 		_fx_root.add_child(_beam_em_blue)
-	(_beam_node.material_override as ShaderMaterial).set_shader_parameter("tint", Color(0.15, 0.45, 1.0) if blue else Color(1.0, 0.22, 0.12))
+	var fine: bool = b.kind in ["flying_wing", "hovertank"]   # D-758: the hovercraft's charge too
+	if fine and not is_instance_valid(_beam_em_fine):
+		# D-738: many small sparks from all round, streaming into the one point the beam leaves from.
+		_beam_em_fine = _wing_emitter(false)
+		_beam_em_fine.local_coords = true
+		_beam_em_fine.amount = 220
+		_beam_em_fine.scale_amount_min = 0.35
+		_beam_em_fine.scale_amount_max = 0.6
+		_beam_em_fine.lifetime = 0.5
+		_beam_em_fine.lifetime_randomness = 0.0
+		# From a ring all round, aimed inwards: CHARGE_R = v t + a t^2 / 2 at t = the lifetime,
+		# so every spark arrives at the point, speeding up, just as it ends.
+		var pts := PackedVector3Array()
+		var nrm := PackedVector3Array()
+		for i in 64:
+			var ang := TAU * (i + 0.5 * (i % 2)) / 64.0
+			var d := Vector3(cos(ang), 0.0, sin(ang))
+			pts.append(d * CHARGE_R)
+			nrm.append(-d)
+		_beam_em_fine.emission_shape = CPUParticles3D.EMISSION_SHAPE_DIRECTED_POINTS
+		_beam_em_fine.emission_points = pts
+		_beam_em_fine.emission_normals = nrm
+		_beam_em_fine.direction = Vector3(0.0, 0.0, 1.0)
+		_beam_em_fine.spread = 0.0
+		_beam_em_fine.radial_accel_min = -CHARGE_PULL
+		_beam_em_fine.radial_accel_max = -CHARGE_PULL
+		var v0 := (CHARGE_R - CHARGE_PULL * 0.25 * 0.5) / 0.5   # (lifetime 0.5)
+		_beam_em_fine.initial_velocity_min = v0
+		_beam_em_fine.initial_velocity_max = v0
+		var fr := Gradient.new()
+		fr.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+		fr.colors = PackedColorArray([Color(0.15, 0.45, 1.4, 0.0), Color(0.35, 0.8, 1.9, 1.0), Color(1.6, 1.85, 2.0, 1.0)])   # (over 1: they glow; D-741: blue)
+		_beam_em_fine.color_ramp = fr
+		var grow := Curve.new()
+		grow.add_point(Vector2(0.0, 1.0))
+		grow.add_point(Vector2(1.0, 0.35))
+		_beam_em_fine.scale_amount_curve = grow
+		_fx_root.add_child(_beam_em_fine)
+	if fine:   # D-758: the fine charge sparks in the beam's colour
+		var ft: Color = BEAM_STAGE6 if b.kind == "hovertank" else Color(0.15, 0.45, 1.0)
+		if ft != _fine_tint:
+			_fine_tint = ft
+			var fg := Gradient.new()
+			fg.offsets = PackedFloat32Array([0.0, 0.25, 1.0])
+			fg.colors = PackedColorArray([Color(ft.r, ft.g, ft.b, 0.0), Color(ft.r * 1.8 + 0.2, ft.g * 1.8 + 0.2, ft.b * 1.8 + 0.2, 1.0), Color(1.6, 1.85, 2.0, 1.0)])
+			_beam_em_fine.color_ramp = fg
+	if b.kind == "hovertank":   # D-758: the hovercraft's laser is cyan
+		(_beam_node.material_override as ShaderMaterial).set_shader_parameter("tint", BEAM_STAGE6)
+	else:
+		(_beam_node.material_override as ShaderMaterial).set_shader_parameter("tint", Color(0.15, 0.45, 1.0) if blue else Color(1.0, 0.22, 0.12))
 	(_beam_glow.material_override as ShaderMaterial).set_shader_parameter("tint", Color(0.3, 0.6, 1.0) if blue else Color(1.0, 0.45, 0.25))
 	var mouth := sim.boss_mouth()
 	var at := _to_world(mouth, 0.15)
-	var far := _to_world(Vector2(mouth.x, Sim.HALF_H + 1.5), 0.15)
+	# D-751: along the beam's way (the robot's follows the jet), out past the edge of the field.
+	var bdir := sim.beam_dir()
+	var reach := (Sim.HALF_H + 1.5 - mouth.y) if bdir.y > 0.999 else BEAM_REACH
+	var far := _to_world(mouth + bdir * reach, 0.15)
 	var firing := mode == 2
 	var k := 1.0 if firing else clampf(1.0 - float(b.beam_t) / Sim.BEAM_CHARGE, 0.0, 1.0)
 	_beam_node.visible = true
-	_beam_node.position = (at + far) * 0.5
-	# (the picture is wider than what hurts: the sheath round the core)
-	_beam_node.scale = Vector3(Sim.BEAM_HALF * (3.2 if firing else 2.0), 1.0, far.z - at.z)
-	(_beam_node.material_override as ShaderMaterial).set_shader_parameter("power", 1.0 if firing else 0.0)
-	_beam_glow.visible = true
+	# D-739: the quad starts BEAM_BACK behind the gun (the orb is round it) and is
+	# wide enough for the arcs twisting round the core; the shader works in field units.
+	var way := (far - at).normalized()
+	var top := at - way * BEAM_BACK
+	var length := top.distance_to(far)
+	_beam_node.position = (top + far) * 0.5
+	_beam_node.rotation.y = atan2(way.x, way.z)   # (its quad's +Z along the beam)
+	_beam_node.scale = Vector3(BEAM_W, 1.0, length)
+	var bm := _beam_node.material_override as ShaderMaterial
+	bm.set_shader_parameter("power", 1.0 if firing else 0.0)
+	bm.set_shader_parameter("size", Vector2(BEAM_W, length))
+	bm.set_shader_parameter("start", BEAM_BACK)
+	_beam_glow.visible = false   # D-758: no wide ring round the gun (the shader's flare is the muzzle)
 	_beam_glow.position = at + Vector3(0.0, 0.05, 0.0)
 	_beam_glow.scale = Vector3.ONE * (lerpf(0.8, 3.4, k) if not firing else 3.8 + 0.4 * sin(sim.time * 40.0))
 	_beam_em.position = at
-	_beam_em.emitting = not firing and not blue
+	_beam_em.emitting = not firing and not blue and not fine
 	if is_instance_valid(_beam_em_blue):
 		_beam_em_blue.position = at
-		_beam_em_blue.emitting = not firing and blue
+		_beam_em_blue.rotation.y = _beam_node.rotation.y   # D-751: its fan of motes ahead of the gun, as it turns
+		_beam_em_blue.emitting = not firing and blue and not fine
+	if is_instance_valid(_beam_em_fine):
+		_beam_em_fine.position = at
+		_beam_em_fine.emitting = not firing and fine
+	# D-757: a burst of sparks from the muzzle, along the beam and out to the sides, in the beam's colour.
+	if not is_instance_valid(_beam_sparks):
+		_beam_sparks = _wing_emitter(false)
+		_beam_sparks.amount = 110
+		_beam_sparks.lifetime = 0.35
+		_beam_sparks.lifetime_randomness = 0.5
+		_beam_sparks.direction = Vector3(0.0, 0.0, 1.0)
+		_beam_sparks.spread = 80.0
+		_beam_sparks.initial_velocity_min = 5.0
+		_beam_sparks.initial_velocity_max = 12.0
+		_beam_sparks.damping_min = 8.0
+		_beam_sparks.damping_max = 14.0
+		_beam_sparks.scale_amount_min = 0.2
+		_beam_sparks.scale_amount_max = 0.45
+		_beam_sparks.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+		_beam_sparks.emission_sphere_radius = 0.2
+		_fx_root.add_child(_beam_sparks)
+	var spark_tint: Color = BEAM_STAGE6 if b.kind == "hovertank" else (Color(0.3, 0.6, 1.0) if blue else Color(1.0, 0.45, 0.25))
+	if spark_tint != _beam_sparks_tint:
+		_beam_sparks_tint = spark_tint
+		var sr := Gradient.new()   # (over 1: they glow)
+		sr.offsets = PackedFloat32Array([0.0, 0.35, 1.0])
+		sr.colors = PackedColorArray([Color(2.0, 2.0, 1.9), Color(spark_tint.r * 2.0, spark_tint.g * 2.0, spark_tint.b * 2.0), Color(spark_tint.r, spark_tint.g, spark_tint.b, 0.0)])
+		_beam_sparks.color_ramp = sr
+	_beam_sparks.position = at
+	_beam_sparks.rotation.y = _beam_node.rotation.y
+	_beam_sparks.emitting = firing
 	if firing:
 		_shake = maxf(_shake, 0.12)
+		# D-744: a beam longer than its sound (the wing's) plays it again.
+		if not (is_instance_valid(_beam_sound) and _beam_sound.playing):
+			_beam_sound = _sfx("ss_beam")
 
 
 ## D-602: a flight diving in is heard coming: the jet recording, lower than
@@ -1801,12 +1950,17 @@ func _animate_enemies(delta: float) -> void:
 		# past it (so it really is close and big), nose down.
 		var dive := clampf(float(e.get("dive", 0.0)) / Sim.DIVE_TIME, 0.0, 1.4) if e.entering and not e.boss else 0.0
 		if dive > 0.0 and e.kind == "bomber":   # D-728: from high up, in its short dive
-			dive = 0.72 * float(e.dive) / Sim.BOMBER_DIVE
+			dive = BOMBER_HIGH * float(e.dive) / Sim.BOMBER_DIVE
+		elif dive > 0.0 and e.kind == "raider":   # D-736: high, from just under the bottom edge
+			dive = 0.72 * float(e.dive) / Sim.RAIDER_DIVE
 		y += DIVE_FROM * pow(dive, 1.6)
 		n.position = _to_world(e.pos, y)
 		n.scale = Vector3.ONE * size
-		n.rotation.x = -0.75 * minf(dive * 1.6, 1.0)
+		# (D-734: the bomber's model sits tail first, so its nose goes down the other way.)
+		n.rotation.x = (0.75 if e.kind == "bomber" else -0.75) * minf(dive * 1.6, 1.0)
 		var heading: float = -PI * 0.5 if rec.kind in UP_SCREEN else float(e.heading)
+		if rec.kind == "bomber":   # D-735: its model sits tail first (D-689); the sim's heading is its way
+			heading += PI
 		# D-678: a boss on the ground steers: its nose follows its way over the
 		# ground (its sway across, the scroll along), not straight up the screen.
 		if e.boss and ground:   # (D-703: the sim's, so its shots leave from where its turrets are)
@@ -1815,6 +1969,12 @@ func _animate_enemies(delta: float) -> void:
 		n.rotation.y = yaw
 		if e.has("bank"):   # D-733: the gunship leans into its side-slips
 			n.rotation.z = -float(e.bank) * 0.5
+		if e.kind == "bomber":   # D-735: a gentle lean into its U-turn (the other sign: tail-first model)
+			n.rotation.z = lerp_angle(n.rotation.z, clampf(float(e.get("turn", 0.0)) * 0.4, -0.4, 0.4), minf(1.0, delta * 3.0))
+		if e.kind == "flying_wing":   # D-738: it banks into its sway, as the jets do
+			var vx := (float(e.pos.x) - float(rec.get("last_x", e.pos.x))) / maxf(delta, 0.0001)
+			rec.last_x = float(e.pos.x)
+			n.rotation.z = lerp_angle(n.rotation.z, clampf(-vx / WING_BANK_SPEED, -1.0, 1.0) * WING_BANK, minf(1.0, delta * 4.0))
 		if e.kind == "fighter":   # D-580: it banks as hard as it turns, wings near upright in a hard turn
 			n.rotation.z = lerp_angle(n.rotation.z, clampf(-float(e.get("turn", 0.0)) * 0.32, -1.3, 1.3), minf(1.0, delta * 9.0))
 		if e.has("aims") and (rec.guns as Array).size() == (e.aims as Array).size():
@@ -1823,6 +1983,26 @@ func _animate_enemies(delta: float) -> void:
 		else:
 			for t in rec.turrets:
 				(t as Node3D).rotation.y = (-float(e.aim) - PI * 0.5) - yaw
+		if e.has("side_aims") and not e.has("aims"):
+			# D-745: the side turrets point where the sim has them (where they fire;
+			# D-740: the wing's spinning for its spiral); any other but the main one
+			# (the fortress's and the hovercraft's rear corners) watches the jet.
+			var sides: Array = SIDE_GUNS.get(rec.kind, [1, 2])
+			var guns: Array = rec.guns
+			for gi in guns.size():
+				var a: float
+				if gi in sides:
+					a = float(e.side_aims[sides.find(gi)])
+				elif (gi == 3 or gi == 4) and e.get("rear", Vector2.ZERO) != Vector2.ZERO:   # D-764: the rear guns fire: where the sim aims them
+					a = float(e.rear_aims[gi - 3])
+				elif gi == 0 and not SIDE_GUNS.has(rec.kind):
+					continue   # the main one: e.aim, above
+				else:
+					var g := (guns[gi] as Node3D).global_position
+					a = atan2(_player.global_position.z - g.z, _player.global_position.x - g.x)
+				for t in rec.turrets:
+					if (guns[gi] as Node).is_ancestor_of(t):
+						(t as Node3D).rotation.y = (-a - PI * 0.5) - yaw
 		if rec.rotor != null:
 			(rec.rotor as Node3D).rotation.y += delta * 30.0
 		if rec.kind == "rocket":   # D-698: its trail of smoke
@@ -2174,6 +2354,103 @@ func _wreck_fall(node: Node3D, vel: Vector3, flames: bool, colours: Array, alarm
 		"flames": flames, "colours": colours, "t": 0.0, "pitch": 0.9 if tail_first else -0.9})
 
 
+## D-742: the hero's jet going down burns hard: big glowing flames from both
+## wings and the engines, a thick trail of dark smoke, embers flying off.
+## Particles in the world, so they stream out behind it as it falls; the
+## scroll carries them down the screen (as the wing fires, D-563).
+## D-750: these are every fire's: `_flame_emitter`, `_smoke_trail_emitter`,
+## `_ember_emitter` (`k` sizes them, `rate` thins them; `back` is the way the
+## model's tail points, +1 for +Z).
+const ABLAZE := [Vector3(-0.36, 0.1, 0.25), Vector3(0.36, 0.1, 0.25), Vector3(0.0, 0.05, 0.5)]
+## D-750: where the other aircraft burn as they go down (their models' own units; the bomber's tail is -Z).
+const ABLAZE_OF := {
+	"bomber": [Vector3(-0.6, 0.1, 0.0), Vector3(0.6, 0.1, 0.0), Vector3(0.0, 0.1, -0.7)],
+	"raider": [Vector3(-0.4, 0.1, 0.5), Vector3(0.4, 0.1, 0.5), Vector3(0.0, 0.09, 1.27)],
+}
+
+
+func _flame_emitter(k: float = 1.0, rate: float = 1.0, back: float = 1.0) -> CPUParticles3D:
+	var fire := _wing_emitter(false)
+	fire.amount = maxi(8, int(90.0 * rate))
+	fire.lifetime = 0.45
+	fire.lifetime_randomness = 0.45
+	fire.scale_amount_min = 1.0 * k
+	fire.scale_amount_max = 1.8 * k
+	fire.direction = Vector3(0.0, 0.0, back)
+	fire.spread = 18.0   # tongues of flame streaming back off it
+	fire.initial_velocity_min = 2.0 * k
+	fire.initial_velocity_max = 3.6 * k
+	fire.gravity = Vector3(0.0, 0.0, _carry_speed() * 1.2)
+	fire.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	fire.emission_box_extents = Vector3(0.14, 0.02, 0.06) * k
+	var fr := Gradient.new()   # (over 1: it glows)
+	fr.offsets = PackedFloat32Array([0.0, 0.15, 0.45, 0.75, 1.0])
+	fr.colors = PackedColorArray([Color(1.6, 1.4, 0.8, 0.85), Color(1.5, 0.85, 0.15, 1.0), Color(1.3, 0.38, 0.05, 0.9), Color(0.7, 0.12, 0.02, 0.6), Color(0.15, 0.04, 0.02, 0.0)])
+	fire.color_ramp = fr
+	return fire
+
+
+func _smoke_trail_emitter(k: float = 1.0, rate: float = 1.0, back: float = 1.0) -> CPUParticles3D:
+	var smoke := _wing_emitter(true)
+	smoke.amount = maxi(8, int(160.0 * rate))
+	smoke.lifetime = 2.6
+	smoke.lifetime_randomness = 0.3
+	smoke.scale_amount_min = 1.6 * k
+	smoke.scale_amount_max = 2.6 * k
+	smoke.direction = Vector3(0.0, 0.0, back)
+	smoke.spread = 20.0
+	smoke.initial_velocity_min = 1.0 * k
+	smoke.initial_velocity_max = 2.0 * k
+	smoke.gravity = Vector3(0.0, 0.0, _carry_speed() * 2.0)
+	var sr := Gradient.new()
+	sr.offsets = PackedFloat32Array([0.0, 0.12, 0.5, 1.0])
+	sr.colors = PackedColorArray([Color(0.3, 0.12, 0.04, 0.0), Color(0.07, 0.065, 0.065, 0.95), Color(0.13, 0.13, 0.14, 0.75), Color(0.25, 0.25, 0.27, 0.0)])
+	smoke.color_ramp = sr
+	return smoke
+
+
+func _ember_emitter(k: float = 1.0, rate: float = 1.0) -> CPUParticles3D:
+	var embers := _wing_emitter(false)
+	embers.amount = maxi(6, int(60.0 * rate))
+	embers.lifetime = 0.9
+	embers.lifetime_randomness = 0.5
+	embers.scale_amount_min = 0.2 * k
+	embers.scale_amount_max = 0.35 * k
+	embers.spread = 180.0
+	embers.initial_velocity_min = 1.5 * k
+	embers.initial_velocity_max = 3.5 * k
+	embers.gravity = Vector3(0.0, 0.0, _carry_speed() * 2.0)
+	embers.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	embers.emission_box_extents = Vector3(0.4, 0.05, 0.3) * k
+	var er := Gradient.new()
+	er.offsets = PackedFloat32Array([0.0, 0.6, 1.0])
+	er.colors = PackedColorArray([Color(2.0, 1.6, 0.6), Color(1.8, 0.6, 0.1), Color(0.8, 0.15, 0.02, 0.0)])
+	embers.color_ramp = er
+	return embers
+
+
+## How fast the scroll carries what is left in the air (before the sim exists: a stage's usual).
+func _carry_speed() -> float:
+	return sim.speed if sim != null else 2.4
+
+
+## Fire, smoke and embers at each of `points` on `n` (its own units).
+func _set_ablaze(n: Node3D, points: Array = ABLAZE, k: float = 1.0, back: float = 1.0) -> void:
+	for i in points.size():
+		var at: Vector3 = points[i]
+		var smoke := _smoke_trail_emitter(k, 1.0, back)
+		smoke.position = at + Vector3(0.0, -0.05, 0.15 * back)
+		n.add_child(smoke)
+		var fire := _flame_emitter(k, 1.0 if i < 2 else 0.67, back)
+		fire.position = at
+		n.add_child(fire)
+		smoke.emitting = true
+		fire.emitting = true
+	var embers := _ember_emitter(k)
+	n.add_child(embers)
+	embers.emitting = true
+
+
 func _animate_wrecks(delta: float) -> void:
 	var keep: Array = []
 	for wr in _wrecks:
@@ -2191,10 +2468,7 @@ func _animate_wrecks(delta: float) -> void:
 			var shade := randf_range(0.08, 0.2)
 			_hit_fx.puff(at + Vector3(randf_range(-0.15, 0.15), 0.0, randf_range(-0.15, 0.15)), Vector3(randf_range(-0.3, 0.3), 0.6, _hit_fx.drift),
 				Color(shade, shade, shade, 0.55), randf_range(0.28, 0.42), Vector2(1.0, 3.2), randf_range(1.0, 1.7), 0.4, 0.8)
-		if wr.flames:
-			for i in _hit_fx.owed(key + "f", 26.0, delta):
-				_hit_fx.puff(at + Vector3(randf_range(-0.2, 0.2), 0.05, randf_range(-0.2, 0.2)), vel * 0.5,
-					Color(1.0, randf_range(0.4, 0.75), 0.1, 0.85), randf_range(0.16, 0.3), Vector2(1.0, 0.4), randf_range(0.18, 0.34), 0.0, 1.0)
+		# (D-750: its flames are particles of its own: _set_ablaze.)
 		if at.y > GROUND_Y and float(wr.t) < Sim.CRASH_TIME + 1.0:
 			keep.append(wr)
 			continue
@@ -2733,6 +3007,114 @@ func _prop(kind: String, x: float, d: float, y: float, size: float) -> void:
 	_props.add_child(n)
 
 
+## D-758: every cannon shot leaves in a muzzle flash, blue-white, and a few
+## sparks the way it goes. D-760: the flash starts at the cannon's tip and
+## points the way the cannon does (`muzzle_flash.gdshader`, a flat quad on the
+## field from the tip out along the shot). From a pool, so a dense stream
+## costs nothing.
+const MUZZLE_FLASH_SHADER = preload("res://games/shmup/shaders/muzzle_flash.gdshader")
+const FLASH_POOL := 32
+const FLASH_LIFE := 0.09
+const FLASH_COLOUR := Color(0.55, 0.8, 1.0)
+const FLASH_SIZE := Vector2(0.6, 1.1)        # across, along (a shell's is 1.4 times)
+const FLASH_SPARK_GAP := 0.05                # s between two bursts of sparks (a stream is dense)
+var _flashes: Array = []    # each: [node, age 0..1, material]
+var _flash_i := 0
+var _flash_spark_at := -10.0
+var _flash_spark_frame := -1   # D-766: every gun firing in the same frame gets its sparks
+
+
+func _muzzle_flash(at2: Vector2, vel: Vector2, big: bool) -> void:
+	if _flashes.is_empty():
+		var q := PlaneMesh.new()
+		q.size = Vector2.ONE
+		for i in FLASH_POOL:
+			var f := MeshInstance3D.new()
+			f.mesh = q
+			var m := ShaderMaterial.new()
+			m.shader = MUZZLE_FLASH_SHADER
+			m.set_shader_parameter("colour", FLASH_COLOUR)
+			m.render_priority = 6
+			f.material_override = m
+			f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			f.visible = false
+			_fx_root.add_child(f)
+			_flashes.append([f, 1.0, m])
+	var dir := vel.normalized() if vel.length() > 0.001 else Vector2(0.0, 1.0)
+	var size := FLASH_SIZE * (1.4 if big else 1.0) * randf_range(0.85, 1.15)
+	var tip := _to_world(at2, 0.5)
+	var out := _to_world(at2 + dir * size.y, 0.5)
+	var slot: Array = _flashes[_flash_i]
+	_flash_i = (_flash_i + 1) % FLASH_POOL
+	var f: MeshInstance3D = slot[0]
+	f.position = (tip + out) * 0.5
+	f.rotation.y = atan2(out.x - tip.x, out.z - tip.z)   # (its quad's +Z, UV.y 1, out along the shot)
+	f.scale = Vector3(size.x, 1.0, tip.distance_to(out))
+	(slot[2] as ShaderMaterial).set_shader_parameter("seed", randf() * 10.0)
+	(slot[2] as ShaderMaterial).set_shader_parameter("fade", 0.0)
+	slot[1] = 0.0
+	f.visible = true
+	var now := Time.get_ticks_msec() / 1000.0
+	var frame := Engine.get_process_frames()
+	if now - _flash_spark_at >= FLASH_SPARK_GAP or frame == _flash_spark_frame:
+		_flash_spark_at = now
+		_flash_spark_frame = frame
+		_hit_fx.sparks_at(_to_world(at2 + dir * 0.25, 0.5), 6 if big else 4, 2.4)
+
+
+func _animate_flashes(delta: float) -> void:
+	for slot in _flashes:
+		if float(slot[1]) >= 1.0:
+			continue
+		slot[1] = float(slot[1]) + delta / FLASH_LIFE
+		var k := clampf(float(slot[1]), 0.0, 1.0)
+		(slot[0] as MeshInstance3D).visible = k < 1.0
+		(slot[2] as ShaderMaterial).set_shader_parameter("fade", k * k)
+
+
+## D-755: a boss on the ground runs over the trees (and cacti) in its way:
+## each breaks apart, in pieces of its own colours and a puff of smoke (snow
+## on snow), with a light crunch. What the bomb's crater flattens (BLASTED).
+const CRUSH_HULL := 0.9      # of the boss's half size: what is under it
+const CRUSH_SOUND_GAP := 0.12
+var _crush_snd_at := -10.0
+
+
+func _crush_scenery() -> void:
+	var hulls: Array = []
+	for e in sim.enemies:
+		if e.boss and e.ground and _enemy_nodes.has(e.id):   # (D-761: as it comes in too)
+			hulls.append([_enemy_nodes[e.id].root, e.half])
+	if hulls.is_empty():
+		return
+	for c in _props.get_children():
+		if not (c.has_meta("prop") and str(c.get_meta("prop")) in BLASTED) or c.is_queued_for_deletion():
+			continue
+		var at := (c as Node3D).global_position
+		for h in hulls:
+			var n: Node3D = h[0]
+			var half: Vector2 = h[1]
+			var off := (at - n.global_position).rotated(Vector3.UP, -n.rotation.y)
+			if absf(off.x) < half.x * CRUSH_HULL and absf(off.z) < half.y * CRUSH_HULL:
+				_break_prop(c as Node3D)
+				break
+
+
+func _break_prop(c: Node3D) -> void:
+	var at := c.global_position + Vector3(0.0, 0.4, 0.0)
+	var snow := str(c.get_meta("prop")) == "snow_pine"
+	var carry := Vector3(0.0, 0.0, sim.speed * KG)   # (it was on the ground: the pieces go with it)
+	_hit_fx.pieces(at, _colours_of(c), 9, 3.5, carry)
+	_hit_fx.smoke_at(at, 6, Color(0.92, 0.94, 0.97, 0.6) if snow else Color(0.42, 0.38, 0.3, 0.5), 0.9, 1.0)
+	c.queue_free()
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _crush_snd_at >= CRUSH_SOUND_GAP:
+		_crush_snd_at = now
+		var snd := _sfx("ss_crush")
+		if snd != null:
+			snd.pitch_scale = randf_range(0.85, 1.2)
+
+
 # --- per-frame ----------------------------------------------------------------------------
 ## D-732: the director's recording of a helicopter, looping: loud while the
 ## gunship is there, low while any other helicopter is.
@@ -2811,6 +3193,8 @@ func _animate(delta: float) -> void:
 	if is_instance_valid(_flash):
 		_flash.color.a = _flash_a * _flash_a
 	_animate_enemies(delta)
+	_crush_scenery()
+	_animate_flashes(delta)
 	_animate_pickups(delta)
 	_animate_bullets()
 	_animate_fx(delta)
@@ -2857,6 +3241,52 @@ func _plume(radius: float) -> MeshInstance3D:
 func _set_plume(f: MeshInstance3D, nozzle_z: float, length: float, wide: float = 1.0) -> void:
 	f.scale = Vector3(wide, maxf(0.01, length), wide)
 	f.position.z = nozzle_z + length * 0.5
+
+
+## D-738: the flying wing: its engines (measured on the model: the notches
+## in its trailing edge), how dark its turrets are, and how it banks.
+const WING_NOZZLE := Vector3(0.58, 0.28, 1.22)
+const WING_GUN_SHADE := 0.5
+const RAIDER_NOZZLE := Vector3(0.18, 0.09, 1.27)   # D-747: the raider's two, measured the same way
+const CHARGE_R := 2.2              # how far out its charge sparks start
+const CHARGE_PULL := 8.0           # and how hard they are drawn in
+const WING_BANK := 0.35            # rad at full sway speed
+const WING_BANK_SPEED := 0.55 * 1.2 * Sim.XS   # its sway's top speed (sim's _move_boss)
+
+
+## Multiply the albedo of every mesh under `n` by `shade` (its skin kept).
+func _darken(n: Node, shade: float) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		for i in mi.get_surface_override_material_count():
+			var m := mi.get_active_material(i) as BaseMaterial3D
+			if m != null:
+				m = m.duplicate()
+				m.albedo_color = m.albedo_color * Color(shade, shade, shade, 1.0)
+				mi.set_surface_override_material(i, m)
+
+
+## D-738: a jet engine's exhaust as particles: small hot sparks streaming back
+## (+Z, down the screen), white at the nozzle, orange, then gone.
+func _exhaust_emitter(k: float = 1.0) -> CPUParticles3D:
+	var em := _wing_emitter(false)
+	em.amount = 90
+	em.lifetime = 0.28
+	em.lifetime_randomness = 0.25
+	em.spread = 4.0
+	em.initial_velocity_min = 4.0
+	em.initial_velocity_max = 5.5
+	em.scale_amount_min = 0.9 * k
+	em.scale_amount_max = 1.3 * k
+	em.initial_velocity_min *= k
+	em.initial_velocity_max *= k
+	em.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	em.emission_box_extents = Vector3(0.1, 0.02, 0.02) * k
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.0, 0.25, 0.6, 1.0])
+	ramp.colors = PackedColorArray([Color(1.6, 1.5, 1.3), Color(1.4, 0.95, 0.4), Color(1.0, 0.45, 0.12, 0.75), Color(0.7, 0.15, 0.03, 0.0)])   # (over 1: it glows)
+	em.color_ramp = ramp
+	return em
 
 
 func _wing_emitter(smoke: bool) -> CPUParticles3D:
