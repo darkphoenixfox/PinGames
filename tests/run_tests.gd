@@ -3738,7 +3738,7 @@ func test_shmup_sim() -> void:
 	hd._hurt(hd.boss, 5)
 	check(int(hd.boss.hp) == int(hd.boss.max_hp) - 5, "once in place it can")
 	check(not hd.boss.is_empty() and not hd.boss.entering, "the boss is in place")
-	check(not (4 in hd.boss.attacks) and hd.boss.attacks.size() == 4, "the first boss has its turrets' four attacks: no beam yet (D-613)")
+	check(not (4 in hd.boss.attacks) and hd.boss.attacks.size() == 5, "the first boss has its turrets' four attacks and a ring: no beam yet (D-613, D-771)")
 	hd.step(dt, false, false)
 	check(hd.boss.aims.size() == 5 and absf(float(hd.boss.aims[0]) - float(hd.boss.aims[3])) > 0.001, "each of its five turrets aims on its own (D-613)")
 	hd.boss.attacks = [5]
@@ -3848,6 +3848,33 @@ func test_shmup_sim() -> void:
 		lj.step(dt, false, true)
 		top_vx = maxf(top_vx, lj.player_vx)
 	check(top_vx > Sim.PLAYER_MAX_SPEED * 1.2, "and it flies a quarter faster across (%.1f)" % top_vx)
+	# D-771: every boss goes through all of its attacks, and each one fires.
+	for bs in Sim.BOSSES.size():
+		var bt = Sim.new()
+		bt.setup(3, "normal", bs + 1)
+		for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+			bt.step(dt, false, false)
+		bt.god = true
+		bt.enemies.clear()
+		bt.debug_boss()
+		var attacks_seen := {}
+		var attacks_fired := {}
+		for i in int(150.0 / dt):
+			var had: int = bt.bullets.size() + bt.enemies.size()
+			bt.step(dt, false, false)
+			bt.shots.clear()
+			bt.player_x = sin(i * 0.01) * 3.0
+			if bt.boss.is_empty():
+				break
+			if not bt.boss.entering:
+				var now_attack: int = int(bt.boss.attacks[int(bt.boss.phase) % (bt.boss.attacks as Array).size()])
+				attacks_seen[now_attack] = true
+				if bt.bullets.size() + bt.enemies.size() > had or int(bt.boss.beam) != 0:
+					attacks_fired[now_attack] = true
+		var every_attack := true
+		for at in bt.boss.attacks:
+			every_attack = every_attack and attacks_fired.has(int(at))
+		check(every_attack, "boss %d (%s) fires in every one of its attacks %s (%s)" % [bs + 1, str(Sim.BOSSES[bs].kind), str(Sim.BOSSES[bs].attacks), str(attacks_fired.keys())])
 	# D-764: the hovercraft's rear corner guns fire too, from behind its middle.
 	var hv = Sim.new()
 	hv.setup(3, "normal", 6)

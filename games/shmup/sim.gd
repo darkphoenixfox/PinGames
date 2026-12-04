@@ -217,7 +217,7 @@ const RAIDER_GUNS := [Vector2(-0.2, 0.35), Vector2(0.2, 0.35)]   # its turrets, 
 ## "land" and "air" ones over the stage's own scenery.
 const BOSSES := [
 	{"kind": "battleship", "hp": 450, "half": Vector2(1.1, 3.9), "ground": true, "hold_y": -3.6, "sway": 1.6, "arena": "sea",
-		"gun": Vector2(0.0, 2.84), "reach": 1.04, "side": Vector2(0.76, 0.45), "side_reach": 0.42, "attacks": [5, 6, 7, 3],
+		"gun": Vector2(0.0, 2.84), "reach": 1.04, "side": Vector2(0.76, 0.45), "side_reach": 0.42, "attacks": [5, 6, 7, 3, 13],   # D-771: and a ring
 		# D-613: the director's model: its turrets, each aimed on its own: where
 		# (from the middle), how long its barrels are, how far apart (0: one line of fire).
 		# 0, 1: the two triple turrets at the bow; 2: the triple turret aft; 3, 4: the small ones.
@@ -226,10 +226,10 @@ const BOSSES := [
 			[Vector2(0.76, 0.45), 0.6, 0.0, 1.8], [Vector2(-0.76, 0.45), 0.6, 0.0, 1.8]], "main": 2},
 	# D-697: the director's desert tank: its main turret amidships, a small one in each corner ring.
 	{"kind": "desert_tank", "hp": 600, "half": Vector2(1.77, 2.04), "ground": true, "hold_y": -4.6, "sway": 2.0, "arena": "land",
-		"gun": Vector2(0.0, 0.0), "reach": 0.9, "side": Vector2(1.2, 1.23), "side_reach": 0.7, "attacks": [8, 2, 9, 2],
+		"gun": Vector2(0.0, 0.0), "reach": 0.9, "side": Vector2(1.2, 1.23), "side_reach": 0.7, "attacks": [8, 2, 9, 15, 16],   # D-771: a pincer and a curtain (was a second run of streams)
 		"gun_h": 1.82, "side_h": 1.14},   # D-698: rockets from its main turret, no beam
 	{"kind": "flying_wing", "hp": 750, "half": Vector2(3.0, 0.9), "ground": false, "hold_y": -5.2, "sway": 1.2, "arena": "air",
-		"gun": Vector2(0.0, -0.1), "reach": 0.88, "side": Vector2(1.9, 0.35), "side_reach": 0.6, "attacks": [0, 1, 2, 3, 4],   # D-761: the turrets' barrels
+		"gun": Vector2(0.0, -0.1), "reach": 0.88, "side": Vector2(1.9, 0.35), "side_reach": 0.6, "attacks": [0, 1, 17, 3, 4, 14],   # D-761: the turrets' barrels; D-771: a helix (was streams), sniper volleys
 		"spiral_side": true, "beam_long": 2.0},   # D-740: its spiral comes from one wing turret, spinning, the other side each time
 	# D-652: stages 4 to 6 (forest, ruined city, snowy mountains): the fortress and the wing again, stronger and
 	# with their attacks in another order, then a last fortress with every attack.
@@ -237,17 +237,17 @@ const BOSSES := [
 	# ("gun"), a small turret in the ring at each wing tip ("side"). It took the second fortress's place
 	# (D-721: 1000 hit points, the spiral twice a round).
 	{"kind": "heli_boss", "hp": 1000, "half": Vector2(1.5, 2.2), "ground": false, "hold_y": -4.8, "sway": 2.4, "arena": "air",
-		"gun": Vector2(0.0, 1.9), "reach": 0.6, "side": Vector2(1.59, 0.17), "side_reach": 0.43, "attacks": [2, 0, 3, 12, 1, 3], "dodge": true, "spiral_side": true},   # D-748: a stream of bullets (12), not the beam
+		"gun": Vector2(0.0, 1.9), "reach": 0.6, "side": Vector2(1.59, 0.17), "side_reach": 0.43, "attacks": [2, 0, 3, 12, 16, 14, 3], "dodge": true, "spiral_side": true},   # D-771: a curtain (was the wide fan), sniper volleys;   # D-748: a stream of bullets (12), not the beam
 	# D-704: the city's: the director's tracked base with a robot standing in its ring. The robot turns
 	# (`aim_rate`, rad/s); "side": its two vulcan cannons, out from its middle, and how far ahead their
 	# muzzles are; "gun": its shoulder laser (`gun_side`: out from its middle), for the beam.
 	{"kind": "mecha_tank", "hp": 950, "half": Vector2(1.5, 1.9), "ground": true, "hold_y": -4.6, "sway": 2.4, "arena": "land",
 		"gun": Vector2(0.0, 0.0), "reach": 1.05, "gun_side": 0.59, "gun_h": 2.7,
-		"side": Vector2(0.94, 0.0), "side_reach": 1.0, "side_h": 1.7, "aim_rate": 5.0, "attacks": [10, 11, 4],
+		"side": Vector2(0.94, 0.0), "side_reach": 1.0, "side_h": 1.7, "aim_rate": 5.0, "attacks": [10, 11, 4, 13, 11],   # D-771: a ring from its laser, and a second burst
 		"beam_track": true},   # D-751: its laser follows the jet while it charges
 	# D-672: the last one is the director's hovercraft: a triple turret amidships, a gun at each corner.
 	{"kind": "hovertank", "hp": 1100, "half": Vector2(1.62, 2.69), "ground": true, "hold_y": -4.6, "sway": 2.6, "arena": "land",
-		"gun": Vector2(0.0, 0.0), "reach": 0.92, "side": Vector2(0.975, 1.84), "side_reach": 0.7, "attacks": [0, 3, 2, 4, 1],
+		"gun": Vector2(0.0, 0.0), "reach": 0.92, "side": Vector2(0.975, 1.84), "side_reach": 0.7, "attacks": [0, 3, 17, 4, 1, 15, 13],   # D-771: a helix (was streams), a pincer, a ring
 		"gun_h": 1.29, "side_h": 0.99, "barrels": 0.156,   # D-762: its triple turret's barrels, apart   # D-761: measured on the turrets, at their places and sizes (it fired from 1.3 out, on the ground)
 		"beam_track": true, "spiral_main": true,
 		"rear": Vector2(0.975, -1.84)},
@@ -256,7 +256,7 @@ const BOSSES := [
 	# shells with a gap that walks (16), a double helix from its front guns (17), and the old ones.
 	{"kind": "citadel", "hp": 1400, "half": Vector2(2.2, 3.0), "ground": false, "hold_y": -4.3, "sway": 1.7, "arena": "air",
 		"gun": Vector2(0.0, 0.5), "reach": 0.92, "barrels": 0.156, "side": Vector2(1.45, 1.7), "side_reach": 0.7,
-		"attacks": [0, 17, 13, 2, 16, 4, 3, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(1.45, -1.5)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
+		"attacks": [0, 17, 13, 14, 16, 4, 3, 15, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(1.45, -1.5)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
 ]
 ## D-611: "gun": the boss's main turret, from its middle, and "reach" how
 ## long its barrels are: it fires from their tips, wherever they point.
@@ -2049,6 +2049,23 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				for a in [-0.3, 0.0, 0.3]:
 					_launch_rocket(_pod_of(e, pod), float(e.aim) + a + pod * 0.12)
 			e.fire = 1.7
+		14:   # D-771: sniper volleys: three quick, fast shots at the jet from one side gun, then the other
+			var vg: Vector2 = e.gside
+			var vk := (int(e.burst) / 3) % 2
+			var vsx := 1.0 if vk == 0 else -1.0
+			var vdir := Vector2.from_angle(float(e.side_aims[vk]))
+			var vfrom := _mount(e, Vector2(vg.x * vsx, vg.y), vdir * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0)))
+			if (player - vfrom).y >= 1.0:
+				_bullet(vfrom, vdir * 7.4, "ball")
+			e.fire = 0.62 if int(e.burst) % 3 == 2 else 0.11
+		15:   # D-771: a pincer: a fan of five from each side gun in turn, crossing below
+			var pg: Vector2 = e.gside
+			var pk := int(e.burst) % 2
+			var psx := 1.0 if pk == 0 else -1.0
+			var pfrom := _mount(e, Vector2(pg.x * psx, pg.y), Vector2.from_angle(float(e.side_aims[pk])) * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0)))
+			for a in [-0.36, -0.18, 0.0, 0.18, 0.36]:
+				_bullet(pfrom, Vector2.from_angle(float(e.side_aims[pk]) + a) * 4.4, "ball")
+			e.fire = 0.5
 		13:   # D-770: a ring of balls all round, but for a gap: fly through it
 			var n := RING_SHOTS + (6 if difficulty == "hard" else 0)
 			var gap_at := PI * 0.5 + _rng.randf_range(-0.9, 0.9)   # the gap: somewhere below
@@ -2101,7 +2118,7 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			e.fire = 0.3
 	e.burst = int(e.burst) + 1
 	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") or e.get("spiral_side", false) else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12, STREAM_SHOTS,
-			4, 1, 1, 5, HELIX_SHOTS][attack]:
+			4, 9, 6, 5, HELIX_SHOTS][attack]:
 		e.burst = 0
 		if attack == 3 and e.get("spiral_side", false):   # D-740: next time, the other wing's turret
 			e.spin_side = -float(e.spin_side)
