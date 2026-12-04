@@ -6,7 +6,7 @@
 // any scenery can follow any other; each one goes on for ever until the
 // next edge is set. Where sea meets land there is a noisy coast with a
 // beach; two kinds of land run into each other raggedly.
-// Terrains: 0 sea, 1 desert, 2 jungle, 3 forest, 4 ruined city, 5 snow.
+// Terrains: 0 sea, 1 desert, 2 jungle, 3 forest, 4 ruined city, 5 snow, 6 the metropolis (D-770).
 // D-652: the land is painted: each terrain has a tiling ground texture
 // (made with Qwen-Image), laid at two sizes and angles so its repeat does
 // not show, and shaded by the old drawn features (dunes, tracks, the river,
@@ -37,6 +37,7 @@ uniform sampler2D tex_jungle : source_color, filter_linear_mipmap, repeat_enable
 uniform sampler2D tex_forest : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_city : source_color, filter_linear_mipmap, repeat_enable;
 uniform sampler2D tex_snow : source_color, filter_linear_mipmap, repeat_enable;
+uniform sampler2D tex_metro : source_color, filter_linear_mipmap, repeat_enable;
 uniform float texels = 10.0;   // per unit (the land; the water is smooth, D-586)
 // D-586: the ships that leave a wake: world x, world z, half width, half length.
 uniform int wake_n = 0;
@@ -351,6 +352,60 @@ vec3 snow(vec2 q, vec3 t) {
 	return col;
 }
 
+// D-770: the metropolis: paved blocks between streets. A boulevard down the
+// middle (METRO_BLVD half wide: the tanks' and the boss's ground), a cross
+// street every METRO_BLOCK along the route, a side street at METRO_SIDE_X
+// each side; kerbs and pavements along them all, lanes, a double line down
+// the boulevard's middle, zebra crossings where streets meet. The view's
+// buildings stand on the blocks (game.gd: the same numbers).
+const float METRO_BLVD = 3.0;
+const float METRO_BLOCK = 14.0;
+const float METRO_CROSS = 1.3;
+const float METRO_SIDE_X = 8.9;
+const float METRO_SIDE = 0.7;
+const float METRO_WALK = 0.55;
+vec3 metro(vec2 q, vec3 t) {
+	float ax = abs(q.x);
+	float cy = abs(mod(q.y + METRO_BLOCK * 0.5, METRO_BLOCK) - METRO_BLOCK * 0.5);   // from the cross street's middle
+	float sx = abs(ax - METRO_SIDE_X);
+	float blvd = ax - METRO_BLVD;
+	float cross_st = cy - METRO_CROSS;
+	float side = sx - METRO_SIDE;
+	float street = min(min(blvd, cross_st), side);   // < 0: on tarmac
+	// The blocks: paving.
+	vec3 col = t * mix(0.48, 0.6, fbm(q * 0.5 + 30.0));
+	// The pavement along every street: lighter slabs, a kerb at its edge.
+	vec2 slab = abs(fract(q * 2.2) - 0.5);
+	vec3 walk = vec3(0.36, 0.36, 0.355) * (0.93 + 0.12 * vnoise(q * 5.0)) * (1.0 - 0.18 * smoothstep(0.44, 0.49, max(slab.x, slab.y)));
+	col = mix(col, walk, 1.0 - smoothstep(METRO_WALK - 0.04, METRO_WALK, street));
+	col = mix(col, vec3(0.46, 0.46, 0.45), (1.0 - smoothstep(0.03, 0.09, street)) * smoothstep(-0.02, 0.02, street));   // the kerb
+	// Tarmac: patched and worn, darker in the wheel tracks.
+	vec3 tar = vec3(0.115, 0.12, 0.13) * (0.86 + 0.2 * vnoise(q * 8.0)) * mix(0.9, 1.08, fbm(q * 0.9 + 11.0));
+	tar *= 1.0 - 0.1 * smoothstep(0.6, 0.75, fbm(q * vec2(3.0, 0.4) + 50.0));
+	// Markings. On the boulevard, clear of the crossings:
+	float open_blvd = step(blvd, -0.02) * smoothstep(METRO_CROSS + 1.5, METRO_CROSS + 1.6, cy);
+	float dash = step(0.45, fract(q.y * 0.42));
+	float centre = (1.0 - smoothstep(0.02, 0.045, abs(ax - 0.09)));                       // the double line
+	float lanes = (1.0 - smoothstep(0.025, 0.05, abs(ax - 1.4))) * dash;
+	float edge_line = 1.0 - smoothstep(0.025, 0.05, abs(ax - (METRO_BLVD - 0.3)));
+	tar = mix(tar, vec3(0.78, 0.62, 0.16), centre * open_blvd * 0.85);
+	tar = mix(tar, vec3(0.5, 0.5, 0.48), clamp(lanes + edge_line, 0.0, 1.0) * open_blvd * 0.75);
+	// Zebra crossings over the boulevard, either side of each cross street.
+	float zebra = step(blvd, -0.25) * step(METRO_CROSS + 0.35, cy) * step(cy, METRO_CROSS + 1.25) * step(0.5, fract(q.x * 1.8));
+	tar = mix(tar, vec3(0.5, 0.5, 0.48), zebra * 0.7);
+	// Stop lines and a dashed middle line on the cross and side streets.
+	float on_cross = step(cross_st, -0.02) * step(0.0, blvd + 0.0);
+	tar = mix(tar, vec3(0.72, 0.72, 0.68), (1.0 - smoothstep(0.02, 0.045, cy)) * step(0.5, fract(q.x * 0.5)) * on_cross * step(METRO_WALK + 0.3, min(blvd, side)) * 0.7);
+	float on_side = step(side, -0.02) * step(METRO_CROSS + 0.8, cy);
+	tar = mix(tar, vec3(0.72, 0.72, 0.68), (1.0 - smoothstep(0.02, 0.045, sx)) * dash * on_side * 0.7);
+	// A few manhole covers and oil stains.
+	vec2 cell = floor(q / 3.5);
+	vec2 in_cell = fract(q / 3.5) * 3.5 - vec2(0.7 + 2.1 * hash(cell), 0.7 + 2.1 * hash(cell + 9.0));
+	tar = mix(tar, vec3(0.1, 0.1, 0.11), step(0.86, hash(cell + 3.0)) * (1.0 - smoothstep(0.16, 0.19, length(in_cell))) * 0.8);
+	col = mix(col, tar, 1.0 - smoothstep(-0.03, 0.01, street));
+	return col;
+}
+
 void fragment() {
 	vec2 p = vec2(wpos.x, scroll - wpos.z);
 	vec2 q = p;   // D-652: the land is no longer drawn in texels
@@ -396,8 +451,10 @@ void fragment() {
 			col = mix(vec3(dot(col, vec3(0.3, 0.59, 0.11))), col, GREEN_KEPT) * GREEN_LIGHT;   // D-683: muted
 		} else if (kind == 4) {
 			col = city(q, paint(tex_city, p, gx, gy));
-		} else {
+		} else if (kind == 5) {
 			col = snow(q, paint(tex_snow, p, gx, gy));
+		} else {
+			col = metro(q, paint(tex_metro, p, gx, gy));
 		}
 		if (water >= 0.0) {
 			tint = vec3(0.8, 1.0, 0.85);

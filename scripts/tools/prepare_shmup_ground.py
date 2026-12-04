@@ -17,7 +17,7 @@ ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)),
 SRC = os.path.join(ROOT, "assets", "source", "shmup", "gen")
 OUT = os.path.join(ROOT, "assets", "textures", "shmup", "ground")
 SIZE = 1024
-LANDS = ["desert", "jungle", "forest", "city", "snow"]
+LANDS = ["desert", "jungle", "forest", "city", "snow", "metro"]
 
 os.makedirs(OUT, exist_ok=True)
 for land in LANDS:

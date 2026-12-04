@@ -250,7 +250,13 @@ const BOSSES := [
 		"gun": Vector2(0.0, 0.0), "reach": 0.92, "side": Vector2(0.975, 1.84), "side_reach": 0.7, "attacks": [0, 3, 2, 4, 1],
 		"gun_h": 1.29, "side_h": 0.99, "barrels": 0.156,   # D-762: its triple turret's barrels, apart   # D-761: measured on the turrets, at their places and sizes (it fired from 1.3 out, on the ground)
 		"beam_track": true, "spiral_main": true,
-		"rear": Vector2(0.975, -1.84)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
+		"rear": Vector2(0.975, -1.84)},
+	# D-770: the metropolis's, and the last of all: a flying fortress. A triple turret amidships ("gun"),
+	# a gun at each corner ("side": the front two; "rear"). Rings of fire with a gap (13), a curtain of
+	# shells with a gap that walks (16), a double helix from its front guns (17), and the old ones.
+	{"kind": "citadel", "hp": 1400, "half": Vector2(2.2, 3.0), "ground": false, "hold_y": -4.3, "sway": 1.7, "arena": "air",
+		"gun": Vector2(0.0, 0.5), "reach": 0.92, "barrels": 0.156, "side": Vector2(1.45, 1.7), "side_reach": 0.7,
+		"attacks": [0, 17, 13, 2, 16, 4, 3, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(1.45, -1.5)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
 ]
 ## D-611: "gun": the boss's main turret, from its middle, and "reach" how
 ## long its barrels are: it fires from their tips, wherever they point.
@@ -325,6 +331,16 @@ const STAGES := [
 		[43.5, "helis", -2.0, {}], [45.5, "artillery", 0.0, {}], [47.5, "drones", 0.0, {}], [50.0, "tanks", 2.5, {}],
 		[52.0, "swoop", -1.0, {}], [54.5, "v", 1.5, {}], [58.0, "bomber", 0.0, {}], [62.5, "drones", 2.0, {}],
 		[64.5, "drones", -2.0, {}], [67.0, "line", -1.0, {}], [69.5, "swoop", 1.0, {}], [74.0, "boss", 0.0, {}]]},
+	# D-770: the metropolis: the last stage. Its ground units keep to the boulevard (within 2.2 of the middle).
+	{"scenery": "metro", "speed": 2.7, "tough": 2.1, "rate": 1.45, "waves": [
+		[1.5, "v", 0.0, {}], [3.5, "swoop", -1.0, {"drop": true}], [5.5, "tanks", 1.2, {}], [7.5, "drones", -2.0, {}],
+		[9.5, "helis", 0.0, {}], [12.0, "artillery", -1.8, {}], [13.0, "artillery", 1.8, {}], [15.5, "raider", -2.5, {}],
+		[15.5, "raider", 2.5, {}], [21.0, "line", 1.0, {"drop": true}], [23.0, "tanks", -1.2, {}], [25.0, "drones", 2.0, {}],
+		[27.0, "swoop", 1.0, {}], [30.0, "bomber", -2.0, {"pair": true}], [30.0, "bomber", 2.0, {"pair": true}],
+		[36.5, "helis", 1.5, {}], [38.5, "tanks", 0.0, {}], [40.5, "v", -1.5, {"drop": true}], [43.0, "drones", 0.0, {}],
+		[45.0, "artillery", 0.0, {}], [47.0, "swoop", -1.0, {}], [49.5, "raider", 2.5, {}], [54.0, "line", -1.0, {}],
+		[56.0, "tanks", 1.5, {}], [58.0, "helis", -1.5, {}], [60.5, "drones", 2.0, {}], [62.0, "drones", -2.0, {}],
+		[64.5, "bomber", 0.0, {}], [69.0, "v", 1.0, {}], [71.0, "swoop", 1.0, {}], [76.0, "boss", 0.0, {}]]},
 ]
 
 var state := State.TAKEOFF
@@ -1935,6 +1951,8 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			continue
 		if attack == 2 and int(e.beam) == 0:
 			want = PI * 0.5
+		elif attack == 17 and int(e.beam) == 0:   # D-770: the helix: they swing in and out together, mirrored
+			want = PI * 0.5 - sx * HELIX_SWING * sin(float(e.t) * HELIX_RATE)
 		var most := BOSS_TURRET_TURN * dt
 		e.side_aims[k] = float(e.side_aims[k]) + clampf(wrapf(want - float(e.side_aims[k]), -PI, PI), -most, most)
 	_rear_guns(e, dt, player, attack)
@@ -2031,6 +2049,32 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				for a in [-0.3, 0.0, 0.3]:
 					_launch_rocket(_pod_of(e, pod), float(e.aim) + a + pod * 0.12)
 			e.fire = 1.7
+		13:   # D-770: a ring of balls all round, but for a gap: fly through it
+			var n := RING_SHOTS + (6 if difficulty == "hard" else 0)
+			var gap_at := PI * 0.5 + _rng.randf_range(-0.9, 0.9)   # the gap: somewhere below
+			var turn := _rng.randf() * TAU / n
+			for i in n:
+				var a := turn + TAU * i / n
+				if absf(wrapf(a - gap_at, -PI, PI)) > RING_GAP:
+					_bullet(mouth, Vector2.from_angle(a) * 3.4, "ball")
+			e.fire = 0.95
+		16:   # D-770: a curtain of shells with a gap in it, which walks across from one to the next
+			var slot := int(e.get("gap_slot", 4)) + (1 if _rng.randf() < 0.5 else -1) * 2
+			slot = clampi(slot, 1, CURTAIN_SHOTS - 3)
+			e.gap_slot = slot
+			for i in CURTAIN_SHOTS:
+				if i == slot or i == slot + 1:
+					continue
+				var a := PI * 0.5 + (i - (CURTAIN_SHOTS - 1) * 0.5) * CURTAIN_STEP
+				_bullet(_barrel_of(e, clampf(roundf((i - (CURTAIN_SHOTS - 1) * 0.5) / 4.0), -1.0, 1.0)), Vector2.from_angle(a) * (SHELL_SPEED - 0.6), "shell")
+			e.fire = 0.85
+		17:   # D-770: a double helix: both front guns, swinging in and out, mirrored
+			var hg: Vector2 = e.gside
+			for k in 2:
+				var sx := 1.0 if k == 0 else -1.0
+				var dir := Vector2.from_angle(float(e.side_aims[k]))
+				_bullet(_mount(e, Vector2(hg.x * sx, hg.y), dir * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0))), dir * 4.6, "ball")
+			e.fire = 0.085
 		12:   # D-748: a dense stream from the nose gun, along where the nose points (it follows the jet)
 			_bullet(mouth, Vector2.from_angle(float(e.aim) + _rng.randf_range(-STREAM_SPREAD, STREAM_SPREAD)) * STREAM_SPEED, "ball")
 			e.fire = STREAM_GAP
@@ -2056,7 +2100,8 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				_bullet(_mount(e, Vector2(sg.x * sx, sg.y), dir * float(e.get("side_reach", 0.0)), float(e.get("side_h", 0.0))), dir * 5.6, "ball")
 			e.fire = 0.3
 	e.burst = int(e.burst) + 1
-	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") or e.get("spiral_side", false) else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12, STREAM_SHOTS][attack]:
+	if int(e.burst) >= [5, 3, 12, 44 if e.has("mounts") or e.get("spiral_side", false) else 22, 1, 3, 16, 18, 8, 3, SWEEP_SHOTS * 2, 12, STREAM_SHOTS,
+			4, 1, 1, 5, HELIX_SHOTS][attack]:
 		e.burst = 0
 		if attack == 3 and e.get("spiral_side", false):   # D-740: next time, the other wing's turret
 			e.spin_side = -float(e.spin_side)
@@ -2095,6 +2140,13 @@ const DODGE_EVERY := Vector2(1.0, 2.0)   # s between two side-slips (less when i
 const DODGE_RATE := 3.2            # how quickly it gets there
 const DODGE_TURN := 2.2            # rad/s its nose comes round
 const BOSS_STRAIGHT := 5.0         # D-710
+const RING_SHOTS := 22             # D-770: in a ring (hard: 6 more)
+const RING_GAP := 0.38             # rad each side of the gap's middle left open
+const CURTAIN_SHOTS := 11          # D-770: in a curtain,
+const CURTAIN_STEP := 0.17         # ... rad from one to the next
+const HELIX_SHOTS := 44            # D-770: from each gun
+const HELIX_SWING := 0.5           # rad each way
+const HELIX_RATE := 3.4            # rad/s of its swing
 const STREAM_SHOTS := 28           # D-748: the gunship's stream: how many,
 const STREAM_GAP := 0.06           # ... how close together (s),
 const STREAM_SPEED := 6.0          # ... how fast,

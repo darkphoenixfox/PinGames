@@ -54,6 +54,7 @@ const MODEL_OF := {"player": "hero", "lance": "hero",   # (lance: until its own 
 	"drone": "drone_blue", "raider": "raider_jet",   # D-650, D-651
 	"tree": "tree_oak", "pine": "pine_tree", "cactus": "cactus_tall",
 	"palm": "palm_tree", "artillery": "turret_aa", "flying_wing": "wing_boss", "heli_boss": "heli_boss",
+	"citadel": "hovertank_boss",   # D-770 (until its own model is in)
 	"rocket": "boss_rocket",   # D-698
 	"fortress": "fortress_boss", "desert_tank": "desert_tank_boss", "mecha_tank": "mecha_base", "hovertank": "hovertank_boss", "rock": "rocks", "bunker": "bunker_post", "hangar": "hangar_shed",
 	"ruin_a": "ruin_block", "ruin_b": "ruin_tower", "ruin_c": "ruin_wrecks", "snow_rock": "snow_crag", "cabin": "snow_cabin"}   # D-651: made from the racing game's palm and the director's picture
@@ -83,7 +84,7 @@ const APRON_HELIS := [Vector3(2.4, 0.0, -2.2), Vector3(2.4, 0.0, -7.4)]
 ## A helicopter stands on the port one; a jet on each starboard one for each spare jet.
 const LIFT_PORT := Vector3(-2.8, 0.0, 5.85)
 const LIFTS_STARBOARD := [Vector3(1.05, 0.0, 2.2), Vector3(0.94, 0.0, 0.47)]
-const TERRAINS := {"ocean": 0, "desert": 1, "jungle": 2, "forest": 3, "city": 4, "snow": 5}   # D-652
+const TERRAINS := {"ocean": 0, "desert": 1, "jungle": 2, "forest": 3, "city": 4, "snow": 5, "metro": 6}   # D-652
 const GROUND_TEX := "res://assets/textures/shmup/ground/%s.png"   # D-652: a painted ground for each land
 ## D-652: what stands on each land, picked at random (a name more than once: more of it),
 ## how many to a row of the route, and how big.
@@ -94,7 +95,7 @@ const LAND_PROPS := {
 	"city": [["ruin_a", "ruin_b", "ruin_a", "ruin_b", "ruin_c", "ruin_c", "bunker"], Vector2i(3, 5), Vector2(1.0, 1.5)],
 	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_rock", "snow_rock", "cabin", "bunker"], Vector2i(3, 6), Vector2(1.0, 1.6)],
 }
-const DUST := {"desert": Color(0.78, 0.64, 0.4, 0.7), "city": Color(0.5, 0.5, 0.5, 0.7), "snow": Color(0.95, 0.97, 1.0, 0.8)}   # what a crash throws up
+const DUST := {"desert": Color(0.78, 0.64, 0.4, 0.7), "city": Color(0.5, 0.5, 0.5, 0.7), "metro": Color(0.42, 0.42, 0.44, 0.7), "snow": Color(0.95, 0.97, 1.0, 0.8)}   # what a crash throws up
 const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c"]   # never scaled past their own size
 const CAM_NEAR := 2.0
 const FIELD_PX := 9.0 / 16.0  # the field's width as a share of the TABLE's height
@@ -104,11 +105,11 @@ const PU_COLOURS := {"P": Color(1.0, 0.25, 0.2), "S": Color(0.25, 0.6, 1.0), "K"
 const VOICES := {"P": "ss_voice_power_up", "S": "ss_voice_shields_up", "H": "ss_voice_missiles", "B": "ss_voice_plasma_bomb", "K": "ss_voice_drones"}   # D-637, D-638: the director's voice, by pick-up
 const PU_NAMES := {"P": "SS_PU_P", "S": "SS_PU_S", "K": "SS_PU_K", "B": "SS_PU_B", "H": "SS_PU_H", "L": "SS_PU_L"}
 const SCENERY_NAMES := {"ocean": "SS_SCENERY_OCEAN", "desert": "SS_SCENERY_DESERT", "jungle": "SS_SCENERY_JUNGLE",
-	"forest": "SS_SCENERY_FOREST", "city": "SS_SCENERY_CITY", "snow": "SS_SCENERY_SNOW"}   # D-652
-const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "desert_tank": "SS_BOSS_DESERT_TANK", "mecha_tank": "SS_BOSS_MECHA_TANK", "hovertank": "SS_BOSS_HOVERTANK", "flying_wing": "SS_BOSS_WING", "heli_boss": "SS_BOSS_HELI"}
+	"forest": "SS_SCENERY_FOREST", "city": "SS_SCENERY_CITY", "snow": "SS_SCENERY_SNOW", "metro": "SS_SCENERY_METRO"}   # D-652
+const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "desert_tank": "SS_BOSS_DESERT_TANK", "mecha_tank": "SS_BOSS_MECHA_TANK", "hovertank": "SS_BOSS_HOVERTANK", "flying_wing": "SS_BOSS_WING", "heli_boss": "SS_BOSS_HELI", "citadel": "SS_BOSS_CITADEL"}
 const LAND_NAMES := {"perfect": "SS_LAND_PERFECT", "good": "SS_LAND_GOOD", "rough": "SS_LAND_ROUGH", "miss": "SS_LAND_MISS"}
 const DIFF_NAMES := {"easy": "SS_DIFF_EASY", "normal": "SS_DIFF_NORMAL", "hard": "SS_DIFF_HARD"}
-const UP_SCREEN := ["gunboat", "battleship", "fortress", "desert_tank", "mecha_tank", "hovertank", "flying_wing", "raider"]   # these travel the way we do
+const UP_SCREEN := ["gunboat", "battleship", "fortress", "desert_tank", "mecha_tank", "hovertank", "flying_wing", "raider", "citadel"]   # these travel the way we do
 
 const SELECT_IDLE_SECONDS := 30.0
 const OVER_TEXT_AT := 1.6
@@ -1138,7 +1139,7 @@ func _build_world() -> void:
 	ground.position = Vector3(0, GROUND_Y, -4.0)
 	_ground_mat = ShaderMaterial.new()
 	_ground_mat.shader = GROUND_SHADER
-	for land in ["desert", "jungle", "forest", "city", "snow"]:   # D-652
+	for land in ["desert", "jungle", "forest", "city", "snow", "metro"]:   # D-652, D-770
 		_ground_mat.set_shader_parameter("tex_" + land, load(GROUND_TEX % land))
 	ground.material_override = _ground_mat
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1515,6 +1516,9 @@ const TURRETS := {
 		[Vector3(1.26, 1.1, -1.26), 0.85], [Vector3(-1.26, 1.1, -1.26), 0.85]],
 	# D-672: the hovercraft: the triple turret in its middle ring, a gun in each corner ring (the front two are the sim's "side").
 	# (D-673: all of it 25% bigger.)
+	# D-770: the flying fortress: as the sim's guns (until its own model is in: the hovercraft's rings).
+	"citadel": [[Vector3(0.0, 1.0, 0.5), 1.25, "tri_turret"], [Vector3(1.45, 0.775, 1.7), 1.0], [Vector3(-1.45, 0.775, 1.7), 1.0],
+		[Vector3(1.45, 0.775, -1.5), 1.0], [Vector3(-1.45, 0.775, -1.5), 1.0]],
 	"hovertank": [[Vector3(0.0, 1.0, 0.0), 1.25, "tri_turret"], [Vector3(0.975, 0.775, 1.84), 1.0], [Vector3(-0.975, 0.775, 1.84), 1.0],
 		[Vector3(0.975, 0.775, -1.84), 1.0], [Vector3(-0.975, 0.775, -1.84), 1.0]],
 	# D-697: the desert tank: its own main turret in the middle ring, a small turret in desert camouflage in each corner ring.
@@ -2964,7 +2968,9 @@ func _spawn_props() -> void:
 				_prop("cloud", _prop_rng.randf_range(-9.0, 9.0), d, CLOUD_HIGH_Y, _prop_rng.randf_range(9.0, 13.0))
 			else:
 				_prop("cloud", _prop_rng.randf_range(-12.0, 12.0), d, CLOUD_Y, _prop_rng.randf_range(4.5, 8.0))
-		if land:
+		if land and terrain == "metro":   # D-770: its buildings stand in blocks (below)
+			pass
+		elif land:
 			var set: Array = LAND_PROPS.get(terrain, LAND_PROPS["jungle"])   # D-652
 			for i in _prop_rng.randi_range((set[1] as Vector2i).x, (set[1] as Vector2i).y):
 				var kind: String = (set[0] as Array)[_prop_rng.randi() % (set[0] as Array).size()]
@@ -2979,9 +2985,101 @@ func _spawn_props() -> void:
 				_prop("island", side * _prop_rng.randf_range(6.0, 12.5), d, GROUND_Y, _prop_rng.randf_range(1.0, 1.9))
 			elif _prop_rng.randf() < 0.12:
 				_prop("rock", _prop_rng.randf_range(-12.5, 12.5), d, GROUND_Y, _prop_rng.randf_range(0.6, 1.0))
+	if _terr_a == "metro" or _terr_b == "metro":
+		_spawn_metro(_scroll_w + 22.0 + METRO_BLOCK)
 	for c in _props.get_children():
-		if (c as Node3D).position.z + _props.position.z > 22.0:
+		if (c as Node3D).position.z + _props.position.z > 30.0:   # (a block is long: D-770; was 22)
 			c.queue_free()
+
+
+## D-770: the metropolis: buildings on the blocks between the streets the
+## ground shader draws (the same numbers as its METRO_ ones). A block at a
+## time: two columns of lots each side (between the boulevard and the side
+## street, and beyond it), each split along the route into two or three
+## buildings: a box with rows of windows (`metro_wall.gdshader`) and one of
+## six painted roofs (Qwen-Image), as high as it likes: the jets fly far above.
+const METRO_BLOCK := 14.0
+const METRO_COLS := [[3.75, 8.05], [9.75, 13.6]]   # each side: from, to (across)
+const METRO_END := 2.05          # a block's buildings stop this far from the cross streets' middles
+const METRO_GAP := 0.28          # between two buildings
+const METRO_HEIGHT := Vector2(0.9, 3.1)
+const METRO_WALL_SHADER = preload("res://games/shmup/shaders/metro_wall.gdshader")
+const METRO_ROOF := "res://assets/textures/shmup/metro/roof_%d.png"
+const METRO_WALLS := [Color(0.52, 0.52, 0.55), Color(0.62, 0.58, 0.5), Color(0.4, 0.43, 0.48), Color(0.58, 0.45, 0.38), Color(0.7, 0.7, 0.68), Color(0.33, 0.36, 0.4)]
+const METRO_GLASS := [Color(0.1, 0.18, 0.28), Color(0.08, 0.2, 0.24), Color(0.14, 0.16, 0.2)]
+var _metro_block := -1000000     # the next block to build on
+var _metro_wall_mat: ShaderMaterial
+var _metro_roofs: Array = []
+
+
+func _spawn_metro(ahead: float) -> void:
+	# (Blocks lie between cross streets, whose middles are at whole multiples of METRO_BLOCK.)
+	var first := int(floor((_scroll_w - 16.0) / METRO_BLOCK))
+	if _metro_block < first:
+		_metro_block = first
+	while _metro_block * METRO_BLOCK < ahead:
+		var from := _metro_block * METRO_BLOCK + METRO_END
+		var to := (_metro_block + 1) * METRO_BLOCK - METRO_END
+		_metro_block += 1
+		var mid := (from + to) * 0.5
+		var terrain := _terr_b if mid >= _edge_d else _terr_a
+		if terrain != "metro" or (_terr_a != _terr_b and absf(mid - _edge_d) < METRO_BLOCK * 0.6):
+			continue
+		for side in [-1.0, 1.0]:
+			for col in METRO_COLS:
+				# Two or three along the block, of uneven lengths.
+				var cuts: Array = [0.5] if _prop_rng.randf() < 0.4 else [_prop_rng.randf_range(0.28, 0.38), _prop_rng.randf_range(0.62, 0.72)]
+				cuts.append(1.0)
+				var at := 0.0
+				for c in cuts:
+					var d0 := lerpf(from, to, at) + METRO_GAP * 0.5
+					var d1 := lerpf(from, to, float(c)) - METRO_GAP * 0.5
+					at = float(c)
+					var inset := _prop_rng.randf_range(0.0, 0.5)   # some stand back from the street
+					var x0 := float(col[0]) + inset
+					var x1 := float(col[1]) - _prop_rng.randf_range(0.0, 0.3)
+					_metro_building(side * (x0 + x1) * 0.5, (d0 + d1) * 0.5, x1 - x0, d1 - d0)
+
+
+func _metro_building(x: float, d: float, w: float, l: float) -> void:
+	if _on_zone(x, d) or _on_zone(x - w * 0.5, d - l * 0.5) or _on_zone(x + w * 0.5, d + l * 0.5):
+		return
+	if _metro_wall_mat == null:
+		_metro_wall_mat = ShaderMaterial.new()
+		_metro_wall_mat.shader = METRO_WALL_SHADER
+		for i in 6:
+			var rm := StandardMaterial3D.new()
+			rm.albedo_texture = load(METRO_ROOF % (i + 1))
+			rm.roughness = 0.95
+			rm.albedo_color = Color(0.8, 0.8, 0.82)   # (the pale ones glared)
+			_metro_roofs.append(rm)
+	var h := _prop_rng.randf_range(METRO_HEIGHT.x, METRO_HEIGHT.y)
+	if _prop_rng.randf() < 0.12:
+		h *= 1.35   # a tower now and then
+	var n := Node3D.new()
+	var body := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = Vector3(w, h, l)
+	box.material = _metro_wall_mat
+	body.mesh = box
+	body.position.y = h * 0.5
+	body.set_instance_shader_parameter("wall", METRO_WALLS[_prop_rng.randi() % METRO_WALLS.size()])
+	body.set_instance_shader_parameter("glass", METRO_GLASS[_prop_rng.randi() % METRO_GLASS.size()])
+	body.set_instance_shader_parameter("seed", _prop_rng.randf() * 100.0)
+	n.add_child(body)
+	var roof := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	# (A roof's picture is square: turned a quarter when the building lies the other way, so it is stretched least.)
+	var turned := _prop_rng.randf() < 0.5
+	pm.size = Vector2(l, w) if turned else Vector2(w, l)
+	roof.mesh = pm
+	roof.material_override = _metro_roofs[_prop_rng.randi() % _metro_roofs.size()]
+	roof.rotation.y = (PI * 0.5 if turned else 0.0) + (PI if _prop_rng.randf() < 0.5 else 0.0)
+	roof.position.y = h + 0.01
+	n.add_child(roof)
+	n.set_meta("prop", "building")
+	n.position = Vector3(x, GROUND_Y, -d)
+	_props.add_child(n)
 
 
 ## Where across the route a land prop stands. The middle is where tanks, guns

@@ -54,14 +54,14 @@ const DIM := Color(0.35, 0.35, 0.4)
 const DARK := Color(0.12, 0.12, 0.16)
 const SMOKE := Color(0.3, 0.3, 0.33)
 
-const BOSS_SPRITE := {"battleship": "battleship", "fortress": "fortress", "desert_tank": "desert_tank", "mecha_tank": "mecha_tank", "hovertank": "hovertank", "flying_wing": "wing", "heli_boss": "heli_boss"}
+const BOSS_SPRITE := {"battleship": "battleship", "fortress": "fortress", "desert_tank": "desert_tank", "mecha_tank": "mecha_tank", "hovertank": "hovertank", "flying_wing": "wing", "heli_boss": "heli_boss", "citadel": "hovertank"}
 const GROUND_BOSSES := ["fortress", "desert_tank", "mecha_tank", "hovertank"]   # D-718 (the hovertank was drawn in the air)
 const KILL_SPRITE := {"bomber": "bomber", "gunboat": "gunboat", "raider": "raider_side", "tank": "tank",
 	"artillery": "gun", "heli": "heli"}
 ## What stands on each land, beside the runway.
-const LAND_SPRITE := {"desert": "palm", "jungle": "palm", "forest": "pine", "city": "ruin", "snow": "crag"}
+const LAND_SPRITE := {"desert": "palm", "jungle": "palm", "forest": "pine", "city": "ruin", "snow": "crag", "metro": "ruin"}
 const LAND_COLOUR := {"desert": Color("c9a05a"), "jungle": Color("2f8f3a"), "forest": Color("3d7a2e"),
-	"city": Color("6a6a70"), "snow": Color("dfe8f5")}
+	"city": Color("6a6a70"), "snow": Color("dfe8f5"), "metro": Color("55585f")}
 
 var _dots := {}   # name -> {w, h, x: PackedInt32Array, y: PackedInt32Array, c: PackedColorArray, deck: int}
 
