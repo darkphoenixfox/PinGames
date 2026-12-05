@@ -4418,12 +4418,13 @@ func _enter_hangar() -> void:
 	var panel := ColorRect.new()   # the words read over the deck's lights
 	panel.color = Color(0.0, 0.02, 0.08, 0.62)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	panel.offset_top = -690
+	panel.offset_top = -800
 	_hangar_ui.add_child(panel)
 	var low := UI.vstack(26)
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	low.offset_top = -640
-	low.offset_bottom = -120
+	# (Clear of the bottom 220: the single-screen layout shows the DMD's words there.)
+	low.offset_top = -750
+	low.offset_bottom = -230
 	_hangar_name = UI.styled_label("", MSG_FONT, 3)
 	low.add_child(_hangar_name)
 	_hangar_info = UI.label("", 36, UI.WHITE)
