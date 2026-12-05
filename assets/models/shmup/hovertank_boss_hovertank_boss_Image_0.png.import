@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://btcjbr541u2cd"
-path="res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.ctex"
+path.bptc="res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.bptc.ctex"
+path.astc="res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b758485b5b7b89674a6000e94c1824a3"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/hovertank_boss_hovertank_boss_Image_0.png"
-dest_files=["res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.ctex"]
+dest_files=["res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.bptc.ctex", "res://.godot/imported/hovertank_boss_hovertank_boss_Image_0.png-078ce5280a42da136c34a433382e1a88.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

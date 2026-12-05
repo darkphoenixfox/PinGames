@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dt0n28x3tev2g"
-path="res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.ctex"
+path.bptc="res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.bptc.ctex"
+path.astc="res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "234861da2fb7c4dcf0253bce9ddca74b"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/powerup_powerup_Image_2.png"
-dest_files=["res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.ctex"]
+dest_files=["res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.bptc.ctex", "res://.godot/imported/powerup_powerup_Image_2.png-440448d8b70865232bcad868a765589c.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

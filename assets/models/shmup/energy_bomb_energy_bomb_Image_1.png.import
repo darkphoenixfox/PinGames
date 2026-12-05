@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b3qk3n3vds6dw"
-path="res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.ctex"
+path.bptc="res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.bptc.ctex"
+path.astc="res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b67521a181f6583d2e91d510f882e8ad"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/energy_bomb_energy_bomb_Image_1.png"
-dest_files=["res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.ctex"]
+dest_files=["res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.bptc.ctex", "res://.godot/imported/energy_bomb_energy_bomb_Image_1.png-8d0811d4d25410081172381b0c49ebf1.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

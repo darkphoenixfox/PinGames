@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://drm0m5allw5sd"
-path="res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.ctex"
+path.bptc="res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.bptc.ctex"
+path.astc="res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "99316b03185acff5e70c4a3b62b758d3"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/mecha_base_mecha_base_Image_0.png"
-dest_files=["res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.ctex"]
+dest_files=["res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.bptc.ctex", "res://.godot/imported/mecha_base_mecha_base_Image_0.png-917bba23c9109efca1bddce53a897925.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

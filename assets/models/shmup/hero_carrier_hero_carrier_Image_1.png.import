@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b1sucrje06l53"
-path="res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.ctex"
+path.bptc="res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.bptc.ctex"
+path.astc="res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8d093c0aaf39869047f0c13b1e4dcecb"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/hero_carrier_hero_carrier_Image_1.png"
-dest_files=["res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.ctex"]
+dest_files=["res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.bptc.ctex", "res://.godot/imported/hero_carrier_hero_carrier_Image_1.png-6467c768c483119f5e4cac2f3a47ab58.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

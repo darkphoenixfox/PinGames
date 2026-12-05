@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dtqsj6nw810n5"
-path="res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.ctex"
+path.bptc="res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.bptc.ctex"
+path.astc="res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e1f3d1d0f0e4a69f493f398a602b5a3c"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/tank_hull_tank_hull_Image_2.png"
-dest_files=["res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.ctex"]
+dest_files=["res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.bptc.ctex", "res://.godot/imported/tank_hull_tank_hull_Image_2.png-cc55bf41785924f2b4a795d4bd66a043.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

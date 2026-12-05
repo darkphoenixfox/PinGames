@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bfekqnl01u5cr"
-path="res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.ctex"
+path.bptc="res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.bptc.ctex"
+path.astc="res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "8ce1e762a304591b1f2fa6aa2e376d0a"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/small_gunboat_small_gunboat_Image_2.png"
-dest_files=["res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.ctex"]
+dest_files=["res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.bptc.ctex", "res://.godot/imported/small_gunboat_small_gunboat_Image_2.png-50ad4824f7790e2f658b321aa68583a4.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

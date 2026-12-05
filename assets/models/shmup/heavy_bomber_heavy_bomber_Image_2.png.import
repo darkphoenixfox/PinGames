@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cqyu4i4b67x3d"
-path="res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.ctex"
+path.bptc="res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.bptc.ctex"
+path.astc="res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "db09669e70305eccc6099c91dbea264b"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/heavy_bomber_heavy_bomber_Image_2.png"
-dest_files=["res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.ctex"]
+dest_files=["res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.bptc.ctex", "res://.godot/imported/heavy_bomber_heavy_bomber_Image_2.png-34f117715aeecd003e37efc2e1e25430.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

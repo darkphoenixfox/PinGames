@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://hmh5bmxg7v0"
-path="res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.ctex"
+path.bptc="res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.bptc.ctex"
+path.astc="res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "e9a5c6b3d1b12d754712824ab2037f58"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/boss_rocket_boss_rocket_Image_0.png"
-dest_files=["res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.ctex"]
+dest_files=["res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.bptc.ctex", "res://.godot/imported/boss_rocket_boss_rocket_Image_0.png-a6d189b794f725e343200a18db84275b.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

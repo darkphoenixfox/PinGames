@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://s1lackmq7py5"
-path="res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.ctex"
+path.bptc="res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.bptc.ctex"
+path.astc="res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "5badb4623f75c33ba53172c0a22d6a8c"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/snow_crag_snow_crag_Image_0.png"
-dest_files=["res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.ctex"]
+dest_files=["res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.bptc.ctex", "res://.godot/imported/snow_crag_snow_crag_Image_0.png-9e9be2e77abc4b3eb596d1bc03318afb.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

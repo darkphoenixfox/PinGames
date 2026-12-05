@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b37k0cyg41o7b"
-path="res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.ctex"
+path.bptc="res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.bptc.ctex"
+path.astc="res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "9214f8f2b9a3baf07041fd80a42e85a6"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/desert_turret_desert_turret_Image_0.png"
-dest_files=["res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.ctex"]
+dest_files=["res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.bptc.ctex", "res://.godot/imported/desert_turret_desert_turret_Image_0.png-17adc3bede8c7dba2cb7c494b805fc80.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

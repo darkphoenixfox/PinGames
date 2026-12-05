@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://d0vxijf3e3x7e"
-path="res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.ctex"
+path.bptc="res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.bptc.ctex"
+path.astc="res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "629528bd8e87f9355cba2e2986c49874"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/turret_turret_Image_2.png"
-dest_files=["res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.ctex"]
+dest_files=["res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.bptc.ctex", "res://.godot/imported/turret_turret_Image_2.png-40f83593fa80f6bc29005f29abdddf7c.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

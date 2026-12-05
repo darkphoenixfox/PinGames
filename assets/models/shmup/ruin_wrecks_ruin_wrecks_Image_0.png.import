@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cw4mr6d2trdan"
-path="res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.ctex"
+path.bptc="res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.bptc.ctex"
+path.astc="res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1d1cfba21b983a14f5740c31d8d3c2aa"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/ruin_wrecks_ruin_wrecks_Image_0.png"
-dest_files=["res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.ctex"]
+dest_files=["res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.bptc.ctex", "res://.godot/imported/ruin_wrecks_ruin_wrecks_Image_0.png-fe8ceea582ab2caa984a3c9ec94db066.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

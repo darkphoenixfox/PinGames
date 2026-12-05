@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bb6iawqx3vjh5"
-path="res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.ctex"
+path.bptc="res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.bptc.ctex"
+path.astc="res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "df914a181f6893593590b66001b0a0b4"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/fortress_boss_fortress_boss_Image_0.png"
-dest_files=["res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.ctex"]
+dest_files=["res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.bptc.ctex", "res://.godot/imported/fortress_boss_fortress_boss_Image_0.png-089d4109c06af0af0cf0eb727011f93c.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

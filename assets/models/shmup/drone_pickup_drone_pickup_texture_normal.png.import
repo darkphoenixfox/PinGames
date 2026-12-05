@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bbiquk8snhmdt"
-path="res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.ctex"
+path.bptc="res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.bptc.ctex"
+path.astc="res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "271306ce5b81c22819c600f58a147cb9"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/drone_pickup_drone_pickup_texture_normal.png"
-dest_files=["res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.ctex"]
+dest_files=["res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.bptc.ctex", "res://.godot/imported/drone_pickup_drone_pickup_texture_normal.png-ce0c127a16a49c39de759546f75c3b83.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

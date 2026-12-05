@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dcegu5iey20ef"
-path="res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.ctex"
+path.bptc="res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.bptc.ctex"
+path.astc="res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7c00e497e9aa8034e8ef94e2253e82ed"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/ruin_block_ruin_block_Image_0.png"
-dest_files=["res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.ctex"]
+dest_files=["res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.bptc.ctex", "res://.godot/imported/ruin_block_ruin_block_Image_0.png-f73a6b43ff83765ccd52edb82f461150.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

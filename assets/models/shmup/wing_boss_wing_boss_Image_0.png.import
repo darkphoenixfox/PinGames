@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://bxo5h4es6ctp"
-path="res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.ctex"
+path.bptc="res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.bptc.ctex"
+path.astc="res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "1ab464bd72182e26454b80332ed5dc95"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/wing_boss_wing_boss_Image_0.png"
-dest_files=["res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.ctex"]
+dest_files=["res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.bptc.ctex", "res://.godot/imported/wing_boss_wing_boss_Image_0.png-dcdbcc00469aea2e52118ae576699043.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

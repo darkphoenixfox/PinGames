@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://beh8y758gpp5v"
-path="res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.ctex"
+path.bptc="res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.bptc.ctex"
+path.astc="res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "2f4cc76b32361e945b4779255de0f08f"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/missile_pickup_missile_pickup_Image_2.png"
-dest_files=["res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.ctex"]
+dest_files=["res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.bptc.ctex", "res://.godot/imported/missile_pickup_missile_pickup_Image_2.png-ef437244118b6c78353b625081f24efd.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

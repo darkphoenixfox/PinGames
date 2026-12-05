@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://fyj083j7t55e"
-path="res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.ctex"
+path.bptc="res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.bptc.ctex"
+path.astc="res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "7d4270dc4f0bf4fd7d0b96d1018ae3e9"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/attack_heli_attack_heli_Image_1.png"
-dest_files=["res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.ctex"]
+dest_files=["res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.bptc.ctex", "res://.godot/imported/attack_heli_attack_heli_Image_1.png-ecd5e74c84f6da134d1711c576830b34.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

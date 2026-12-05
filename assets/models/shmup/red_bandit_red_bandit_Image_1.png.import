@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://8ldjh1l7ycsc"
-path="res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.ctex"
+path.bptc="res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.bptc.ctex"
+path.astc="res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "984d1096f4fae522f3c57e4d2c5ae648"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/red_bandit_red_bandit_Image_1.png"
-dest_files=["res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.ctex"]
+dest_files=["res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.bptc.ctex", "res://.godot/imported/red_bandit_red_bandit_Image_1.png-279b6980d1e170b6eb4699180626336a.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

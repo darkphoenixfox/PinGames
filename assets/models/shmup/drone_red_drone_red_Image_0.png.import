@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://c5wulkjt0prkf"
-path="res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.ctex"
+path.bptc="res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.bptc.ctex"
+path.astc="res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "39558600173fc1a6c17180302d7772b1"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/drone_red_drone_red_Image_0.png"
-dest_files=["res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.ctex"]
+dest_files=["res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.bptc.ctex", "res://.godot/imported/drone_red_drone_red_Image_0.png-188c3fb88bc9ea8650b150278332b1fe.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

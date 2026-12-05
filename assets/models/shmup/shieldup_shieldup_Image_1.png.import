@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://cf2yaksgmbrg1"
-path="res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.ctex"
+path.bptc="res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.bptc.ctex"
+path.astc="res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "6c1ea0d91feb1224fdb0441da84485f2"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/shieldup_shieldup_Image_1.png"
-dest_files=["res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.ctex"]
+dest_files=["res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.bptc.ctex", "res://.godot/imported/shieldup_shieldup_Image_1.png-2757644105873add235ede7b61c39b8e.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

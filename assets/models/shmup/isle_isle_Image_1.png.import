@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://5me01auqjvfu"
-path="res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.ctex"
+path.bptc="res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.bptc.ctex"
+path.astc="res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "0958dd279da9fb4487ce60e20cce008c"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/isle_isle_Image_1.png"
-dest_files=["res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.ctex"]
+dest_files=["res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.bptc.ctex", "res://.godot/imported/isle_isle_Image_1.png-6272e42b0c6671da1c9bd91c13b8ec01.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

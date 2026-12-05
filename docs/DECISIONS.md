@@ -6483,3 +6483,11 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Change:** every explosion now has a **fireball** (a burst of soft additive blobs, white-hot to yellow, orange and dark red, sized to the explosion; the delayed ones of a big kill each get theirs as they go off) and **embers** (small glowing bits that arc up and out and fall, 12 / 34 / 60 for a small / big / boss kill). A kill leaves a short **column of dark smoke** (3 puffs, 7 for the big ones; kept thin so it does not hide bullets). Bombers, gunboats and bosses also throw 5 (boss: 9) **burning pieces** that trail flame and smoke until they land, and a shock ring. The jet's shots strike **sparks** off what they hit (at most one burst every 70 ms).
 - **Cost:** all of it is CPU particles of 10 to 60 quads living under 2 s, or puffs in the existing 256-puff pool.
 - **Status:** Accepted (for the director to see)
+
+## D-774: Redline Zero: its models' textures GPU-compressed; a third less video memory — 2026-12-05
+- **Decision (director):** optimise the game: assets, loading, streaming.
+- **Measured first** (desktop, windowed dev run, `--log-perf --log-spikes`): a steady 58 to 60 fps in stage 1 and in the metropolis (25 to 280 draw calls, 33 to 230 k primitives), no stall in play, a stall of 0.68 s as the game appears, and **862 MB of video memory**. The cause of the last: the 89 textures of the 31 painted models (22 of them with three 1024 px maps each) were imported lossless.
+- **Change:** those 89 textures (`assets/models/shmup/*.png.import`) are now GPU-compressed at high quality, as Turbo Run's HD textures are (BPTC on desktop, ASTC on mobile). Side-by-side screenshots show no difference. The ground and roof textures and all sprites stay lossless. The fire and embers of D-773 are in the shader warm-up.
+- **Result:** 571 MB of video memory (was 862); the stall at the start 0.57 s (0.68); frame rate unchanged. Loading was already threaded and warmed up (D-666), and everything a stage needs is in memory before it starts, so nothing is streamed in play.
+- **Looked at and left:** the metropolis draws each building as its own box (up to 280 draw calls); it holds 58 fps, so it is not batched.
+- **Status:** Accepted

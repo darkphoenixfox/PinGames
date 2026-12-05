@@ -3,9 +3,11 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://dweuolcv3tfkw"
-path="res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.ctex"
+path.bptc="res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.bptc.ctex"
+path.astc="res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.astc.ctex"
 metadata={
-"vram_texture": false
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
+"vram_texture": true
 }
 generator_parameters={
 "md5": "b564c65b608cc0df26b713c4e3888313"
@@ -14,12 +16,12 @@ generator_parameters={
 [deps]
 
 source_file="res://assets/models/shmup/toy_jet_toy_jet_Image_0.png"
-dest_files=["res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.ctex"]
+dest_files=["res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.bptc.ctex", "res://.godot/imported/toy_jet_toy_jet_Image_0.png-52da802a41a526feb898f4f48a9d53d6.astc.ctex"]
 
 [params]
 
-compress/mode=0
-compress/high_quality=false
+compress/mode=2
+compress/high_quality=true
 compress/lossy_quality=0.7
 compress/uastc_level=0
 compress/rdo_quality_loss=0.0

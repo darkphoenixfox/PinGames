@@ -1040,6 +1040,8 @@ func warmup_nodes() -> Array[Node]:
 	_hit_fx.pieces(w, [Color(0.5, 0.5, 0.55), Color(0.9, 0.2, 0.15)], 3, 3.0)
 	_hit_fx.smoke_at(w, 3, Color(0.3, 0.3, 0.33, 0.4), 0.9, 1.2)
 	_ring(w, 2.4, 0.3, Color(1.0, 0.7, 0.3))
+	_hit_fx.fireball(w, 0.6)   # D-774: the new fire and embers (D-773), so their first use does not stall
+	_hit_fx.embers(w, 4, 3.0)
 	_bomb_blast(at)
 	var land_a := _terr_a   # D-672: the crater (it is only left on land)
 	var land_b := _terr_b
