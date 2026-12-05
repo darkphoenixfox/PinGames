@@ -225,6 +225,7 @@ var _pickup_nodes := {}
 var _flash_mat: StandardMaterial3D
 var _mm_shots: MultiMesh
 var _mm_lance: MultiMesh
+var _impact_spark_at := 0
 var _mm_balls: MultiMesh
 var _mm_back: MultiMesh
 const SHOT_RED := Color(1.0, 0.12, 0.15)     # D-693: the jet's shots are red (they were blue)
@@ -575,6 +576,10 @@ func _handle_events() -> void:
 				splash.rotation.y = randf_range(-0.25, 0.25)
 				(splash.material_override as ShaderMaterial).set_shader_parameter("seed", randf() * 100.0)
 				_fx.append({"node": splash, "mat": splash.material_override, "t": 0.0, "life": IMPACT_LIFE, "kind": "wave"})
+				var spark_now := Time.get_ticks_msec()
+				if spark_now - _impact_spark_at > 70:   # D-773: and a few sparks off what is hit (not for every shot of a volley)
+					_impact_spark_at = spark_now
+					_hit_fx.sparks_at(splash.position, 5, 3.4)
 				_sfx("ss_hit")
 				if _enemy_nodes.has(e[2]):
 					var rec: Dictionary = _enemy_nodes[e[2]]
@@ -811,6 +816,12 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 	_hit_fx.pieces(at, colours, 30 if boss else (16 if big else 7), 9.0 if big else 5.5,
 		Vector3.ZERO if ground else Vector3(0.0, 0.0, 2.0))
 	_hit_fx.smoke_at(at, 14 if big else 5, Color(0.3, 0.3, 0.33, 0.4), 1.6 if big else 0.9, 2.2 if big else 1.2)
+	# D-773: its fire, the embers that fly out of it, the smoke it leaves, and (the big ones) burning pieces.
+	_hit_fx.embers(at, 60 if boss else (34 if big else 12), 9.0 if big else 6.0)
+	_hit_fx.smoke_column(at, 2.0 if boss else (1.4 if big else 0.8), 7 if big else 3)
+	if big:
+		_hit_fx.burning_pieces(at, colours, 9 if boss else 5, 9.0, Vector3.ZERO if ground else Vector3(0.0, 0.0, 2.0))
+		_ring(at, 7.0 if boss else 4.5, 0.5, Color(1.0, 0.75, 0.4))
 	if boss:
 		for i in 14:
 			_explode(_to_world(pos + Vector2(randf_range(-1.6, 1.6), randf_range(-2.4, 2.4)), y),
@@ -2337,7 +2348,9 @@ func _explode(at: Vector3, size: float, life: float, delay: float = 0.0) -> void
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	m.visible = delay <= 0.0
 	_fx_root.add_child(m)
-	_fx.append({"node": m, "mat": mat, "t": -delay, "life": life, "kind": "boom"})
+	_fx.append({"node": m, "mat": mat, "t": -delay, "life": life, "kind": "boom", "size": size})
+	if delay <= 0.0 and not _warming:   # D-773: its fire (a later one's: when it goes off)
+		_hit_fx.fireball(at, size * 0.55)
 
 
 ## D-586: the ships whose wakes the water draws: half width and half length
@@ -2922,6 +2935,8 @@ func _animate_fx(delta: float) -> void:
 			n.visible = true
 			if f.kind == "boom":
 				_boom(false)
+				_hit_fx.fireball(n.position, float(f.get("size", 1.5)) * 0.55)   # D-773
+				_hit_fx.embers(n.position, 10, 6.0)
 		if f.has("ground"):   # it lies on the water, which goes by
 			n.position.z += sim.speed * KG * delta
 		var k: float = f.t / float(f.life)
