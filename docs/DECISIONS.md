@@ -6505,3 +6505,9 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
   - `city_car_a`, `city_car_b`, `city_bus`: left standing in the metropolis's streets: along the boulevard's kerbs, in the side streets and on the cross streets.
 - **Also:** the new models' textures are GPU-compressed as D-774's.
 - **Status:** Accepted (for the director to see)
+
+## D-776: Redline Zero: seven more scenery props — 2026-12-05
+- **Decision (director):** more scenery, for variety between the stages.
+- **Made** (the route of D-775; none dropped, four first attempts replaced): an oil platform and a rock with a lighthouse for the ocean (one island in three is one of them); a pumpjack, a fuel depot and a radar dish in the desert; a temple ruin and a watchtower in the jungle; watchtowers and a fuel depot in the forest; a fuel depot in the ruined city; radar dishes and a fuel depot in the snow. They are buildings: kept to the sides of the route, never scaled past their own size.
+- **Known flaws, for the director to judge:** the pumpjack, fuel depot and radar dish are squashed in height (to 0.53, 0.80 and 0.88) to fit; the oil platform has no derrick; the radar dish's slab is plain; base colour only, as D-775's.
+- **Status:** Accepted (for the director to see)

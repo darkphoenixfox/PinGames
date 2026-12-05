@@ -90,14 +90,15 @@ const GROUND_TEX := "res://assets/textures/shmup/ground/%s.png"   # D-652: a pai
 ## D-652: what stands on each land, picked at random (a name more than once: more of it),
 ## how many to a row of the route, and how big.
 const LAND_PROPS := {
-	"desert": [["rock", "cactus", "cactus", "rock", "palm", "cactus", "bunker", "hangar"], Vector2i(2, 4), Vector2(0.9, 1.4)],
-	"jungle": [["tree", "tree", "tree", "tree", "rock", "palm", "palm", "bunker"], Vector2i(4, 8), Vector2(1.0, 1.7)],
-	"forest": [["tree", "pine", "tree", "pine", "pine", "tree", "pine", "rock", "bunker"], Vector2i(8, 13), Vector2(1.0, 1.7)],
-	"city": [["ruin_a", "ruin_b", "ruin_a", "ruin_b", "ruin_c", "ruin_c", "bunker"], Vector2i(3, 5), Vector2(1.0, 1.5)],
-	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_rock", "snow_rock", "cabin", "bunker"], Vector2i(3, 6), Vector2(1.0, 1.6)],
+	"desert": [["rock", "cactus", "cactus", "rock", "palm", "cactus", "bunker", "hangar", "pumpjack", "pumpjack", "fuel_depot", "radar_dish"], Vector2i(2, 4), Vector2(0.9, 1.4)],
+	"jungle": [["tree", "tree", "tree", "tree", "rock", "palm", "palm", "bunker", "temple_ruin", "watchtower"], Vector2i(4, 8), Vector2(1.0, 1.7)],
+	"forest": [["tree", "pine", "tree", "pine", "pine", "tree", "pine", "rock", "bunker", "watchtower", "watchtower", "fuel_depot"], Vector2i(8, 13), Vector2(1.0, 1.7)],
+	"city": [["ruin_a", "ruin_b", "ruin_a", "ruin_b", "ruin_c", "ruin_c", "bunker", "fuel_depot"], Vector2i(3, 5), Vector2(1.0, 1.5)],
+	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_rock", "snow_rock", "cabin", "bunker", "radar_dish", "radar_dish", "fuel_depot"], Vector2i(3, 6), Vector2(1.0, 1.6)],
 }
 const DUST := {"desert": Color(0.78, 0.64, 0.4, 0.7), "city": Color(0.5, 0.5, 0.5, 0.7), "metro": Color(0.42, 0.42, 0.44, 0.7), "snow": Color(0.95, 0.97, 1.0, 0.8)}   # what a crash throws up
-const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c"]   # never scaled past their own size
+const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c",
+	"pumpjack", "fuel_depot", "radar_dish", "temple_ruin", "watchtower", "oil_rig", "sea_rock"]   # D-776   # never scaled past their own size
 const CAM_NEAR := 2.0
 const FIELD_PX := 9.0 / 16.0  # the field's width as a share of the TABLE's height
 
@@ -1022,7 +1023,7 @@ func warmup_nodes() -> Array[Node]:
 		(c as MeshInstance3D).material_overlay = _roll_mat
 	out.append(roller)
 	n += 1
-	var props := {"cloud": true, "island": true, "rock": true}
+	var props := {"cloud": true, "island": true, "rock": true, "oil_rig": true, "sea_rock": true}
 	for land in LAND_PROPS:
 		for kind in (LAND_PROPS[land] as Array)[0]:
 			props[kind] = true
@@ -3028,7 +3029,10 @@ func _spawn_props() -> void:
 				_island_in = _prop_rng.randf_range(3.0, 7.0)
 				# Off to the sides, so the middle of the sea stays clear for the ships.
 				var side := -1.0 if _prop_rng.randf() < 0.5 else 1.0
-				_prop("island", side * _prop_rng.randf_range(6.0, 12.5), d, GROUND_Y, _prop_rng.randf_range(1.0, 1.9))
+				# D-776: one in three is an oil platform or a rock with a lighthouse.
+				var pick := _prop_rng.randf()
+				var sea_kind := "oil_rig" if pick < 0.17 else ("sea_rock" if pick < 0.34 else "island")
+				_prop(sea_kind, side * _prop_rng.randf_range(6.0, 12.5), d, GROUND_Y, _prop_rng.randf_range(1.0, 1.9))
 			elif _prop_rng.randf() < 0.12:
 				_prop("rock", _prop_rng.randf_range(-12.5, 12.5), d, GROUND_Y, _prop_rng.randf_range(0.6, 1.0))
 	if _terr_a == "metro" or _terr_b == "metro":
