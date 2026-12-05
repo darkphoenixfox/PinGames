@@ -1537,6 +1537,9 @@ const TURRETS := {
 
 
 const ELITE_SKIN := Color(1.0, 0.72, 0.18)    # D-681: over a painted model's skin
+## D-772: over the skins of the other kinds: violet aces, dark green heavy
+## gunships and tanks, orange stinger drones.
+const SKIN_TINT := {"ace": Color(0.78, 0.5, 1.25), "heavy": Color(0.55, 0.85, 0.5), "sting": Color(1.3, 0.75, 0.25)}
 const ELITE_PAINT := Color(0.85, 0.6, 0.12)   # ... and for one with no skin
 
 
@@ -1648,6 +1651,23 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 	for e in sim.enemies:
 		# D-681: the harder kind of an ordinary enemy wears other colours: black and gold.
 		var elite: bool = e.id == id and e.get("elite", false)
+		# D-772: the other kinds (the sim's SKINS) wear their own colours.
+		var skin_of := str(e.get("skin", "")) if e.id == id else ""
+		if SKIN_TINT.has(skin_of):
+			var st := StandardMaterial3D.new()
+			st.albedo_color = (SKIN_TINT[skin_of] as Color).darkened(0.35)
+			st.roughness = 0.5
+			for c in rec.meshes:
+				if String(c.name).begins_with("rotor") or String(c.get_parent().name).begins_with("rotor"):
+					continue
+				var sk := (c as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+				if sk != null and sk.albedo_texture != null:
+					sk = sk.duplicate()
+					sk.albedo_color = SKIN_TINT[skin_of]
+					(c as MeshInstance3D).set_surface_override_material(0, sk)
+				else:
+					(c as MeshInstance3D).set_surface_override_material(0, st)
+			rec.colours = [st.albedo_color, (SKIN_TINT[skin_of] as Color).darkened(0.7)]
 		if (e.id == id and e.get("red", false) and not own_red) or elite:   # other power-up flights are tinted red
 			var tint := StandardMaterial3D.new()
 			tint.albedo_color = ELITE_PAINT if elite else Color(0.9, 0.16, 0.12)

@@ -158,9 +158,11 @@ const DROP_CYCLE := ["P", "P", "S", "P", "H", "K", "B", "P", "S"]
 ## D-611: hard is what normal was in D-609. "hp": the enemies' hit points
 ## (not the bosses'); "flank": how much longer between the flights from the sides.
 const DIFFICULTIES := {
-	"easy": {"damage": 0.7, "bullet": 0.75, "rate": 0.5, "hp": 0.4, "flank": 2.0, "rolls": 1, "roll_cd": 5.0},
-	"normal": {"damage": 1.0, "bullet": 0.9, "rate": 0.8, "hp": 0.7, "flank": 1.4, "rolls": 2, "roll_cd": 8.0},
-	"hard": {"damage": 1.0, "bullet": 1.0, "rate": 1.0, "hp": 1.0, "flank": 1.0, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
+	# D-772: harder all round (the director): was hp 0.4 / 0.7 / 1.0, rate 0.5 / 0.8 / 1.0,
+	# bullet 0.75 / 0.9 / 1.0, flank 2.0 / 1.4 / 1.0.
+	"easy": {"damage": 0.7, "bullet": 0.8, "rate": 0.6, "hp": 0.5, "flank": 1.8, "rolls": 1, "roll_cd": 5.0},
+	"normal": {"damage": 1.0, "bullet": 0.95, "rate": 0.95, "hp": 0.85, "flank": 1.2, "rolls": 2, "roll_cd": 8.0},
+	"hard": {"damage": 1.0, "bullet": 1.05, "rate": 1.15, "hp": 1.15, "flank": 0.85, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
 }
 const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
 ## D-769: the jets to choose from. "speed": how fast it moves across and up
@@ -199,6 +201,33 @@ const KINDS := {
 	"rocket": {"hp": 2, "half": Vector2(0.14, 0.3), "score": 100, "ground": false, "medals": 0},
 	"raider": {"hp": 34, "half": Vector2(0.62, 1.3), "score": 1500, "ground": false, "medals": 2},
 }
+## D-772: other kinds of the ordinary enemies, in their own colours (the
+## view's): "hp" and "score" times the plain one's. An ace fighter fires three
+## at a time; a heavy gunship a fan of five; a heavy tank two shells; a
+## stinger drone does not ram: it hovers and shoots.
+const SKINS := {
+	"ace": {"hp": 2.0, "score": 3},
+	"heavy": {"hp": 2.5, "score": 3},
+	"sting": {"hp": 3.0, "score": 2},
+}
+## D-772: more waves for each stage, on top of its script (merged by time):
+## "aces" three ace fighters that swoop, "gunships" a heavy helicopter,
+## "heavies" two heavy tanks, "stingers" five drones that hover and shoot,
+## "cross" two corkscrew lines at once, one from each side, "wall" a row of
+## drones straight down the screen with a gap to fly through.
+const EXTRA_WAVES := [
+	[[20.3, "wall", 0.0, {}], [46.5, "cross", 1.0, {}]],
+	[[19.8, "aces", 1.0, {}], [31.0, "wall", 0.0, {}], [40.5, "heavies", -1.5, {}], [51.5, "stingers", 0.0, {}]],
+	[[16.5, "stingers", 1.0, {}], [30.0, "aces", -1.0, {}], [36.5, "heavies", 1.5, {}], [49.5, "cross", 1.0, {}], [54.0, "gunships", 0.0, {}]],
+	[[8.0, "aces", -1.0, {}], [19.5, "wall", 0.0, {}], [33.0, "gunships", 1.0, {}], [41.5, "stingers", -1.0, {}], [48.0, "heavies", 0.0, {}], [63.0, "cross", 1.0, {}]],
+	[[8.0, "stingers", 0.0, {}], [17.5, "heavies", 1.5, {}], [28.5, "aces", 1.0, {}], [33.0, "gunships", -1.0, {}], [47.5, "wall", 0.0, {}],
+		[56.5, "cross", 1.0, {}], [65.5, "aces", -1.0, {}]],
+	[[5.0, "aces", 1.0, {}], [15.0, "wall", 0.0, {}], [24.5, "gunships", 0.0, {}], [30.5, "heavies", -1.5, {}], [41.5, "stingers", 1.0, {}],
+		[49.0, "cross", 1.0, {}], [56.5, "aces", -1.0, {}], [61.0, "heavies", 1.5, {}]],
+	[[8.5, "aces", 1.0, {}], [11.0, "stingers", 0.0, {}], [19.5, "gunships", 0.0, {}], [24.0, "heavies", 0.0, {}], [28.5, "wall", 0.0, {}],
+		[35.0, "cross", 1.0, {}], [41.5, "aces", -1.0, {}], [46.0, "gunships", 1.5, {}], [52.5, "stingers", -1.0, {}], [57.0, "heavies", -1.0, {}],
+		[66.5, "wall", 0.0, {}], [70.0, "aces", 1.0, {}]],
+]
 const TANK_SPEED := 0.7            # D-671: u/s a tank drives over the ground, the way it points
 const TANK_SWING := 0.75           # rad it steers either side of straight down the screen
 const TANK_WEAVE := 0.8            # how fast it goes from one side to the other
@@ -514,7 +543,19 @@ static func stretched(waves: Array) -> Array:
 func stage_waves() -> Array:
 	var i := stage_index()
 	if not _scripts.has(i):
-		_scripts[i] = stretched(STAGES[i].waves)
+		# D-772: the stage's script and its extra waves, in order of time (those of one moment as written).
+		var all: Array = []
+		for w in STAGES[i].waves:
+			all.append([float(w[0]), all.size(), w])
+		var boss_wave: Array = all.pop_back()
+		for w in (EXTRA_WAVES[i] if i < EXTRA_WAVES.size() else []):
+			all.append([float(w[0]), all.size(), w])
+		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+		var merged: Array = []
+		for w in all:
+			merged.append(w[2])
+		merged.append(boss_wave[2])
+		_scripts[i] = stretched(merged)
 	return _scripts[i]
 
 
@@ -1210,7 +1251,11 @@ func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> D
 	# (the view's): tougher, quicker on the trigger, worth more. None in the
 	# first stage; more of them each stage and each time round. Never the
 	# red power-up flights.
-	if ELITE_KINDS.has(kind) and not e.get("red", false):
+	var skin := str(e.get("skin", ""))
+	if SKINS.has(skin):   # D-772
+		e.hp = maxi(1, roundi(float(e.hp) * float(SKINS[skin].hp)))
+		e.score = int(e.score) * int(SKINS[skin].score)
+	elif ELITE_KINDS.has(kind) and not e.get("red", false):
 		var odds := minf(ELITE_MAX, ELITE_STEP * stage_index() + ELITE_LOOP * loop())
 		if odds > 0.0 and _elite_rng.randf() < odds:
 			e["elite"] = true
@@ -1331,6 +1376,33 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			for i in 4:
 				_spawn("fighter", Vector2(x * 2.8, top - i * 1.2), "swoop",
 					{"group": g, "speed": 5.4, "side": -signf(x), "red": drop})
+		"aces":   # D-772: three ace fighters, swooping
+			var g := _group(3, drop)
+			for i in 3:
+				_spawn("fighter", Vector2(x * 2.8, top - i * 1.4), "swoop",
+					{"group": g, "speed": 6.2, "side": -signf(x), "skin": "ace"})
+		"cross":   # D-772: two corkscrew lines at once, one from each side
+			var g := _group(8, drop)
+			for sd in [-1.0, 1.0]:
+				for i in 4:
+					_spawn("fighter", Vector2(sd * XS * 1.7, top - i * 1.5 - (0.75 if sd > 0.0 else 0.0)), "cork",
+						{"group": g, "speed": 5.2, "side": -sd})
+		"gunships":   # D-772: a heavy helicopter
+			_spawn("heli", Vector2(clampf(x, -HALF_W + 1.2, HALF_W - 1.2), top), "hover",
+				{"hold_y": -4.4, "side": 1.0 if x <= 0.0 else -1.0, "skin": "heavy"})
+		"heavies":   # D-772: two heavy tanks
+			for i in 2:
+				_spawn("tank", Vector2(clampf(x + (i * 2 - 1) * 0.75, -HALF_W + 0.8, HALF_W - 0.8), top - i * 0.5), "ground", {"x0": x, "skin": "heavy"})
+		"stingers":   # D-772: five drones that hover in a shallow V and shoot
+			for i in 5:
+				_spawn("drone", Vector2(clampf(x + (i - 2) * 1.25, -HALF_W + 0.6, HALF_W - 0.6), top - absf(i - 2) * 0.5), "hover",
+					{"hold_y": -5.2 + absf(i - 2) * 0.55, "side": 1.0 if x <= 0.0 else -1.0, "skin": "sting", "fire": 1.2 + i * 0.25})
+		"wall":   # D-772: a row of drones straight down the screen, with a gap
+			var gap := _rng.randi_range(1, 6)
+			for i in 9:
+				if i == gap or i == gap + 1:
+					continue
+				_spawn("drone", Vector2(view_x + (i - 4) * 1.0, top - (0.35 if i % 2 == 0 else 0.0)), "down", {"speed": 3.3})
 		"helis":
 			for sx in [-1.6, 1.6]:
 				_spawn("heli", Vector2(clampf(x + sx, -HALF_W + 1.2, HALF_W - 1.2), top), "hover",
@@ -1676,11 +1748,21 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 			else:
 				e.fire = 2.4 if e.path != "cork" else 2.0   # D-590: they all keep at it; D-609: more often (3.2, 2.6)
 				if _rng.randf() < 0.85 + 0.15 * loop():
-					_aimed(pos + Vector2.from_angle(float(e.heading)) * 0.55, player, 5.2)   # from its nose (D-598)
+					var nose_at := pos + Vector2.from_angle(float(e.heading)) * 0.55   # from its nose (D-598)
+					if e.get("skin", "") == "ace" and (player - nose_at).y >= 1.0:   # D-772: three at a time
+						for a in [-0.2, 0.0, 0.2]:
+							_bullet(nose_at, Vector2.from_angle((player - nose_at).angle() + a) * 5.4, "ball")
+					else:
+						_aimed(nose_at, player, 5.2)
 		"heli":
 			e.burst = (int(e.burst) + 1) % 3
 			e.fire = 1.7 if e.burst == 0 else 0.22
-			_aimed(_gun(pos, player, 0.8), player, 5.0)   # its chin gun
+			var chin := _gun(pos, player, 0.8)   # its chin gun
+			if e.get("skin", "") == "heavy" and int(e.burst) == 0 and (player - chin).y >= 1.0:   # D-772: a fan of five to end each burst
+				for a in [-0.44, -0.22, 0.0, 0.22, 0.44]:
+					_bullet(chin, Vector2.from_angle((player - chin).angle() + a) * 4.6, "ball")
+			else:
+				_aimed(chin, player, 5.0)
 		"bomber":
 			e.fire = 1.4
 			# a gun in each wing and one in the tail (D-609: and two more in the wings; D-627: it flies away from us)
@@ -1689,6 +1771,10 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 				_bullet(pos + (g[1] as Vector2), Vector2.from_angle((player - pos).angle() + float(g[0])) * 4.2, "ball")
 		"drone":
 			e.fire = 10.0   # it has no gun
+			if e.get("skin", "") == "sting":   # D-772: this kind has
+				e.fire = 1.25
+				if int(e.phase) == 1:
+					_aimed(pos, player, 5.0)
 		"raider":
 			# D-650: its two turrets fire back at the jet: bursts of four from each.
 			if int(e.phase) != 1:
@@ -1700,7 +1786,13 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 					_aimed(_gun(pos + (g as Vector2), player, 0.3), player, 5.4)
 		"tank":
 			e.fire = 2.2
-			_aimed(_gun(pos, player, 0.6), player, SHELL_SPEED, "shell")   # the end of its barrel (D-614: a shell)
+			var barrel := _gun(pos, player, 0.6)   # the end of its barrel (D-614: a shell)
+			if e.get("skin", "") == "heavy" and (player - barrel).y >= 1.0:   # D-772: two shells
+				e.fire = 1.9
+				for a in [-0.1, 0.1]:
+					_bullet(barrel, Vector2.from_angle((player - barrel).angle() + a) * SHELL_SPEED, "shell")
+			else:
+				_aimed(barrel, player, SHELL_SPEED, "shell")
 		"artillery":
 			e.fire = 1.9   # D-614: more often (2.8), two at a time, faster (3.4)
 			# D-702: it fires where its guns point, which may not be at the jet yet.
