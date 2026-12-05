@@ -76,6 +76,11 @@ func two_player_possible() -> bool:
 	return not touch_only or Input.get_connected_joypads().size() >= 2
 
 
+## How many gamepads are connected (D-777: a game for two that needs one each).
+func pad_count() -> int:
+	return Input.get_connected_joypads().size()
+
+
 func set_two_player(on: bool) -> void:
 	two_player = on
 	apply_bindings()

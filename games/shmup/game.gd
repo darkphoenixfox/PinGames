@@ -279,6 +279,108 @@ func get_info() -> Dictionary:
 ## D-701: started with UP held on the pad, the jet flies up and down as well.
 var _vertical := false
 
+## D-777: two players. What the view keeps for one jet is in the members named
+## here; `_use` puts another pilot's there, and makes that pilot the sim's `cur`.
+const RIG_KEYS := ["_player", "_jet", "_flames", "_wing_fires", "_roll_lit", "_player_colours", "_charge_ring",
+	"_charge_mat", "_kicks", "_kick_show", "_jet_shake", "_bomb_up_was", "_bomb_side", "_jet_kind"]
+const P2_TINT := Color(0.34, 0.42, 0.66)   # the second player's jet: muted navy
+const P2_SHOT := Color(0.25, 1.0, 0.3)    # ... and its shots
+const P_COLOURS := [Color(1.0, 0.25, 0.25), Color(0.3, 1.0, 0.4)]   # each player's, in the HUD
+var _rigs: Array = [{}]
+var _rig := 0
+var _two := false               # this game is for two
+var _select_players := false    # the menu's first page: 1 or 2 players
+var _bomb2 := false
+var _roll2 := false
+var _jets := ["eagle", "eagle"]   # each player's
+var _hangar_player := 0
+var _hangar_who: Label
+var _mm_shots2: MultiMesh
+var _mm_lance2: MultiMesh
+
+
+func _use(i: int) -> void:
+	sim.cur = sim.pilots[mini(i, sim.pilots.size() - 1)]
+	if i == _rig or i >= _rigs.size():
+		return
+	for k in RIG_KEYS:
+		_rigs[_rig][k] = get(k)
+	_rig = i
+	for k in RIG_KEYS:
+		set(k, _rigs[i][k])
+
+
+func _lead_i() -> int:
+	return mini(sim._lead().index, _rigs.size() - 1)
+
+
+## The second player's jet, with all that goes with it (once).
+func _build_rig2() -> void:
+	if _rigs.size() > 1:
+		return
+	_use(0)
+	for k in RIG_KEYS:
+		_rigs[0][k] = get(k)
+	_rigs.append({})
+	_rig = 1
+	_player = null
+	_jet = null
+	_flames = []
+	_wing_fires = []
+	_roll_lit = false
+	_charge_ring = null
+	_charge_mat = null
+	_kicks = []
+	_kick_show = [0.0, 0.0]
+	_jet_shake = 0.0
+	_bomb_up_was = 0.0
+	_bomb_side = 0.0
+	_build_player()
+	_player.visible = false
+	for k in RIG_KEYS:
+		_rigs[1][k] = get(k)
+	_use(0)
+
+
+## The second player's colours on a jet's model.
+func _tint_jet(n: Node3D) -> void:
+	for c in n.find_children("*", "MeshInstance3D", true, false):
+		var mi := c as MeshInstance3D
+		if mi.mesh == null:
+			continue
+		for si in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(si) as BaseMaterial3D
+			if m != null:
+				m = m.duplicate()
+				m.albedo_color = P2_TINT
+				mi.set_surface_override_material(si, m)
+
+
+## Two players, or one: player 2's controls, and no DMD for two.
+func _set_two(on: bool) -> void:
+	if on == _two:
+		return
+	_two = on
+	CabinetInput.set_two_player(on)
+	Screens.show_single_dmd(not on)
+	if on:
+		_build_rig2()
+
+
+## Two can play where each has a pad (four directions each), on one landscape screen.
+func _two_possible() -> bool:
+	if Config.cli.has("ss-two"):   # dev: offered whatever is plugged in
+		return true
+	return CabinetInput.two_player_possible() and CabinetInput.pad_count() >= 2
+
+
+## The jets standing by, all told.
+func _spares() -> int:
+	var n := 0
+	for pl in sim.pilots:
+		n += maxi(0, pl.lives - 1) if pl.alive else pl.lives
+	return n
+
 
 func start(_players: int) -> void:
 	_vertical = CabinetInput.lift_axis() < -0.5 or Config.cli.has("ss-vertical")
@@ -316,12 +418,22 @@ func start(_players: int) -> void:
 	if Config.cli.has("ss-jet") and Sim.JETS.has(str(Config.cli["ss-jet"])):   # D-769 (dev)
 		sim.jet = str(Config.cli["ss-jet"])
 		_jet_kind = sim.jet
+		_jets[0] = sim.jet
+	if Config.cli.has("ss-two"):   # D-777 (dev): two players, whatever is plugged in
+		sim.set_players(2)
+		_jets[1] = str(Config.cli.get("ss-jet2", "eagle"))
+		sim.pilots[1].jet = _jets[1] if Sim.JETS.has(_jets[1]) else "eagle"
 	sim.setup(int(Config.get_value("operator", "balls_per_game")), _start_difficulty(),
 		int(str(Config.cli.get("ss-stage", "1"))))
 	sim.events.clear()
 	_build_world()
 	_build_hud()
 	_build_backglass()
+	if Config.cli.has("ss-two"):
+		_set_two(true)
+		_use(1)
+		_apply_jet(sim.pilots[1].jet)
+		_use(0)
 	DebugTools.debug_action.connect(_on_debug_action)
 	if Config.cli.has("ss-hangar"):   # dev: the jets, to choose from (D-769)
 		_picked_difficulty = _start_difficulty()
@@ -344,21 +456,34 @@ func on_action(action: StringName, pressed: bool) -> void:
 				_enter_select()
 		"select":
 			match action:
-				&"flip_l", &"magna_l":
+				&"flip_l", &"magna_l", &"p2_flip_l":
 					_move_select(-1)
-				&"flip_r", &"magna_r":
+				&"flip_r", &"magna_r", &"p2_flip_r":
 					_move_select(1)
-				&"launch", &"start":
+				&"launch", &"start", &"p2_launch":
 					_confirm_select()
 		"hangar":
 			match action:
-				&"flip_l", &"magna_l":
+				&"flip_l", &"magna_l", &"p2_flip_l":
 					_move_hangar(-1)
-				&"flip_r", &"magna_r":
+				&"flip_r", &"magna_r", &"p2_flip_r":
 					_move_hangar(1)
-				&"launch", &"start":
+				&"launch", &"start", &"p2_launch":
 					_confirm_hangar()
 		"play":
+			if _two:
+				# D-777: the same for both: LAUNCH (Cross) is the bomb, a magna
+				# save (L1, R1) the roll. START and BACK belong to no one player.
+				match action:
+					&"launch":
+						_bomb = true
+					&"magna_l", &"magna_r":
+						_roll = true
+					&"p2_launch":
+						_bomb2 = true
+					&"p2_magna_l", &"p2_magna_r":
+						_roll2 = true
+				return
 			match action:
 				&"magna_l", &"magna_r":   # D-546: a magna save drops a bomb at once
 					_bomb = true
@@ -405,9 +530,20 @@ func _process(delta: float) -> void:
 		"play":
 			_music_tick(delta)
 			_dev_hooks()
-			sim.axis = CabinetInput.steer_axis()
-			sim.vertical = _vertical   # D-701
-			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis()
+			_use(0)
+			sim.axis = CabinetInput.steer_axis(0 if _two else -1)
+			sim.vertical = _vertical or _two   # D-701, D-777
+			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis(0 if _two else -1)
+			if _two:
+				var p2: Sim.Pilot = sim.pilots[1]
+				p2.axis = CabinetInput.steer_axis(1)
+				p2.lift = CabinetInput.lift_axis(1)
+				if Config.cli.has("ss-auto2"):   # dev: it weaves about by itself
+					p2.axis = sin(sim.time * 0.9) * 0.8
+					p2.lift = sin(sim.time * 0.55) * 0.7
+				sim.set_input(1, CabinetInput.is_down(&"p2_flip_l"), CabinetInput.is_down(&"p2_flip_r"), _bomb2, _roll2)
+				_bomb2 = false
+				_roll2 = false
 			var l := CabinetInput.is_down(&"flip_l")
 			var r := CabinetInput.is_down(&"flip_r")
 			if Config.cli.has("ss-auto"):   # dev: the autopilot flies
@@ -674,6 +810,7 @@ func _handle_events() -> void:
 				_beam_sound = _sfx("ss_beam")
 				_shake = maxf(_shake, 0.4)
 			"player_hit":   # D-563: the shield took it: the jet and the screen shake
+				_use(int(e[4]))
 				_boom(false)   # D-643: an explosion (was a synth zap)
 				_shake = maxf(_shake, 0.3 + 0.25 * float(e[2]))
 				_jet_shake = JET_WOBBLE_TIME
@@ -691,7 +828,10 @@ func _handle_events() -> void:
 				_scene("dead", [tr("SS_DMD_DOWN"), _land() == "ocean"])
 				_stop_charge()
 				# D-598: the jet goes down, burning, and crashes.
+				_use(int(e[2]))
 				var down := _jet_node()
+				if _rig == 1:
+					_tint_jet(down)
 				_root.add_child(down)
 				down.global_transform = _jet.global_transform
 				_wreck_fall(down, Vector3(randf_range(-0.7, 0.7), 1.2, -0.5), true, _player_colours, true)
@@ -753,11 +893,14 @@ func _handle_events() -> void:
 				_scene("landed", [tr(LAND_NAMES[e[1]]), str(e[1]), sim.zone == "carrier", sim.boss_scenery()])
 			"game_over":
 				_begin_over()
+		_use(_lead_i())
 
 
 ## D-653: plays a DMD scene, unless a more important one is playing (two of
 ## the smallest never cut each other short either).
 func _scene(scene: String, args: Array = []) -> void:
+	if _two:   # D-777: no DMD for two
+		return
 	_anims.jet = "lance" if sim.jet == "lance" else "hero"   # D-775: the DMD's scenes show the jet flown
 	var prio: int = DmdAnims.PRIORITY[scene]
 	if Dmd.is_animating() and (prio < _anim_prio or (prio == 0 and _anim_prio == 0)):
@@ -1239,6 +1382,8 @@ func _build_world() -> void:
 	_build_player()
 	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
 	_mm_lance = _multimesh(Vector2(0.16, 1.1), LANCE_BLUE, 0.0, 2, 1)   # D-769: the lance's: blue, long
+	_mm_shots2 = _multimesh(Vector2(0.16, 0.8), P2_SHOT, 0.0, 2, 1)     # D-777: the second player's: green
+	_mm_lance2 = _multimesh(Vector2(0.16, 1.1), P2_SHOT, 0.0, 2, 1)
 	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
 	# the bigger flashing shell), their colours changed over.
 	# D-695: red, like the jet's own shots (they were the enemy's blue).
@@ -1346,6 +1491,8 @@ func _mount_jet() -> void:
 	_wing_fires.clear()
 	_roll_lit = false
 	_jet = _jet_node()
+	if _rig == 1:
+		_tint_jet(_jet)
 	_player.add_child(_jet)
 	_player_colours = _colours_of(_jet)
 	var nz: Vector3 = JET_NOZZLE[_jet_kind]
@@ -1372,7 +1519,7 @@ func _apply_jet(kind: String) -> void:
 		return
 	_jet_kind = kind
 	_mount_jet()
-	for list in [_deck_jets, _strip_jets]:
+	for list in ([_deck_jets, _strip_jets] if _rig == 0 else []):   # (the spare ones are the first player's kind)
 		for i in (list as Array).size():
 			var old: Node3D = list[i]
 			var spare := _jet_node()
@@ -3439,7 +3586,11 @@ func _animate(delta: float) -> void:
 	_animate_wrecks(delta)
 	_spawn_props()
 	_animate_player(delta)
+	for pl in sim.pilots:   # (one bomb at a time, D-777)
+		if pl.bomb_t > 0.0:
+			_use(pl.index)
 	_animate_bomb(delta)
+	_use(_lead_i())
 	_animate_beam(delta)
 	_flash_a = maxf(0.0, _flash_a - delta * 2.8)
 	if is_instance_valid(_flash):
@@ -3647,6 +3798,31 @@ func _takeoff_at(k: float) -> Vector3:
 
 func _animate_player(delta: float) -> void:
 	var playing := _phase == "play" or _phase == "over"
+	# The afterburner (D-553): a flash and a long flame when the speed changes.
+	_burn = maxf(0.0, _burn - delta * 0.8)
+	var burning := false
+	for i in mini(sim.pilots.size(), _rigs.size()):
+		_use(i)
+		if _animate_jet(delta, playing):
+			burning = true
+	_use(_lead_i())
+	if _rigs.size() > 1 and sim.pilots.size() < 2:
+		(_rigs[1]["_player"] as Node3D).visible = false
+	# D-724: and the cockpit's alarm sounds (the crash's), over and over, until
+	# the jet goes down or has a shield back.
+	if burning:
+		if not (is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream):
+			_low_alarm = _sfx("ss_alarm")
+			_low_stream = _low_alarm.stream if _low_alarm != null else null
+	elif _low_alarm != null:
+		if is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream:
+			_low_alarm.stop()
+		_low_alarm = null
+	_animate_zone(playing)
+
+
+## One jet (the one in `_use`). True while it burns: nearly out of shield.
+func _animate_jet(delta: float, playing: bool) -> bool:
 	# (0.22: the model's wheels are that far under its middle, D-574.)
 	var deck_y := GROUND_Y + float(DECK_Y[sim.zone]) * KG + 0.22
 	var y := lerpf(deck_y, 0.0, sim.alt)
@@ -3709,8 +3885,6 @@ func _animate_player(delta: float) -> void:
 		thrust = 0.0
 	elif sim.state == Sim.State.LANDING:
 		thrust *= 1.0 - 0.7 * clampf(sim.state_t / Sim.LANDING_TIME, 0.0, 1.0)
-	# The afterburner (D-553): a flash and a long flame when the speed changes.
-	_burn = maxf(0.0, _burn - delta * 0.8)
 	thrust += _burn * (1.6 + 0.3 * sin(sim.time * 70.0))
 	for f in _flames:
 		var fl: MeshInstance3D = f
@@ -3722,16 +3896,6 @@ func _animate_player(delta: float) -> void:
 		+ clampf(climb_rate * 0.3, -0.45, 0.9)   # D-604: nose up as it climbs, down as it comes back
 	# Nearly out of shield: the wings burn and smoke.
 	var burning := playing and sim.alive and sim.alt > 0.5 and sim.shield < Sim.SHIELD_LOW
-	# D-724: and the cockpit's alarm sounds (the crash's), over and over, until
-	# the jet goes down or has a shield back.
-	if burning:
-		if not (is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream):
-			_low_alarm = _sfx("ss_alarm")
-			_low_stream = _low_alarm.stream if _low_alarm != null else null
-	elif _low_alarm != null:
-		if is_instance_valid(_low_alarm) and _low_alarm.playing and _low_alarm.stream == _low_stream:
-			_low_alarm.stop()
-		_low_alarm = null
 	for em in _wing_fires:
 		(em as CPUParticles3D).emitting = burning
 		(em as CPUParticles3D).gravity = Vector3(0.0, 0.0, sim.speed * 2.0)
@@ -3753,15 +3917,19 @@ func _animate_player(delta: float) -> void:
 		if k.visible and int(sim.kick_hp[i]) == 1 and playing and Engine.get_process_frames() % 4 == 0:
 			_hit_fx.smoke_at(_to_world(Vector2(sim.player_x + side * Sim.SIDEKICK_X, sim.player_y + Sim.SIDEKICK_Y + 0.2), 0.3),
 				1, Color(0.16, 0.16, 0.18, 0.6), 0.5, 0.35)
+	return burning
+
+
+func _animate_zone(playing: bool) -> void:
 	# The landing zone, a carrier or a strip (D-552): it stays where it is on
 	# the ground, under the jet at take-off and coming up the screen to land on.
 	var on_screen := playing and sim.carrier_y > -34.0 and sim.carrier_y < Sim.HALF_H + 22.0
 	_carrier.visible = on_screen and sim.zone == "carrier"
 	for i in _deck_jets.size():   # D-610: a jet on a lift for each spare one (two lifts)
-		(_deck_jets[i] as Node3D).visible = i < (maxi(0, sim.lives - 1) if sim.alive else sim.lives)
+		(_deck_jets[i] as Node3D).visible = i < _spares()
 	_strip.visible = on_screen and sim.zone == "strip"
 	for i in _strip_jets.size():   # D-628: a jet at a hangar's door for each spare one (three hangars)
-		(_strip_jets[i] as Node3D).visible = i < (maxi(0, sim.lives - 1) if sim.alive else sim.lives)
+		(_strip_jets[i] as Node3D).visible = i < _spares()
 	_carrier.position = _zone_at
 	_strip.position = _zone_at
 	_animate_land_lights(on_screen)
@@ -3814,6 +3982,8 @@ func _animate_bullets() -> void:
 	var back := 0
 	var back_shells := 0
 	var lances := 0
+	var n2 := 0
+	var lances2 := 0
 	for s in sim.shots:
 		var v: Vector2 = s.vel
 		var tf := Transform3D(Basis(Vector3.UP, -atan2(v.x, -v.y)), _to_world(s.pos, 0.15))
@@ -3826,6 +3996,15 @@ func _animate_bullets() -> void:
 			elif back < _mm_back.instance_count:
 				_mm_back.set_instance_transform(back, tf)
 				back += 1
+		elif int(s.get("by", 0)) == 1:   # D-777: the second player's
+			if s.has("lance"):
+				if lances2 < _mm_lance2.instance_count:
+					tf.basis = tf.basis.scaled(Vector3(0.7 + 0.3 * float(s.dmg), 1.0, 1.0))
+					_mm_lance2.set_instance_transform(lances2, tf)
+					lances2 += 1
+			elif n2 < _mm_shots2.instance_count:
+				_mm_shots2.set_instance_transform(n2, tf)
+				n2 += 1
 		elif s.has("lance"):   # D-769: wider the harder it hits
 			if lances < _mm_lance.instance_count:
 				tf.basis = tf.basis.scaled(Vector3(0.7 + 0.3 * float(s.dmg), 1.0, 1.0))
@@ -3836,6 +4015,8 @@ func _animate_bullets() -> void:
 			n += 1
 	_mm_shots.visible_instance_count = n
 	_mm_lance.visible_instance_count = lances
+	_mm_shots2.visible_instance_count = n2
+	_mm_lance2.visible_instance_count = lances2
 	_mm_back.visible_instance_count = back
 	_mm_back_shells.visible_instance_count = back_shells
 	var balls := 0
@@ -3886,6 +4067,8 @@ class Hud extends Control:
 	var player_x := 0.0
 	var player_on := true
 	var player_y := 4.8   # D-701
+	var two := false            # D-777: two players: `pl` has what each one's panel shows
+	var pl: Array = []
 	const RADAR := Rect2(30.0, 112.0, 210.0, 210.0)
 
 	# D-618: the bomb count's panel (the director's picture, cut up) and its pips.
@@ -3961,6 +4144,20 @@ class Hud extends Control:
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 		var h := size.y / k
 		var y := h - 70.0
+		if two:
+			for i in pl.size():
+				_draw_pilot(i, fw, h)
+		else:
+			_draw_one(fw, h)
+		if fw < 1090.0:   # D-729: the whole field is on screen: no radar
+			_draw_radar()
+		if boss >= 0.0:
+			_bar(Rect2(fw * 0.5 - 432.0, 54.0 + top, 864.0, 38.0), boss,
+				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
+
+
+	## One player's: the bombs' panel, the shield's, the spare jets, the rolls.
+	func _draw_one(fw: float, h: float) -> void:
 		# D-618, D-620: the bombs: the panel, and a pip for each.
 		var at := bomb_at(h)
 		draw_texture_rect(_panel, Rect2(at, BOMB_SIZE * BOMB_K), false)
@@ -4006,11 +4203,53 @@ class Hud extends Control:
 				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false)
 			else:
 				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false, Color(0.25, 0.25, 0.3, 0.4))
-		if fw < 1090.0:   # D-729: the whole field is on screen: no radar
-			_draw_radar()
-		if boss >= 0.0:
-			_bar(Rect2(fw * 0.5 - 432.0, 54.0 + top, 864.0, 38.0), boss,
-				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
+
+
+	## D-777: two players: a small plain panel each, bottom left and bottom
+	## right, edged in the player's colour. Top row: the shield's three levels
+	## and the gun's level; under it the bombs, the rolls and the spare jets.
+	## Every slot is always there, lit or dark (pillar 6).
+	func _draw_pilot(i: int, fw: float, h: float) -> void:
+		var d: Dictionary = pl[i]
+		var w := 430.0
+		var ht := 104.0
+		# (Drawn 1.3 times its own size, from its corner.)
+		var k := size.y / 1920.0
+		var z := 1.3
+		var corner := Vector2(16.0 if i == 0 else fw - 16.0 - w * z, h - 16.0 - ht * z)
+		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + corner * k, 0.0, Vector2(k * z, k * z))
+		var o := Vector2.ZERO
+		var dim := 0.3 if d.out else 1.0
+		var col: Color = d.col
+		draw_rect(Rect2(o, Vector2(w, ht)), Color(0.02, 0.03, 0.07, 0.55 * dim))
+		draw_rect(Rect2(o, Vector2(w, ht)), Color(col, 0.85 * dim), false, 3.0)
+		draw_rect(Rect2(o, Vector2(12.0, ht)), Color(col, 0.9 * dim))
+		var off := Color(0.2, 0.24, 0.32, 0.8 * dim)
+		var low: bool = float(d.shield) < Sim.SHIELD_LOW
+		for sl in Sim.SHIELD_LEVELS:
+			var r := Rect2(o + Vector2(28.0 + sl * 64.0, 12.0), Vector2(56.0, 32.0))
+			var fill := clampf(float(d.shield) - sl, 0.0, 1.0)
+			draw_rect(r, Color(0.35, 0.02, 0.02, 0.7 * dim) if sl >= int(d.cap) else off)
+			if fill > 0.0:
+				draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)),
+					Color(Color(1.0, 0.16, 0.12) if low else Color(0.42, 0.86, 1.0), 0.92 * dim))
+		for wl in Sim.MAX_WEAPON:
+			var tall := 14.0 + wl * 4.5
+			var c := Color(1.0, 0.25, 0.2, dim) if wl < int(d.weapon) else off
+			if wl == Sim.MAX_WEAPON - 1 and int(d.weapon) >= Sim.MAX_WEAPON:   # D-594: the top level's time, running down
+				c = Color(1.0, 0.85, 0.2, dim)
+				tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
+			draw_rect(Rect2(o + Vector2(236.0 + wl * 19.0, 44.0 - tall), Vector2(14.0, tall)), c)
+		for bi in max_bombs:
+			draw_circle(o + Vector2(40.0 + bi * 27.0, 74.0), 10.0, Color(1.0, 0.55, 0.1, dim) if bi < int(d.bombs) else off)
+		var rs := Vector2(34, 34)
+		for ri in int(d.roll_max):
+			draw_texture_rect(_roll_icon, Rect2(o + Vector2(184.0 + ri * 38.0, 57.0), rs), false,
+				Color(1, 1, 1, dim) if ri < int(d.rolls) else Color(0.25, 0.25, 0.3, 0.4 * dim))
+		for ji in Sim.LIVES_MAX - 1:
+			draw_texture_rect(_life_icon, Rect2(o + Vector2(306.0 + ji * 28.0, 52.0), Vector2(44, 44)), false,
+				Color(1, 1, 1, dim) if ji < int(d.spare) else Color(0.25, 0.25, 0.3, 0.35 * dim))
+		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 
 
 	## The radar (D-556): the whole field, see-through, with a dot for every
@@ -4103,6 +4342,13 @@ func _refresh_status(delta: float) -> void:
 		_score_label.text = ScoreTable.format_score(sim.score)
 	_hud.shield = sim.shield
 	_hud.shield_cap = sim.shield_cap
+	_hud.two = _two and sim.pilots.size() > 1
+	_hud.pl.clear()
+	if _hud.two:
+		for q in sim.pilots:
+			_hud.pl.append({"shield": q.shield, "cap": q.shield_cap, "bombs": q.bombs, "rolls": q.rolls if q.alive else 0,
+				"roll_max": sim.roll_max(), "weapon": q.weapon, "weapon_t": q.weapon_t, "out": q.out,
+				"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
 	_hud.boss = float(sim.boss.hp) / float(sim.boss.max_hp) if not sim.boss.is_empty() else -1.0
 	_hud.view_x = sim.view_x
@@ -4190,6 +4436,7 @@ func _build_backglass() -> void:
 # --- attract, difficulty, play, game over -----------------------------------------------------
 func _enter_attract() -> void:
 	_phase = "attract"
+	_set_two(false)
 	_phase_t = 0.0
 	_attract_ui = UI.vstack(80)
 	_attract_ui.add_child(_logo_rect(960))
@@ -4245,6 +4492,17 @@ func _enter_select() -> void:
 	if is_instance_valid(_attract_ui):
 		_attract_ui.queue_free()
 	_sfx("ss_confirm")   # D-633
+	_set_two(false)
+	# D-777: first, where two can play: one player or two (scripted runs go straight on).
+	_select_players = _two_possible() and not Config.cli.has("press")
+	if _select_players:
+		_select_index = 0
+		_build_select([[tr("SS_ONE_PLAYER"), tr("SS_ONE_PLAYER_INFO")], [tr("SS_TWO_PLAYERS"), tr("SS_TWO_PLAYERS_INFO")]])
+		return
+	_select_difficulty()
+
+
+func _select_difficulty() -> void:
 	_select_stage = false
 	_select_from = false
 	_from_boss = false
@@ -4297,6 +4555,10 @@ func _refresh_select() -> void:
 	for i in _select_rows.size():
 		# The choice shows by brightness only: nothing moves (pillar 6).
 		(_select_rows[i] as Control).modulate = Color.WHITE if i == _select_index else Color(0.45, 0.45, 0.5, 0.55)
+	if _select_players:
+		Dmd.show_text(tr("SS_TWO_PLAYERS" if _select_index == 1 else "SS_ONE_PLAYER"),
+			tr("SS_TWO_PLAYERS_INFO" if _select_index == 1 else "SS_ONE_PLAYER_INFO"), Dmd.YELLOW, Dmd.WHITE)
+		return
 	if _select_from:
 		Dmd.show_text(tr("SS_STAGE") % _picked_stage, tr("SS_FROM_BOSS" if _select_index == 1 else "SS_FROM_START"), Dmd.YELLOW, Dmd.WHITE)
 		return
@@ -4308,6 +4570,13 @@ func _refresh_select() -> void:
 
 
 func _confirm_select() -> void:
+	if _select_players:
+		_select_players = false
+		_set_two(_select_index == 1)
+		_phase_t = 0.0
+		_sfx("ss_confirm")
+		_select_difficulty()
+		return
 	var stage := int(str(Config.cli.get("ss-stage", "1")))
 	if not _select_stage:
 		_picked_difficulty = Sim.DIFFICULTY_ORDER[_select_index]
@@ -4358,11 +4627,19 @@ var _world_env: WorldEnvironment
 
 ## A new game with that jet, from the stage chosen.
 func _launch_game(kind: String) -> void:
+	_use(0)
 	sim = Sim.new()
 	sim.jet = kind if Sim.JETS.has(kind) else "eagle"
+	if _two:
+		sim.set_players(2)
+		sim.pilots[1].jet = _jets[1] if Sim.JETS.has(_jets[1]) else "eagle"
 	sim.setup(int(Config.get_value("operator", "balls_per_game")), _picked_difficulty, _start_stage)
 	sim.events.clear()
 	_apply_jet(sim.jet)
+	if _two:
+		_use(1)
+		_apply_jet(sim.pilots[1].jet)
+		_use(0)
 	_begin_play()
 
 
@@ -4454,6 +4731,9 @@ func _enter_hangar() -> void:
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_top = 150
 	top.add_child(UI.styled_label(tr("SS_HANGAR_TITLE"), MSG_FONT, 3))
+	_hangar_player = 0
+	_hangar_who = UI.styled_label("", MSG_FONT, 2)   # D-777: whose turn it is to choose
+	top.add_child(_hangar_who)
 	_hangar_ui.add_child(top)
 	var panel := ColorRect.new()   # the words read over the deck's lights
 	panel.color = Color(0.0, 0.02, 0.08, 0.62)
@@ -4502,6 +4782,8 @@ func _refresh_hangar() -> void:
 		for c in (_hangar_jets[i][0] as Node3D).find_children("*", "MeshInstance3D", true, false):
 			(c as MeshInstance3D).material_overlay = null if i == _hangar_index else _hangar_jets[i][1]
 	_hangar_name.text = tr(JET_NAMES[kind])
+	_hangar_who.text = tr("SS_PLAYER_%d" % (_hangar_player + 1)) if _two else ""
+	_hangar_who.modulate = P_COLOURS[_hangar_player]
 	_hangar_info.text = tr(JET_INFO[kind])
 	var stats: Array = JET_STATS[kind]
 	for r in _hangar_bars.size():
@@ -4532,6 +4814,17 @@ func _leave_hangar() -> void:
 
 func _confirm_hangar() -> void:
 	var kind: String = Sim.JET_ORDER[_hangar_index]
+	if _two:   # D-777: the first player's jet, then the second's
+		_jets[_hangar_player] = kind
+		if _hangar_player == 0:
+			_hangar_player = 1
+			_phase_t = 0.0
+			_sfx("ss_confirm")
+			_refresh_hangar()
+			return
+		_leave_hangar()
+		_launch_game(_jets[0])
+		return
 	if str(Config.get_value("shmup", "jet", "eagle")) != kind:
 		Config.set_value("shmup", "jet", kind)
 		Config.save()
@@ -4684,6 +4977,7 @@ func _over(delta: float) -> void:
 func _exit_tree() -> void:
 	_stop_charge()
 	_stop_songs(0.5)
+	_set_two(false)
 	if _portrait_req:
 		Screens.want_side_panels(false, null, self)
 	super._exit_tree()

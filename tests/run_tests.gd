@@ -35,6 +35,7 @@ func _initialize() -> void:
 	test_racer_roadblock()
 	test_shmup_sim()
 	test_shmup_field()
+	test_shmup_two()
 	test_shmup_bomb_wipe()
 	test_well_sim()
 	test_music_files()
@@ -4255,3 +4256,82 @@ func test_shmup_field() -> void:
 		q.step(dt, false, false)
 	q.step(dt, false, false, false, true)
 	check(q.roll_t > 0.0, "ready again after %d s" % int(Sim.ROLL_COOLDOWN))
+
+
+## D-777: two players.
+func test_shmup_two() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var s = Sim.new()
+	s.set_players(2)
+	s.setup(3)
+	var p1 = s.pilots[0]
+	var p2 = s.pilots[1]
+	check(s.pilots.size() == 2 and s.vertical and p1.lives == Sim.LIVES and p2.lives == Sim.LIVES,
+		"two players: a jet and three lives each, flying in four directions")
+	check(is_equal_approx(p2.player_y, Sim.PLAYER_Y + Sim.TANDEM) and is_equal_approx(p2.player_x, p1.player_x),
+		"the second jet stands astern of the first")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	s._wave_i = 9999
+	s._flank_t = 1.0e9
+	for i in 30:
+		s.set_input(1, true, false)
+		s.step(dt, false, true)
+	check(p1.player_x > 1.0 and p2.player_x < -1.0, "each player steers its own jet (%.1f, %.1f)" % [p1.player_x, p2.player_x])
+	check(s.cur == p1 and is_equal_approx(s.player_x, p1.player_x), "between steps the sim's own names are the first pilot's")
+	var by := [0, 0]
+	for sh in s.shots:
+		by[int(sh.by)] += 1
+	check(by[0] > 0 and by[1] > 0, "each one's shots are marked as its own (%d, %d)" % [by[0], by[1]])
+	p2.lift = -1.0
+	for i in 20:
+		s.step(dt, false, false)
+	check(p2.player_y < Sim.PLAYER_Y and is_equal_approx(p1.player_y, Sim.PLAYER_Y), "the stick moves its own jet up the screen")
+	p2.lift = 0.0
+	# A bullet on the second jet hurts that one only.
+	p1.safe_t = 0.0
+	p2.safe_t = 0.0
+	s._bullet(Vector2(p2.player_x, p2.player_y - 0.05), Vector2(0.0, 1.0))
+	s.step(dt, false, false)
+	check(p2.shield < float(Sim.SHIELD_LEVELS) and is_equal_approx(p1.shield, float(Sim.SHIELD_LEVELS)), "a hit takes its own jet's shield")
+	# An enemy goes for the nearest jet.
+	check(s._nearest(Vector2(p2.player_x, -3.0)) == p2 and s._nearest(Vector2(p1.player_x, -3.0)) == p1, "an enemy goes for the nearest jet")
+	# One bomb at a time.
+	var bombs0: int = p1.bombs + p2.bombs
+	s.set_input(1, false, false, true)
+	s.step(dt, false, false, true)
+	check(p1.bombs + p2.bombs == bombs0 - 1, "one bomb at a time, whoever's")
+	for i in int((Sim.BOMB_TOTAL + Sim.BOMB_SAFE) / dt) + 5:
+		s.step(dt, false, false)
+	# Out of jets, a player is out; the other plays on.
+	s.bullets.clear()
+	p2.lives = 1
+	p2.safe_t = 0.0
+	s.cur = p2
+	s._player_hit(99.0)
+	for i in int(Sim.RESPAWN_DELAY / dt) + 3:
+		s.step(dt, false, false)
+	check(p2.out and not p2.alive and s.state == Sim.State.PLAY and p1.alive, "out of jets, a player is out and the other plays on")
+	check(s._nearest(Vector2(p2.player_x, -3.0)) == p1, "nothing goes for a jet that is not there")
+	# A 1UP caught then is theirs.
+	s.cur = p1
+	var had: int = p1.lives
+	s.give("L")
+	for i in 5:
+		s.step(dt, false, false)
+	check(not p2.out and p2.alive and p1.lives == had, "a 1UP brings the other player back")
+	# With both out, the game is over.
+	for q in [p1, p2]:
+		q.lives = 1
+		q.safe_t = 0.0
+		q.roll_t = 0.0
+		s.cur = q
+		s._player_hit(99.0)
+	for i in int(Sim.RESPAWN_DELAY / dt) + 3:
+		s.step(dt, false, false)
+	check(s.state == Sim.State.OVER, "the game is over when both are out")
+	# One player: nothing of it.
+	var one = Sim.new()
+	one.setup(3)
+	check(one.pilots.size() == 1 and not one.vertical, "one player: one jet, as before")

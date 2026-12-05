@@ -384,11 +384,68 @@ const STAGES := [
 		[64.5, "bomber", 0.0, {}], [69.0, "v", 1.0, {}], [71.0, "swoop", 1.0, {}], [76.0, "boss", 0.0, {}]]},
 ]
 
+## D-777: all that belongs to one jet and the one who flies it. The names
+## below it (`player_x`, `shield`...) are those of `cur`: the pilot being
+## worked on, and between steps the first one still in the game.
+class Pilot:
+	var index := 0
+	var out := false             # no jets left: out of the game
+	var home_y := PLAYER_Y       # its line: the second stands and lands astern of the first
+	var in_left := false         # what its player holds (see `step` and `set_input`)
+	var in_right := false
+	var in_bomb := false
+	var in_roll := false
+	var lives: int = 1                 # one jet (D-563): its shield is what there is to lose
+	var jet: String = "eagle"             # D-769: which of JETS is flown (set before `setup`)
+	var player_x: float = 0.0
+	var player_vx: float = 0.0
+	var lift: float = 0.0                # the pad's up and down (-1..1; -1 is up the screen)
+	var player_y: float = PLAYER_Y
+	var player_vy: float = 0.0
+	var axis: float = 0.0                # analog steer (-1..1), added to the buttons
+	var alive: bool = true
+	var respawn_t: float = 0.0
+	var safe_t: float = 0.0              # invulnerable while > 0
+	var weapon: int = 1
+	var weapon_t: float = 0.0            # D-594: s of the top level left
+	var shield: float = float(SHIELD_LEVELS)   # 0..3: what is left, in levels
+	var shield_cap: int = SHIELD_LEVELS      # the levels not lost: it recovers up to here
+	var _regen_wait: float = 0.0
+	var kicks: Array = [false, false]
+	var kick_hp: Array = [0, 0]          # D-658: hits each has left (KICK_HP when new)
+	var _kick_safe: Array = [0.0, 0.0]   # s before the same one can be hit again
+	var roll_t: float = 0.0              # a barrel roll is running while > 0
+	var roll_cd: float = 0.0             # s until the next roll is ready (D-661: until one more is)
+	var rolls: int = 1                 # D-661: rolls in hand, up to roll_max()
+	var roll_dir: float = 1.0            # which way it turns: the way the jet was moving
+	var missiles: bool = false          # the homing-missile power-up (D-554)
+	var bombs: int = START_BOMBS
+	var bomb_hold: float = 0.0           # how long both flippers have been held
+	var bomb_t: float = 0.0              # a bomb is on its way, or its blast is running, while > 0
+	var bomb_at: Vector2 = Vector2.ZERO    # D-604: where it lands
+	var bomb_up: float = 0.0             # D-604: 0..1, how high the jet has climbed to drop it (the view's)
+	var _bomb_armed: bool = false       # it has not gone off yet
+	var _bomb_latched: bool = false     # the hold fired once; let go before the next
+	var _fire_t: float = 0.0
+	var _kick_t: float = 0.0
+	var _missile_t: float = 0.0
+	var deck_yaw: float = 0.0            # D-610: the way the jet points on a deck (rad to the right), for the view
+	var _taxi_x0: float = 0.0            # where it touched down
+	var _locked: bool = false           # D-678: committed to the landing
+	var _waved: bool = false            # ... and off the strip then
+	var _lock_x: float = 0.0
+
+
+var pilots: Array = [Pilot.new()]
+var cur: Pilot = pilots[0]
+
 var state := State.TAKEOFF
 var state_t := 0.0
 var events: Array = []
 var score := 0
-var lives := 1                 # one jet (D-563): its shield is what there is to lose
+var lives: int:
+	get: return cur.lives
+	set(v): cur.lives = v
 var lives_total := 1
 var stage := 1                 # counts up for ever; the scripts loop
 var difficulty := "normal"
@@ -400,32 +457,69 @@ var view_half := VIEW_HALF     # D-729: half the slice's width (the view sets th
 var _speed_target := SCROLL_SPEED
 var time := 0.0
 
-var jet := "eagle"             # D-769: which of JETS is flown (set before `setup`)
-var player_x := 0.0
-var player_vx := 0.0
+var jet: String:
+	get: return cur.jet
+	set(v): cur.jet = v
+var player_x: float:
+	get: return cur.player_x
+	set(v): cur.player_x = v
+var player_vx: float:
+	get: return cur.player_vx
+	set(v): cur.player_vx = v
 ## D-701: up and down too, when the game was started with UP held on the pad.
 const LIFT_TOP := -HALF_H + 1.0      # D-768: as far up the screen as the jet goes: the top edge (D-701: about its middle, PLAYER_Y - 4.5)
 const LIFT_LOW := PLAYER_Y + 1.3   # ... and down: clear of the HUD
 const LIFT_SPEED := 7.5
+const TANDEM := 1.3                # D-777: how far astern of the first jet the second stands, takes off and lands
 const LIFT_HOME := 5.0             # u/s back to its line, when it is not the player's to fly
 const FIRE_BEHIND := 2.2           # nothing fires from closer below the jet's nose than this
 var vertical := false
-var lift := 0.0                # the pad's up and down (-1..1; -1 is up the screen)
-var player_y := PLAYER_Y
-var player_vy := 0.0
-var axis := 0.0                # analog steer (-1..1), added to the buttons
-var alive := true
-var respawn_t := 0.0
-var safe_t := 0.0              # invulnerable while > 0
-var weapon := 1
-var weapon_t := 0.0            # D-594: s of the top level left
-var shield := float(SHIELD_LEVELS)   # 0..3: what is left, in levels
-var shield_cap := SHIELD_LEVELS      # the levels not lost: it recovers up to here
-var _regen_wait := 0.0
+var lift: float:
+	get: return cur.lift
+	set(v): cur.lift = v
+var player_y: float:
+	get: return cur.player_y
+	set(v): cur.player_y = v
+var player_vy: float:
+	get: return cur.player_vy
+	set(v): cur.player_vy = v
+var axis: float:
+	get: return cur.axis
+	set(v): cur.axis = v
+var alive: bool:
+	get: return cur.alive
+	set(v): cur.alive = v
+var respawn_t: float:
+	get: return cur.respawn_t
+	set(v): cur.respawn_t = v
+var safe_t: float:
+	get: return cur.safe_t
+	set(v): cur.safe_t = v
+var weapon: int:
+	get: return cur.weapon
+	set(v): cur.weapon = v
+var weapon_t: float:
+	get: return cur.weapon_t
+	set(v): cur.weapon_t = v
+var shield: float:
+	get: return cur.shield
+	set(v): cur.shield = v
+var shield_cap: int:
+	get: return cur.shield_cap
+	set(v): cur.shield_cap = v
+var _regen_wait: float:
+	get: return cur._regen_wait
+	set(v): cur._regen_wait = v
 ## The wingmen, left and right (D-573): each can be shot down by itself.
-var kicks := [false, false]
-var kick_hp := [0, 0]          # D-658: hits each has left (KICK_HP when new)
-var _kick_safe := [0.0, 0.0]   # s before the same one can be hit again
+var kicks: Array:
+	get: return cur.kicks
+	set(v): cur.kicks = v
+var kick_hp: Array:
+	get: return cur.kick_hp
+	set(v): cur.kick_hp = v
+var _kick_safe: Array:
+	get: return cur._kick_safe
+	set(v): cur._kick_safe = v
 var sidekicks: bool:
 	get:
 		return kicks[0] or kicks[1]
@@ -436,22 +530,52 @@ const KICK_HP := 3                 # D-658: a wingman takes three hits (was one)
 const KICK_SAFE := 0.35            # s between two hits on the same one
 const SIDEKICK_Y := 0.45           # behind the jet's line
 const SIDEKICK_HIT := 0.16         # half its hit box
-var roll_t := 0.0              # a barrel roll is running while > 0
-var roll_cd := 0.0             # s until the next roll is ready (D-661: until one more is)
-var rolls := 1                 # D-661: rolls in hand, up to roll_max()
-var roll_dir := 1.0            # which way it turns: the way the jet was moving
-var missiles := false          # the homing-missile power-up (D-554)
-var bombs := START_BOMBS
-var bomb_hold := 0.0           # how long both flippers have been held
-var bomb_t := 0.0              # a bomb is on its way, or its blast is running, while > 0
-var bomb_at := Vector2.ZERO    # D-604: where it lands
-var bomb_up := 0.0             # D-604: 0..1, how high the jet has climbed to drop it (the view's)
-var _bomb_armed := false       # it has not gone off yet
+var roll_t: float:
+	get: return cur.roll_t
+	set(v): cur.roll_t = v
+var roll_cd: float:
+	get: return cur.roll_cd
+	set(v): cur.roll_cd = v
+var rolls: int:
+	get: return cur.rolls
+	set(v): cur.rolls = v
+var roll_dir: float:
+	get: return cur.roll_dir
+	set(v): cur.roll_dir = v
+var missiles: bool:
+	get: return cur.missiles
+	set(v): cur.missiles = v
+var bombs: int:
+	get: return cur.bombs
+	set(v): cur.bombs = v
+var bomb_hold: float:
+	get: return cur.bomb_hold
+	set(v): cur.bomb_hold = v
+var bomb_t: float:
+	get: return cur.bomb_t
+	set(v): cur.bomb_t = v
+var bomb_at: Vector2:
+	get: return cur.bomb_at
+	set(v): cur.bomb_at = v
+var bomb_up: float:
+	get: return cur.bomb_up
+	set(v): cur.bomb_up = v
+var _bomb_armed: bool:
+	get: return cur._bomb_armed
+	set(v): cur._bomb_armed = v
 var god := false               # dev: nothing hurts the player
-var _bomb_latched := false     # the hold fired once; let go before the next
-var _fire_t := 0.0
-var _kick_t := 0.0
-var _missile_t := 0.0
+var _bomb_latched: bool:
+	get: return cur._bomb_latched
+	set(v): cur._bomb_latched = v
+var _fire_t: float:
+	get: return cur._fire_t
+	set(v): cur._fire_t = v
+var _kick_t: float:
+	get: return cur._kick_t
+	set(v): cur._kick_t = v
+var _missile_t: float:
+	get: return cur._missile_t
+	set(v): cur._missile_t = v
 var _extra_i := 0
 
 var shots: Array = []          # {id, pos, vel, dmg}
@@ -474,12 +598,22 @@ var zone_s := 0.0
 var carrier_x := 0.0
 var carrier_y := PLAYER_Y
 var _land_from := 0.0
-var deck_yaw := 0.0            # D-610: the way the jet points on a deck (rad to the right), for the view
-var _taxi_x0 := 0.0            # where it touched down
+var deck_yaw: float:
+	get: return cur.deck_yaw
+	set(v): cur.deck_yaw = v
+var _taxi_x0: float:
+	get: return cur._taxi_x0
+	set(v): cur._taxi_x0 = v
 const WAVE_YAW := 0.7          # D-678: rad, the most it slants in when waved round
-var _locked := false           # D-678: committed to the landing
-var _waved := false            # ... and off the strip then
-var _lock_x := 0.0
+var _locked: bool:
+	get: return cur._locked
+	set(v): cur._locked = v
+var _waved: bool:
+	get: return cur._waved
+	set(v): cur._waved = v
+var _lock_x: float:
+	get: return cur._lock_x
+	set(v): cur._lock_x = v
 var alt := 0.0                 # the jet's height: 0 on the deck, 1 at cruise
 var landing := ""              # the last landing's rating
 var tally := {}                # the last stage's bonus lines
@@ -495,13 +629,73 @@ var _groups := {}              # group id -> {left, escaped, drop}
 var _rng := RandomNumberGenerator.new()
 
 
+## D-777: how many fly (1 or 2), before `setup`. The second jet stands, takes
+## off and lands astern of the first.
+func set_players(n: int) -> void:
+	while pilots.size() > maxi(1, n):
+		pilots.pop_back()
+	while pilots.size() < n:
+		var pl := Pilot.new()
+		pl.index = pilots.size()
+		pl.home_y = PLAYER_Y + TANDEM * pl.index
+		pl.player_y = pl.home_y
+		pilots.append(pl)
+	cur = pilots[0]
+
+
+## What the second player holds, before each `step` (the first's are its arguments).
+func set_input(i: int, left: bool, right: bool, bomb: bool = false, roll: bool = false) -> void:
+	var pl: Pilot = pilots[i]
+	pl.in_left = left
+	pl.in_right = right
+	pl.in_bomb = bomb
+	pl.in_roll = roll
+
+
+## The first pilot still in the game.
+func _lead() -> Pilot:
+	for pl in pilots:
+		if not pl.out:
+			return pl
+	return pilots[0]
+
+
+## The pilot something at `pos` goes for: the nearest one flying.
+func _nearest(pos: Vector2) -> Pilot:
+	if pilots.size() == 1:
+		return pilots[0]
+	var best: Pilot = null
+	var d := 1.0e9
+	for pl in pilots:
+		var dd := pos.distance_squared_to(Vector2(pl.player_x, pl.player_y))
+		if pl.alive and dd < d:
+			d = dd
+			best = pl
+	return best if best != null else _lead()
+
+
+## Jets left, all told (the spare ones the view parks).
+func lives_all() -> int:
+	var n := 0
+	for pl in pilots:
+		n += pl.lives
+	return n
+
+
 func setup(p_lives: int, p_difficulty: String = "normal", p_stage: int = 1) -> void:
 	difficulty = p_difficulty if DIFFICULTIES.has(p_difficulty) else "normal"
-	rolls = roll_max()
 	lives_total = LIVES   # D-590: three jets; `p_lives` (the operator's balls per game) plays no part
-	lives = lives_total
-	shield = float(SHIELD_LEVELS)
-	shield_cap = SHIELD_LEVELS
+	for pl in pilots:
+		cur = pl
+		rolls = roll_max()
+		lives = lives_total
+		shield = float(SHIELD_LEVELS)
+		shield_cap = SHIELD_LEVELS
+		player_x = pilots[0].player_x
+		player_y = pl.home_y
+	cur = pilots[0]
+	if pilots.size() > 1:
+		vertical = true   # D-777: two fly up and down as well, always
 	stage = maxi(1, p_stage)
 	score = 0
 	carrier_x = player_x
@@ -610,7 +804,8 @@ func _begin_stage() -> void:
 	zone = zone_for(start_scenery())
 	zone_s = scroll
 	carrier_y = PLAYER_Y
-	deck_yaw = 0.0
+	for pl in pilots:
+		pl.deck_yaw = 0.0
 	alt = 0.0
 	speed = 0.0
 	_speed_target = float(stage_def().get("speed", SCROLL_SPEED))
@@ -629,22 +824,39 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 	events.clear()
 	if state == State.OVER:
 		return
+	set_input(0, left, right, bomb, roll)
+	_step(dt)
+	for pl in pilots:   # (pressed, not held)
+		pl.in_bomb = false
+		pl.in_roll = false
+	cur = _lead()
+
+
+func _step(dt: float) -> void:
 	time += dt
 	state_t += dt
-	_move_lift(dt)
+	for pl in pilots:
+		cur = pl
+		_move_lift(dt)
 	if state != State.TAKEOFF and state != State.LANDING and state != State.LANDED:
 		speed = move_toward(speed, _speed_target, SPEED_ACCEL * dt)
 	scroll += speed * dt
-	# D-574: no steering on the zone or through the take-off loop.
-	# D-609: nor over the last of the approach: the jet is committed before it is down.
-	var controls := alive and (state == State.PLAY or state == State.CLEAR
-		or (state == State.LANDING and state_t < LANDING_TIME * LAND_LOCK))
-	if bomb_t > 0.0:   # D-624: nor while it is up dropping a bomb, until it is back down
-		controls = false
-	if state == State.LANDED:
-		player_vx = 0.0   # D-574: it stands where it stopped
-	else:
-		_move_player(dt, left and controls, right and controls, controls)
+	for pl in pilots:
+		cur = pl
+		if pl.out:
+			continue
+		# D-574: no steering on the zone or through the take-off loop.
+		# D-609: nor over the last of the approach: the jet is committed before it is down.
+		var controls := alive and (state == State.PLAY or state == State.CLEAR
+			or (state == State.LANDING and state_t < LANDING_TIME * LAND_LOCK))
+		if bomb_t > 0.0:   # D-624: nor while it is up dropping a bomb, until it is back down
+			controls = false
+		if state == State.LANDED:
+			player_vx = 0.0   # D-574: it stands where it stopped
+		else:
+			_move_player(dt, pl.in_left and controls, pl.in_right and controls, controls)
+	cur = _lead()
+	_move_view(dt)
 	match state:
 		State.TAKEOFF:
 			var k := clampf(state_t / TAKEOFF_TIME, 0.0, 1.0)
@@ -653,17 +865,26 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 			if state_t >= TAKEOFF_TIME:
 				_set_state(State.PLAY)
 				alt = 1.0
-				safe_t = maxf(safe_t, 1.5)
+				for pl in pilots:
+					pl.safe_t = maxf(pl.safe_t, 1.5)
 		State.PLAY:
 			_stage_t += dt
 			_run_waves()
 			_reinforce(dt)
-			_bomb_input(dt, left, right, bomb)
-			if roll:
-				_roll()
-			_fire(dt)
+			for pl in pilots:
+				cur = pl
+				if pl.out:
+					continue
+				_bomb_input(dt, pl.in_left, pl.in_right, pl.in_bomb)
+				if pl.in_roll:
+					_roll()
+				_fire(dt)
+			cur = _lead()
 		State.CLEAR:
-			_fire(dt)
+			for pl in pilots:
+				cur = pl
+				_fire(dt)
+			cur = _lead()
 			if state_t >= CLEAR_TIME:
 				_set_state(State.LANDING)
 				# The boss's scenery stops looping: its landing zone lies ahead.
@@ -675,8 +896,9 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 				if zone == "strip":   # D-629: where the view can show both its sides
 					carrier_x = _rng.randf_range(STRIP_VIEW - 2.2, STRIP_VIEW + 2.2)
 				_land_from = scroll
-				_waved = false
-				_locked = false
+				for pl in pilots:
+					pl._waved = false
+					pl._locked = false
 				zone_s = scroll + ZONE_AHEAD + land.y
 				events.append(["landing_start", carrier_x, zone])
 		State.LANDING:
@@ -685,34 +907,40 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 			scroll = _land_from + ZONE_AHEAD * (1.0 - (1.0 - k) * (1.0 - k))
 			speed = LAND_SPEED * (1.0 - k)
 			alt = 1.0 - smoothstep(0.35, 1.0, k)
-			deck_yaw = float(STRIP_YAW[zone]) * (1.0 - alt)   # D-610: it lines up with the strip as it comes down
-			# D-678: committed, and too far off to come down on the strip: it is
-			# not put there at the touch-down, it flies there, slanting in
-			# across the last of the approach, nose along its way.
-			if k >= LAND_LOCK and not _locked:
-				_locked = true
-				_lock_x = player_x
-				_waved = absf(player_x - land_x()) > DECK_HALF
-			if _waved:
-				var kk := smoothstep(LAND_LOCK, 1.0, k)
-				var to := land_x() + signf(_lock_x - land_x()) * DECK_HALF * 0.6
-				player_x = lerpf(_lock_x, to, kk)
-				player_vx = 0.0
-				deck_yaw += clampf((to - _lock_x) * 0.35, -WAVE_YAW, WAVE_YAW) * sin(PI * kk)
+			for pl in pilots:
+				cur = pl
+				deck_yaw = float(STRIP_YAW[zone]) * (1.0 - alt)   # D-610: it lines up with the strip as it comes down
+				# D-678: committed, and too far off to come down on the strip: it is
+				# not put there at the touch-down, it flies there, slanting in
+				# across the last of the approach, nose along its way.
+				if k >= LAND_LOCK and not _locked:
+					_locked = true
+					_lock_x = player_x
+					_waved = absf(player_x - land_x()) > DECK_HALF
+				if _waved:
+					var kk := smoothstep(LAND_LOCK, 1.0, k)
+					var to := land_x() + signf(_lock_x - land_x()) * DECK_HALF * 0.6
+					player_x = lerpf(_lock_x, to, kk)
+					player_vx = 0.0
+					deck_yaw += clampf((to - _lock_x) * 0.35, -WAVE_YAW, WAVE_YAW) * sin(PI * kk)
+			cur = _lead()
 			if state_t >= LANDING_TIME:
 				_touch_down()
 		State.LANDED:
-			player_vx = 0.0
 			speed = 0.0
 			# D-610: it taxis from where it landed to the take-off spot (the
 			# deck slides back under it), turning onto its way and then ahead.
 			var land: Vector2 = ZONE_LAND[zone]
-			if land != Vector2.ZERO:
-				var k := smoothstep(TAXI_FROM, TAXI_TO, state_t)
-				scroll = zone_s - land.y * (1.0 - k)
-				player_x = lerpf(_taxi_x0, carrier_x, k)
-				var way := atan2(carrier_x - _taxi_x0, land.y)
-				deck_yaw = lerpf(float(STRIP_YAW[zone]), way, smoothstep(0.0, 0.2, k)) * (1.0 - smoothstep(0.8, 1.0, k))
+			for pl in pilots:
+				cur = pl
+				player_vx = 0.0
+				if land != Vector2.ZERO:
+					var k := smoothstep(TAXI_FROM, TAXI_TO, state_t)
+					scroll = zone_s - land.y * (1.0 - k)
+					player_x = lerpf(_taxi_x0, carrier_x, k)
+					var way := atan2(carrier_x - _taxi_x0, land.y)
+					deck_yaw = lerpf(float(STRIP_YAW[zone]), way, smoothstep(0.0, 0.2, k)) * (1.0 - smoothstep(0.8, 1.0, k))
+			cur = _lead()
 			if state_t >= LANDED_TIME:
 				stage += 1
 				_begin_stage()
@@ -723,43 +951,50 @@ func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = f
 	_move_enemies(dt)
 	_move_bullets(dt)
 	_move_pickups(dt)
-	if bomb_t > 0.0:
-		bomb_t -= dt
-		var el := bomb_elapsed()
-		if _bomb_armed and el >= BOMB_CLIMB + BOMB_FALL:
-			_bomb_blast()
-		# Up fast; it stays up there, over the blast, until that has swept the
-		# screen (D-605), and only then comes down.
-		bomb_up = smoothstep(0.0, BOMB_CLIMB, el) * (1.0 - smoothstep(BOMB_TOTAL - BOMB_DESCEND, BOMB_TOTAL, el))
-	else:
-		bomb_up = 0.0
-	safe_t = maxf(0.0, safe_t - dt)
-	roll_t = maxf(0.0, roll_t - dt)
-	for i in 2:
-		_kick_safe[i] = maxf(0.0, float(_kick_safe[i]) - dt)
-	if alive and shield < float(shield_cap):
-		_regen_wait -= dt
-		if _regen_wait <= 0.0:
-			shield = minf(float(shield_cap), shield + SHIELD_REGEN * dt)
-	if roll_cd > 0.0:
-		roll_cd = maxf(0.0, roll_cd - dt)
-		if roll_cd == 0.0:
-			rolls = mini(rolls + 1, roll_max())
-			if rolls < roll_max():
-				roll_cd = roll_cooldown()
-			events.append(["roll_ready"])
-	if not alive:
-		respawn_t -= dt
-		if respawn_t <= 0.0:
-			if lives <= 0:
-				_set_state(State.OVER)
-				events.append(["game_over"])
-			else:
-				alive = true
-				shield = float(SHIELD_LEVELS)   # D-590: the next jet, with a whole shield
-				shield_cap = SHIELD_LEVELS
-				safe_t = RESPAWN_SAFE
-				events.append(["respawn"])
+	for pl in pilots:
+		cur = pl
+		if bomb_t > 0.0:
+			bomb_t -= dt
+			var el := bomb_elapsed()
+			if _bomb_armed and el >= BOMB_CLIMB + BOMB_FALL:
+				_bomb_blast()
+			# Up fast; it stays up there, over the blast, until that has swept the
+			# screen (D-605), and only then comes down.
+			bomb_up = smoothstep(0.0, BOMB_CLIMB, el) * (1.0 - smoothstep(BOMB_TOTAL - BOMB_DESCEND, BOMB_TOTAL, el))
+		else:
+			bomb_up = 0.0
+		safe_t = maxf(0.0, safe_t - dt)
+		roll_t = maxf(0.0, roll_t - dt)
+		for i in 2:
+			_kick_safe[i] = maxf(0.0, float(_kick_safe[i]) - dt)
+		if alive and shield < float(shield_cap):
+			_regen_wait -= dt
+			if _regen_wait <= 0.0:
+				shield = minf(float(shield_cap), shield + SHIELD_REGEN * dt)
+		if roll_cd > 0.0:
+			roll_cd = maxf(0.0, roll_cd - dt)
+			if roll_cd == 0.0:
+				rolls = mini(rolls + 1, roll_max())
+				if rolls < roll_max():
+					roll_cd = roll_cooldown()
+				events.append(["roll_ready", pl.index])
+		if not alive and not pl.out:
+			respawn_t -= dt
+			if respawn_t <= 0.0:
+				if lives <= 0:
+					# D-777: out of jets, it is out; the game is over when all are.
+					pl.out = true
+					if pilots.all(func(q): return q.out):
+						_set_state(State.OVER)
+						events.append(["game_over"])
+					else:
+						events.append(["pilot_out", pl.index])
+				else:
+					alive = true
+					shield = float(SHIELD_LEVELS)   # D-590: the next jet, with a whole shield
+					shield_cap = SHIELD_LEVELS
+					safe_t = RESPAWN_SAFE
+					events.append(["respawn", pl.index])
 
 
 func _set_state(s: State) -> void:
@@ -779,7 +1014,7 @@ func _move_lift(dt: float) -> void:
 			player_vy = 0.0
 	elif not vertical or state != State.PLAY or not alive:
 		player_vy = 0.0
-		player_y = move_toward(player_y, PLAYER_Y, LIFT_HOME * dt)
+		player_y = move_toward(player_y, cur.home_y, LIFT_HOME * dt)
 
 
 func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> void:
@@ -795,10 +1030,20 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 	if absf(player_x) > PLAYER_REACH:
 		player_x = signf(player_x) * PLAYER_REACH
 		player_vx = 0.0
+
+
+func _move_view(dt: float) -> void:
 	# The view holds still while the jet is near its middle and follows it
-	# towards the field's edges.
+	# towards the field's edges. (D-777: two jets: the middle between them.)
+	var px := 0.0
+	var n := 0
+	for pl in pilots:
+		if not pl.out:
+			px += pl.player_x
+			n += 1
+	px = px / n if n > 0 else player_x
 	var room := maxf(0.0, HALF_W - view_half)
-	var want := clampf(clampf(view_x, player_x - VIEW_LEAD, player_x + VIEW_LEAD), -room, room)
+	var want := clampf(clampf(view_x, px - VIEW_LEAD, px + VIEW_LEAD), -room, room)
 	# D-629: on the airfield the view sits a little left of the runway, so the
 	# hangars on its left and the apron on its right are both on screen.
 	if zone == "strip" and (state == State.LANDED or state == State.TAKEOFF
@@ -867,14 +1112,15 @@ func _roll() -> void:
 	if roll_cd <= 0.0:
 		roll_cd = roll_cooldown()
 	roll_dir = -1.0 if player_vx < -0.5 else 1.0
-	events.append(["roll", roll_dir])
+	events.append(["roll", roll_dir, cur.index])
 
 
 ## D-604: the jet climbs high, quickly, and lets the bomb go; it falls to the
 ## middle of the field and goes off there. Nothing can touch the jet meanwhile.
 func _drop_bomb() -> void:
-	if bomb_t > 0.0:
-		return
+	for pl in pilots:   # D-777: one bomb at a time, whoever's
+		if pl.bomb_t > 0.0:
+			return
 	if bombs <= 0:
 		events.append(["no_bombs"])
 		return
@@ -883,7 +1129,7 @@ func _drop_bomb() -> void:
 	bomb_at = Vector2(view_x, BOMB_AT_Y)
 	_bomb_armed = true
 	safe_t = maxf(safe_t, BOMB_TOTAL + BOMB_SAFE - BOMB_BLAST)
-	events.append(["bomb", Vector2(player_x, player_y), bomb_at])
+	events.append(["bomb", Vector2(player_x, player_y), bomb_at, cur.index])
 
 
 func bomb_elapsed() -> float:
@@ -919,7 +1165,7 @@ func _fire(dt: float) -> void:
 		weapon_t -= dt
 		if weapon_t <= 0.0:
 			weapon = MAX_WEAPON - 1
-			events.append(["weapon_down"])
+			events.append(["weapon_down", cur.index])
 	_fire_t -= dt
 	if _fire_t <= 0.0:
 		_fire_t += FIRE_INTERVAL * float(JETS[jet].gap)
@@ -966,14 +1212,14 @@ func _fire(dt: float) -> void:
 			_missile_t += MISSILE_INTERVAL
 			for sx in [-0.42, 0.42]:   # one off each wing, thrown outwards before it turns in
 				rockets.append({"id": _id(), "pos": Vector2(player_x + sx, player_y + 0.1),
-					"vel": Vector2(sx * 9.0, -MISSILE_SPEED * 0.45), "t": 0.0, "target": 0})
+					"vel": Vector2(sx * 9.0, -MISSILE_SPEED * 0.45), "t": 0.0, "target": 0, "by": cur.index})
 			events.append(["missile_fire"])
 
 
 func _shot(dx: float, y: float, deg: float, dmg: int) -> void:
 	var a := deg_to_rad(deg)
 	shots.append({"id": _id(), "pos": Vector2(player_x + dx, y),
-		"vel": Vector2(sin(a), -cos(a)) * SHOT_SPEED, "dmg": dmg})
+		"vel": Vector2(sin(a), -cos(a)) * SHOT_SPEED, "dmg": dmg, "by": cur.index})
 
 
 func _move_shots(dt: float) -> void:
@@ -1124,13 +1370,18 @@ func _group_lost(e: Dictionary, shot_down: bool) -> void:
 func _next_drop() -> String:
 	# D-631: a capsule may be a 1UP instead: never with every jet left, 1 in
 	# 10 with one lost, 3 in 10 with two lost.
-	var lost := clampi(lives_total - lives, 0, ONEUP_CHANCE.size() - 1)
+	var lost := 0
+	var full := true
+	for pl in pilots:
+		lost = maxi(lost, clampi(lives_total - pl.lives, 0, ONEUP_CHANCE.size() - 1))
+		if not (pl.shield_cap >= SHIELD_LEVELS and pl.shield >= float(SHIELD_LEVELS) - 0.001):
+			full = false
 	if lost > 0 and _rng.randf() < float(ONEUP_CHANCE[lost]):
 		return "L"
 	var k: String = DROP_CYCLE[_drop_i % DROP_CYCLE.size()]
 	_drop_i += 1
 	# D-609: no shield capsule for a full shield: firepower in its place.
-	if k == "S" and shield_cap >= SHIELD_LEVELS and shield >= float(SHIELD_LEVELS) - 0.001:
+	if k == "S" and full:
 		k = "P"
 	return k
 
@@ -1138,7 +1389,11 @@ func _next_drop() -> String:
 func _check_score() -> void:
 	while _extra_i < EXTRA_LIFE_AT.size() and score >= int(EXTRA_LIFE_AT[_extra_i]):
 		_extra_i += 1
-		_shield_up()   # D-563: a shield level back, where it was an extra jet
+		var was := cur
+		for pl in pilots:   # D-563: a shield level back, where it was an extra jet
+			cur = pl
+			_shield_up()
+		cur = was
 		events.append(["extra_life"])
 
 
@@ -1193,8 +1448,15 @@ func _move_pickups(dt: float) -> void:
 		if absf(p.pos.x) > HALF_W - 0.5:
 			p.pos.x = signf(p.pos.x) * (HALF_W - 0.5)
 			p.vel.x = -p.vel.x
-		if alive and alt > 0.9 and absf(p.pos.x - player_x) <= CATCH.x and absf(p.pos.y - player_y) <= CATCH.y:
-			_collect(p)
+		var caught := false
+		for pl in pilots:
+			if pl.alive and alt > 0.9 and absf(p.pos.x - pl.player_x) <= CATCH.x and absf(p.pos.y - pl.player_y) <= CATCH.y:
+				cur = pl
+				_collect(p)
+				cur = _lead()
+				caught = true
+				break
+		if caught:
 			continue
 		if p.pos.y > HALF_H + 0.6:
 			if p.kind == "M" and medal_chain > 0:
@@ -1228,7 +1490,17 @@ func _collect(p: Dictionary) -> void:
 				gain = 2000
 			sidekicks = true
 		"L":   # D-629: a jet back
-			lives = mini(lives + 1, LIVES_MAX)   # D-674 (was: never more than the game started with)
+			# D-777: with the other one out of the game, it is theirs: they are back.
+			var back: Pilot = null
+			for pl in pilots:
+				if pl.out:
+					back = pl
+			if back != null:
+				back.out = false
+				back.lives = 1
+				back.respawn_t = 0.0
+			else:
+				lives = mini(lives + 1, LIVES_MAX)   # D-674 (was: never more than the game started with)
 		"H":
 			if missiles:
 				gain = 2000
@@ -1239,7 +1511,7 @@ func _collect(p: Dictionary) -> void:
 			else:
 				gain = 2000
 	score += gain
-	events.append(["pickup", p.id, p.kind, p.pos, gain])
+	events.append(["pickup", p.id, p.kind, p.pos, gain, cur.index])
 	_check_score()
 
 
@@ -1515,7 +1787,14 @@ func _fly(e: Dictionary, pos: Vector2, want: float, rate: float, dt: float) -> V
 
 func _move_enemies(dt: float) -> void:
 	var player := Vector2(player_x, player_y)
+	_move_enemies_to(dt, player)
+	cur = _lead()
+
+
+func _move_enemies_to(dt: float, player: Vector2) -> void:
 	for e in enemies.duplicate():
+		cur = _nearest(e.pos)   # D-777: each goes for the nearest jet
+		player = Vector2(player_x, player_y)
 		e.t += dt
 		e.flash = maxf(0.0, e.flash - dt)
 		var pos: Vector2 = e.pos
@@ -1711,16 +1990,18 @@ func _move_enemies(dt: float) -> void:
 				bearing = float(e.aim) + clampf(wrapf(bearing - float(e.aim), -PI, PI), -GUN_TURN * dt, GUN_TURN * dt)
 			e.aim = bearing
 			_enemy_fire(e, dt, player)
-		if not e.ground and not away and _kick_hit(pos, e.half) and not e.boss:   # or into a wingman
+		if not e.ground and not away and _kick_hit_any(pos, e.half) and not e.boss:   # or into a wingman
 			_hurt(e, 3)
 		# Flying into the jet.
 		var passing: bool = e.path == "raider" and int(e.phase) == 0   # D-650: coming up past us: it is not flown into
-		if not e.ground and not away and not passing and alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \
-				and absf(pos.x - player_x) < float(e.half.x) + PLAYER_BODY.x \
-				and absf(pos.y - player_y) < float(e.half.y) + PLAYER_BODY.y:
-			if not e.boss:
-				_hurt(e, 3)
-			_player_hit(DMG_CRASH)
+		for pl in pilots:
+			cur = pl
+			if not e.ground and not away and not passing and alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \
+					and absf(pos.x - player_x) < float(e.half.x) + PLAYER_BODY.x \
+					and absf(pos.y - player_y) < float(e.half.y) + PLAYER_BODY.y:
+				if not e.boss:
+					_hurt(e, 3)
+				_player_hit(DMG_CRASH)
 		# (D-609: a flight from the side starts further out than that.)
 		var gone: bool = (pos.y > HALF_H + float(e.half.y) + 0.6 and e.path != "raider") or (absf(pos.x) > HALF_W + 3.0 and e.t > 3.0) \
 			or (pos.y < -HALF_H - 4.0 and e.t > 3.0) \
@@ -2084,8 +2365,13 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 	# 2 while it burns, straight down from the boss, which keeps swaying.
 	if int(e.beam) > 0:
 		e.beam_t = float(e.beam_t) - dt
-		if int(e.beam) == 2 and alt > 0.9 and _in_beam(e, mouth, Vector2(player_x, player_y)):
-			_player_hit(DMG_BEAM)
+		if int(e.beam) == 2 and alt > 0.9:
+			var aimed_at := cur
+			for pl in pilots:
+				cur = pl
+				if _in_beam(e, mouth, Vector2(player_x, player_y)):
+					_player_hit(DMG_BEAM)
+			cur = aimed_at
 		if float(e.beam_t) <= 0.0:
 			if int(e.beam) == 1:
 				e.beam = 2
@@ -2308,6 +2594,18 @@ func _launch_rocket(from: Vector2, heading: float) -> void:
 	events.append(["enemy_fire", from, "rocket"])
 
 
+func _kick_hit_any(p: Vector2, half: Vector2) -> bool:
+	var was := cur
+	var hit := false
+	for pl in pilots:
+		cur = pl
+		if _kick_hit(p, half):
+			hit = true
+			break
+	cur = was
+	return hit
+
+
 ## A wingman in the way of something at `p` (half size `half`) is shot down (D-573).
 func _kick_hit(p: Vector2, half: Vector2) -> bool:
 	if god or not alive or alt < 0.9 or roll_t > 0.0 or state != State.PLAY:
@@ -2330,30 +2628,42 @@ func _kick_hit(p: Vector2, half: Vector2) -> bool:
 
 func _move_bullets(dt: float) -> void:
 	var keep: Array = []
-	var can_hit := alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0
+	var was_alive: Array = pilots.map(func(q): return q.alive)
 	for b in bullets:
 		b.pos += b.vel * dt
 		var p: Vector2 = b.pos
 		if p.y > HALF_H + 0.5 or p.y < -HALF_H - 1.0 or absf(p.x) > HALF_W + 0.6:
 			continue
-		if _kick_hit(p, Vector2(float(b.r), float(b.r))):
-			continue
-		# D-659: a rolling jet throws back what reaches it.
-		# D-680: straight back the way it came, twice as fast (it was aimed at
-		# the nearest enemy, at a shot's speed).
-		if alive and roll_t > 0.0 and alt > 0.9 and p.distance_to(Vector2(player_x, player_y)) < ROLL_REFLECT + float(b.r):   # D-691: a big one is caught by its edge
-			shots.append({"id": _id(), "pos": p, "vel": -(b.vel as Vector2) * REFLECT_SPEED, "dmg": REFLECT_DMG * (2 if b.kind == "shell" else 1), "back": true, "of": b.kind})   # D-691: it is still what it was
-			events.append(["reflect", p])
-			continue
-		if can_hit and absf(p.x - player_x) < PLAYER_HIT.x + float(b.r) and absf(p.y - player_y) < PLAYER_HIT.y + float(b.r):
-			_player_hit(DMG_SHELL if b.kind == "shell" else DMG_BULLET)
-			can_hit = false
-			continue
-		keep.append(b)
-	if alive or state == State.OVER:
-		bullets = keep
-	else:
+		var gone := false
+		for pl in pilots:
+			cur = pl
+			if _kick_hit(p, Vector2(float(b.r), float(b.r))):
+				gone = true
+				break
+			# D-659: a rolling jet throws back what reaches it.
+			# D-680: straight back the way it came, twice as fast (it was aimed at
+			# the nearest enemy, at a shot's speed).
+			if alive and roll_t > 0.0 and alt > 0.9 and p.distance_to(Vector2(player_x, player_y)) < ROLL_REFLECT + float(b.r):   # D-691: a big one is caught by its edge
+				shots.append({"id": _id(), "pos": p, "vel": -(b.vel as Vector2) * REFLECT_SPEED, "dmg": REFLECT_DMG * (2 if b.kind == "shell" else 1), "back": true, "of": b.kind, "by": pl.index})   # D-691: it is still what it was
+				events.append(["reflect", p])
+				gone = true
+				break
+			if alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \
+					and absf(p.x - player_x) < PLAYER_HIT.x + float(b.r) and absf(p.y - player_y) < PLAYER_HIT.y + float(b.r):
+				_player_hit(DMG_SHELL if b.kind == "shell" else DMG_BULLET)
+				gone = true
+				break
+		if not gone:
+			keep.append(b)
+	cur = _lead()
+	var lost := false
+	for i in pilots.size():
+		if was_alive[i] and not pilots[i].alive:
+			lost = true
+	if lost and state != State.OVER:
 		bullets.clear()   # a lost jet takes the bullets on screen with it
+	else:
+		bullets = keep
 
 
 ## The jet is hit: `amount` of a shield level goes (more or less by the
@@ -2367,7 +2677,7 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 		var lost := shield_cap
 		shield_cap = mini(shield_cap, int(ceil(shield - 0.0001)))
 		safe_t = HIT_SAFE
-		events.append(["player_hit", Vector2(player_x, player_y), amount, lost - shield_cap])
+		events.append(["player_hit", Vector2(player_x, player_y), amount, lost - shield_cap, cur.index])
 		return
 	shield = 0.0
 	shield_cap = 0
@@ -2382,7 +2692,7 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 	roll_t = 0.0
 	bombs = maxi(bombs, START_BOMBS)
 	medal_chain = 0
-	events.append(["player_dead", Vector2(player_x, player_y)])
+	events.append(["player_dead", Vector2(player_x, player_y), cur.index])
 	for b in bullets:
 		events.append(["bullet_pop", b.pos])
 	bullets.clear()
@@ -2395,20 +2705,32 @@ func land_x() -> float:
 
 
 func _touch_down() -> void:
-	var off := absf(player_x - land_x())
-	landing = "perfect" if off <= LAND_PERFECT else ("good" if off <= LAND_GOOD else ("rough" if off <= DECK_HALF else "miss"))
-	if _waved:
-		landing = "miss"
-	elif landing == "miss":
-		player_x = land_x() + signf(player_x - land_x()) * DECK_HALF * 0.6   # waved round onto the deck
-	tally = {"landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs,
-		"bomb_bonus": bombs * BOMB_BONUS, "kills": stage_kills, "medals": stage_medals}
+	# D-777: two jets: each lands by itself; the better of the two is what counts.
+	var order := ["miss", "rough", "good", "perfect"]
+	var best := -1
+	var bombs_left := 0
+	for pl in pilots:
+		cur = pl
+		if pl.out:
+			continue
+		var off := absf(player_x - land_x())
+		var how := "perfect" if off <= LAND_PERFECT else ("good" if off <= LAND_GOOD else ("rough" if off <= DECK_HALF else "miss"))
+		if _waved:
+			how = "miss"
+		elif how == "miss":
+			player_x = land_x() + signf(player_x - land_x()) * DECK_HALF * 0.6   # waved round onto the deck
+		best = maxi(best, order.find(how))
+		bombs_left += bombs
+		_taxi_x0 = player_x
+		_shield_up()   # D-592: a shield level back for coming home
+	cur = _lead()
+	landing = order[maxi(best, 0)]
+	tally = {"landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs_left,
+		"bomb_bonus": bombs_left * BOMB_BONUS, "kills": stage_kills, "medals": stage_medals}
 	score += int(tally.landing_bonus) + int(tally.bomb_bonus)
 	alt = 0.0
 	speed = 0.0
 	scroll = zone_s - float(ZONE_LAND[zone].y)
-	_taxi_x0 = player_x
-	_shield_up()   # D-592: a shield level back for coming home
 	_set_state(State.LANDED)
 	events.append(["landed", landing, tally])
 	_check_score()
