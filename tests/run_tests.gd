@@ -3450,6 +3450,45 @@ func test_shmup_sim() -> void:
 		dr.step(dt, false, true)
 	check(drone_n >= 6 and shot_by_drones == 0 and float(d0.pos.x) > 0.3,
 		"drones: six come, none shoots, they turn onto the jet (x %.2f)" % float(d0.pos.x))
+	# D-775: the patrol boats (two abreast, fans of three) and the missile truck (rockets).
+	dr.enemies.clear()
+	dr._wave("patrol", 0.0, {})
+	var boats: int = dr.enemies.size()
+	var boat_balls := 0
+	for n in 420:
+		dr.shots.clear()
+		boat_balls += dr.bullets.size()
+		dr.bullets.clear()
+		dr.step(dt, false, true)
+	check(boats == 2 and boat_balls >= 6 and boat_balls % 3 == 0, "patrol boats: two come and fire fans of three (%d, %d)" % [boats, boat_balls])
+	dr.enemies.clear()
+	dr.bullets.clear()
+	dr._wave("sams", 2.0, {})
+	var sam_rockets := 0
+	for n in 420:
+		dr.shots.clear()
+		for ev in dr.events:
+			if str(ev[0]) == "enemy_spawn" and str(ev[2]) == "rocket":
+				sam_rockets += 1
+		dr.step(dt, false, true)
+	check(sam_rockets >= 1, "the missile truck fires rockets at the jet (%d)" % sam_rockets)
+	# D-772: an ace fighter has twice a plain one's hit points; a stinger drone shoots.
+	dr.enemies.clear()
+	dr._wave("v", 0.0, {})
+	var plain_hp: int = dr.enemies[0].hp / (2 if dr.enemies[0].get("elite", false) else 1)
+	dr.enemies.clear()
+	dr._wave("aces", 1.0, {})
+	check(dr.enemies.size() == 3 and int(dr.enemies[0].hp) == plain_hp * 2, "aces: three, twice the hit points (%d, %d)" % [int(dr.enemies[0].hp), plain_hp])
+	dr.enemies.clear()
+	dr.bullets.clear()
+	dr._wave("stingers", 0.0, {})
+	var stings := 0
+	for n in 360:
+		dr.shots.clear()
+		stings += dr.bullets.size()
+		dr.bullets.clear()
+		dr.step(dt, false, true)
+	check(stings >= 5, "stinger drones hover and shoot (%d)" % stings)
 	dr.enemies.clear()
 	dr._wave("raider", 0.0, {})
 	var rd: Dictionary = dr.enemies[0]
