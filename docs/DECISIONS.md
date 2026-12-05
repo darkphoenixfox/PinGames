@@ -6522,3 +6522,19 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **How:** the sim keeps what belongs to one jet in a `Pilot`; its old names (`player_x`, `shield`...) are properties of `cur`, the pilot being worked on, so one-player code and tests are untouched. The view does the same with its jet's nodes (`_use`).
 - **Dev:** `--ss-two` (two players whatever is plugged in; player 2 on the keyboard: A D, W, Q E), `--ss-jet2=lance`, `--ss-auto2`.
 - **Status:** Accepted (rules, colours and panel are proposals)
+
+## D-778: Redline Zero: the director's HUD panel, for one player and two — 2026-12-05
+- **Decision (director):** a picture of the two-player panel as it should look, and its icons used for one player too.
+- **The panel (director, on seeing it):** the metal frame used before, not a plain coloured line, and its ground half see-through. So: the old shield plate's frame (D-621), closed (its left end and its mirror image, `panel_frame.png`), its glass at 50 %, a faint grid on it; for two players a short bar in the player's colour inside its left end. Top row: three shield cells (framed glass, cyan light as full as the level is; red when nearly out; a lost level's frame dark red) and the gun's level as five rising steps, in flames up to it (the top one runs down with its time, D-594). Under it: five bombs (an outline for one not held), the hurricane for each roll in hand (a dark dot otherwise), the spare jets (black where one is gone).
+- **Icons:** cut from the picture (`scripts/tools/prepare_hud_panel.py`); the grid and the colour bar are drawn by the game. The hurricane and the jet are the ones already in the game.
+- **One player:** the same panel, once, bottom left. It replaces the bomb panel, the shield plate and the signs above them (D-618 to D-645), whose slots the new icons do not fit; it also shows the gun's level, which the HUD did not. Sizes: 1.5 times its 430 x 104 on the cabinet, 1.3 for two players, 1.0 for one player on a wide screen so that it stays left of the see-through DMD (D-729). Place and sizes are a proposal.
+- **Supersedes:** D-777's plain panel; the one-player HUD of D-618, D-620, D-621, D-623, D-644 (their pictures stay in the repo, unused).
+- **Status:** Accepted
+
+## D-779: Redline Zero: the jet select screen is the director's picture — 2026-12-05
+- **Decision (director):** replace the fighter select screen with 2D artwork: a picture of the carrier's deck with two jets parked on it.
+- **Change:** the 3D set of D-769 (carrier, two models, its own camera and sky) is gone. The picture (`assets/textures/shmup/hangar.png`, 944 x 1115) fills the field: as high as the TABLE, its sides cut to what the screen shows of the field (it is almost exactly the wide single-screen field's shape). The title, the jet's name, words, bars and hint are as before, over a dark band across the lower deck.
+- **Which is which (proposal):** the dark jet on the left is the Talon (first in the list), the white delta on the right the Lance.
+- **The choice:** four corner marks round the chosen jet (yellow; the player's colour for two) and a soft shade over the other. Nothing moves (pillar 6).
+- **Supersedes:** the set and camera of D-769's hangar.
+- **Status:** Accepted

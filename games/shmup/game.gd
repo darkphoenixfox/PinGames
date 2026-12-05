@@ -4071,48 +4071,40 @@ class Hud extends Control:
 	var pl: Array = []
 	const RADAR := Rect2(30.0, 112.0, 210.0, 210.0)
 
-	# D-618: the bomb count's panel (the director's picture, cut up) and its pips.
-	# D-620: the simpler one: the bomb and a plate of five pips, no words.
-	const BOMB_K := 0.4                        # the picture's size on a 1080 field (D-624: was 0.5)
-	const BOMB_SIZE := Vector2(931, 388)       # the panel, in its own pixels
-	const BOMB_PIPS := Vector2(346, 109)       # its first pip (with its glow)
-	const BOMB_PIP := Vector2(106, 188)        # a pip's size
-	const BOMB_PITCH := 100.0                  # from one to the next
-	var _panel: Texture2D
-	var _pip_on: Texture2D
-	var _pip_off: Texture2D
-	# D-621: the shield's bar: the same plate turned round, three stocks, and
-	# the director's sphere at its right end.
-	const STOCK_PLATE := Vector2(596, 388)     # the plate, in its own pixels
-	const STOCK_AT := Vector2(150, 146)        # its first stock; 122 apart (D-626: smaller, with room round them)
-	const STOCK_SIZE := Vector2(84, 110)
-	# D-623: the sphere sits inside a frame like the bomb's, over the plate's end.
-	const ICON_FRAME := Vector2(336, 320)      # the frame, in its own pixels
-	const ICON_FRAME_AT := Vector2(556, 41)    # where it is, in the plate's pixels
-	const SHIELD_ICON := 110.0                 # the sphere's size on the field (with its glow)
-	const SHIELD_MID := Vector2(724, 201)      # its middle, in the plate's pixels
-	var _icon_frame: Texture2D
+	# D-778: the director's panel: a dark grid edged in the player's colour, and
+	# its icons, cut from the picture (the old bomb panel and shield plate are gone).
+	const PANEL := Vector2(430.0, 104.0)       # drawn 1.3 times this for two players, 1.5 for one (1.0 beside the DMD)
+	var _frame: StyleBoxTexture                # the metal frame of the old shield plate (D-621), closed
+	var _cell_full: Texture2D
+	var _cell_low: Texture2D
+	var _cell_empty: Texture2D
+	var _gun_on: Texture2D
+	var _gun_off: Texture2D
+	var _bomb_on: Texture2D
+	var _bomb_off: Texture2D
 	var _life_icon: Texture2D                  # D-629: the director's toy jet, three-quarter view
-	var _plate: Texture2D
 	var _roll_icon: Texture2D                  # D-644: the director's hurricane
-	var _shield_icon: Texture2D
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
 		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		_panel = load("res://assets/textures/shmup/hud/bomb_panel.png")
-		_pip_on = load("res://assets/textures/shmup/hud/bomb_pip_on.png")
-		_pip_off = load("res://assets/textures/shmup/hud/bomb_pip_off.png")
-		_plate = load("res://assets/textures/shmup/hud/stock_plate.png")
-		_shield_icon = load("res://assets/textures/shmup/hud/shield_icon.png")
-		_icon_frame = load("res://assets/textures/shmup/hud/icon_frame.png")
-		_life_icon = load("res://assets/textures/shmup/hud/life_icon.png")
-		_roll_icon = load("res://assets/textures/shmup/hud/roll_icon.png")
-
-	## Where the bomb panel's top left corner is, on a field 1080 wide and `h` high.
-	static func bomb_at(h: float) -> Vector2:
-		return Vector2(16.0, h - 16.0 - BOMB_SIZE.y * BOMB_K)
+		var dir := "res://assets/textures/shmup/hud/"
+		_frame = StyleBoxTexture.new()
+		_frame.texture = load(dir + "panel_frame.png")
+		_frame.texture_margin_left = 200.0
+		_frame.texture_margin_right = 200.0
+		_frame.texture_margin_top = 100.0
+		_frame.texture_margin_bottom = 100.0
+		_cell_full = load(dir + "cell_full.png")
+		_cell_low = load(dir + "cell_low.png")
+		_cell_empty = load(dir + "cell_empty.png")
+		_gun_on = load(dir + "gun_on.png")
+		_gun_off = load(dir + "gun_off.png")
+		_bomb_on = load(dir + "bomb_on.png")
+		_bomb_off = load(dir + "bomb_off.png")
+		_life_icon = load(dir + "life_icon.png")
+		_roll_icon = load(dir + "roll_icon.png")
 
 	## D-618: a bar like Turbo Run's damage bar (D-492): see-through, a metal
 	## frame of three rims (7 px) and a fill that is not quite solid.
@@ -4143,12 +4135,8 @@ class Hud extends Control:
 		var fw := field_w / k   # D-729: 1080, or the whole field's width
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 		var h := size.y / k
-		var y := h - 70.0
-		if two:
-			for i in pl.size():
-				_draw_pilot(i, fw, h)
-		else:
-			_draw_one(fw, h)
+		for i in pl.size():
+			_draw_pilot(i, fw, h)
 		if fw < 1090.0:   # D-729: the whole field is on screen: no radar
 			_draw_radar()
 		if boss >= 0.0:
@@ -4156,99 +4144,68 @@ class Hud extends Control:
 				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
 
 
-	## One player's: the bombs' panel, the shield's, the spare jets, the rolls.
-	func _draw_one(fw: float, h: float) -> void:
-		# D-618, D-620: the bombs: the panel, and a pip for each.
-		var at := bomb_at(h)
-		draw_texture_rect(_panel, Rect2(at, BOMB_SIZE * BOMB_K), false)
-		for i in max_bombs:
-			draw_texture_rect(_pip_on if i < bombs else _pip_off,
-				Rect2(at + (BOMB_PIPS + Vector2(i * BOMB_PITCH, 0.0)) * BOMB_K, BOMB_PIP * BOMB_K), false)
-		# The shield (D-563, D-621): three stocks on a plate like the bombs',
-		# bottom right, left of its icon. A stock shows how full it is; one
-		# that is lost is dark red. Red when nearly out.
-		var low := shield < Sim.SHIELD_LOW
-		var wide := (ICON_FRAME_AT.x + ICON_FRAME.x) * BOMB_K
-		var p0 := Vector2(fw - 16.0 - wide, h - 16.0 - STOCK_PLATE.y * BOMB_K)
-		draw_texture_rect(_plate, Rect2(p0, STOCK_PLATE * BOMB_K), false)
-		for i in Sim.SHIELD_LEVELS:
-			var r := Rect2(p0 + (STOCK_AT + Vector2(i * 122.0, 0.0)) * BOMB_K, STOCK_SIZE * BOMB_K)
-			var fill := clampf(shield - i, 0.0, 1.0)
-			var lost := i >= shield_cap
-			var col := Color(1.0, 0.16, 0.12) if low else Color(0.42, 0.86, 1.0)
-			if lost:
-				draw_rect(r, Color(0.35, 0.02, 0.02, 0.7))
-			if fill > 0.0:
-				var lit := Rect2(r.position, Vector2(r.size.x * fill, r.size.y))
-				draw_rect(lit.grow(3.0), Color(col, 0.22))   # a little glow
-				draw_rect(lit, Color(col, 0.92))
-				draw_rect(Rect2(lit.position, Vector2(lit.size.x, lit.size.y * 0.42)), Color(1, 1, 1, 0.16))
-			draw_rect(r, Color(0.6, 0.1, 0.1, 0.9) if lost else (Color(0.8, 0.97, 1.0, 0.95) if fill >= 1.0 else Color(0.32, 0.45, 0.52, 0.9)), false, 2.0)
-		draw_texture_rect(_icon_frame, Rect2(p0 + ICON_FRAME_AT * BOMB_K, ICON_FRAME * BOMB_K), false)
-		draw_texture_rect(_shield_icon, Rect2(p0 + SHIELD_MID * BOMB_K - Vector2.ONE * SHIELD_ICON * 0.5, Vector2.ONE * SHIELD_ICON), false)
-		# D-590: the jets in reserve, small, above the shield's bar.
-		for i in spare:
-			var c := Vector2(fw - 60.0 - i * 84.0, h - 16.0 - STOCK_PLATE.y * BOMB_K - 42.0)
-			draw_texture_rect(_life_icon, Rect2(c - Vector2(47, 47), Vector2(100, 100)), false, Color(0, 0, 0, 0.55))   # its shadow
-			draw_texture_rect(_life_icon, Rect2(c - Vector2(50, 50), Vector2(100, 100)), false)
-		# D-644: the barrel roll, above the bombs' panel, level with the jets and
-		# their size: lit when it is ready, dark while it is not (pillar 6).
-		var rc := Vector2(60.0, h - 16.0 - STOCK_PLATE.y * BOMB_K - 42.0)
-		# D-645: 74 px: the picture fills its square, the jets do not fill theirs.
-		var rs := Vector2(74, 74)
-		for ri in roll_max:   # D-661: one sign for each roll that can be held
-			var r_at := rc + Vector2(ri * 80.0, 0.0)
-			if ri < rolls:
-				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5 + Vector2(3, 3), rs), false, Color(0, 0, 0, 0.55))
-				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false)
-			else:
-				draw_texture_rect(_roll_icon, Rect2(r_at - rs * 0.5, rs), false, Color(0.25, 0.25, 0.3, 0.4))
-
-
-	## D-777: two players: a small plain panel each, bottom left and bottom
-	## right, edged in the player's colour. Top row: the shield's three levels
-	## and the gun's level; under it the bombs, the rolls and the spare jets.
-	## Every slot is always there, lit or dark (pillar 6).
+	## D-777, D-778: a player's panel, after the director's picture: bottom left
+	## (and bottom right for player 2), a dark grid edged in the player's colour.
+	## Top row: the shield's three cells and the gun's level; under it the bombs,
+	## the rolls and the spare jets. Every slot is always there, lit or dark (pillar 6).
 	func _draw_pilot(i: int, fw: float, h: float) -> void:
 		var d: Dictionary = pl[i]
-		var w := 430.0
-		var ht := 104.0
-		# (Drawn 1.3 times its own size, from its corner.)
 		var k := size.y / 1920.0
-		var z := 1.3
-		var corner := Vector2(16.0 if i == 0 else fw - 16.0 - w * z, h - 16.0 - ht * z)
-		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + corner * k, 0.0, Vector2(k * z, k * z))
-		var o := Vector2.ZERO
-		var dim := 0.3 if d.out else 1.0
+		# One player on a wide screen: small enough to stay left of the see-through DMD (D-729).
+		var z := 1.3 if two else (1.0 if fw > 1090.0 else 1.5)
+		# (The frame reaches 14 beyond the panel at the sides, 31 above it and 26 below.)
+		var corner := Vector2(8.0 + 14.0 * z if i == 0 else fw - 8.0 - (PANEL.x + 14.0) * z, h - 4.0 - (PANEL.y + 26.0) * z)
+		var base := Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + corner * k
+		var dim := 0.35 if d.out else 1.0
+		var lit := Color(1, 1, 1, dim)
 		var col: Color = d.col
-		draw_rect(Rect2(o, Vector2(w, ht)), Color(0.02, 0.03, 0.07, 0.55 * dim))
-		draw_rect(Rect2(o, Vector2(w, ht)), Color(col, 0.85 * dim), false, 3.0)
-		draw_rect(Rect2(o, Vector2(12.0, ht)), Color(col, 0.9 * dim))
-		var off := Color(0.2, 0.24, 0.32, 0.8 * dim)
+		# The frame, 0.3 of its picture's size; its glass is half see-through.
+		draw_set_transform(base, 0.0, Vector2(k * z * 0.3, k * z * 0.3))
+		draw_style_box(_frame, Rect2(Vector2(-14.0, -31.0) / 0.3, (PANEL + Vector2(28.0, 57.0)) / 0.3))
+		draw_set_transform(base, 0.0, Vector2(k * z, k * z))
+		# A faint grid on the glass, and for two players a bar in the player's colour.
+		var line := Color(0.3, 0.4, 0.6, 0.16)
+		for gx in range(1, 50):
+			draw_line(Vector2(gx * PANEL.x / 50.0, 0.0), Vector2(gx * PANEL.x / 50.0, PANEL.y), line, -1.0)
+		for gy in range(1, 12):
+			draw_line(Vector2(0.0, gy * PANEL.y / 12.0), Vector2(PANEL.x, gy * PANEL.y / 12.0), line, -1.0)
+		if two:
+			draw_rect(Rect2(2.0, 8.0, 8.0, PANEL.y - 16.0), Color(col, 0.9 * dim))
+		# The shield: a cell for each level, as full as it is; red when nearly out,
+		# its frame dark red when the level is lost.
 		var low: bool = float(d.shield) < Sim.SHIELD_LOW
+		var cell := Vector2(60.0, 34.75)
+		var tex := _cell_low if low else _cell_full
 		for sl in Sim.SHIELD_LEVELS:
-			var r := Rect2(o + Vector2(28.0 + sl * 64.0, 12.0), Vector2(56.0, 32.0))
+			var at := Vector2(25.5 + sl * 64.5, 9.0)
+			draw_texture_rect(_cell_empty, Rect2(at, cell), false, Color(0.75, 0.2, 0.2, dim) if sl >= int(d.cap) else lit)
 			var fill := clampf(float(d.shield) - sl, 0.0, 1.0)
-			draw_rect(r, Color(0.35, 0.02, 0.02, 0.7 * dim) if sl >= int(d.cap) else off)
 			if fill > 0.0:
-				draw_rect(Rect2(r.position, Vector2(r.size.x * fill, r.size.y)),
-					Color(Color(1.0, 0.16, 0.12) if low else Color(0.42, 0.86, 1.0), 0.92 * dim))
+				var u := 1.0 if fill >= 1.0 else 0.07 + fill * 0.86   # the glass is 7 % in from each end
+				draw_texture_rect_region(tex, Rect2(at, Vector2(cell.x * u, cell.y)),
+					Rect2(Vector2.ZERO, Vector2(tex.get_width() * u, tex.get_height())), lit)
+		# The gun's level: steps, in flames up to it.
 		for wl in Sim.MAX_WEAPON:
-			var tall := 14.0 + wl * 4.5
-			var c := Color(1.0, 0.25, 0.2, dim) if wl < int(d.weapon) else off
-			if wl == Sim.MAX_WEAPON - 1 and int(d.weapon) >= Sim.MAX_WEAPON:   # D-594: the top level's time, running down
-				c = Color(1.0, 0.85, 0.2, dim)
-				tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
-			draw_rect(Rect2(o + Vector2(236.0 + wl * 19.0, 44.0 - tall), Vector2(14.0, tall)), c)
+			var tall := 14.5 + wl * 4.4
+			var x := 235.0 + wl * 19.25
+			draw_texture_rect(_gun_off, Rect2(x, 44.0 - tall, 15.0, tall), false, lit)
+			if wl < int(d.weapon):
+				if wl == Sim.MAX_WEAPON - 1:   # D-594: the top level's time, running down
+					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
+				draw_texture_rect(_gun_on, Rect2(x, 44.0 - tall, 15.0, tall), false, lit)
 		for bi in max_bombs:
-			draw_circle(o + Vector2(40.0 + bi * 27.0, 74.0), 10.0, Color(1.0, 0.55, 0.1, dim) if bi < int(d.bombs) else off)
-		var rs := Vector2(34, 34)
+			draw_texture_rect(_bomb_on if bi < int(d.bombs) else _bomb_off, Rect2(32.0 + bi * 29.0, 50.0, 22.0, 44.5), false, lit)
+		# The rolls: the hurricane for each in hand, a dark dot for each that is not.
 		for ri in int(d.roll_max):
-			draw_texture_rect(_roll_icon, Rect2(o + Vector2(184.0 + ri * 38.0, 57.0), rs), false,
-				Color(1, 1, 1, dim) if ri < int(d.rolls) else Color(0.25, 0.25, 0.3, 0.4 * dim))
+			var c := Vector2(201.0 + ri * 29.0, 74.0)
+			if ri < int(d.rolls):
+				draw_texture_rect(_roll_icon, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false, lit)
+			else:
+				draw_circle(c, 10.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
+		# The spare jets: black where one is gone.
 		for ji in Sim.LIVES_MAX - 1:
-			draw_texture_rect(_life_icon, Rect2(o + Vector2(306.0 + ji * 28.0, 52.0), Vector2(44, 44)), false,
-				Color(1, 1, 1, dim) if ji < int(d.spare) else Color(0.25, 0.25, 0.3, 0.35 * dim))
+			draw_texture_rect(_life_icon, Rect2(312.0 + ji * 25.0, 54.0, 38.0, 38.0), false,
+				lit if ji < int(d.spare) else Color(0, 0, 0, 0.8 * dim))
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 
 
@@ -4344,11 +4301,10 @@ func _refresh_status(delta: float) -> void:
 	_hud.shield_cap = sim.shield_cap
 	_hud.two = _two and sim.pilots.size() > 1
 	_hud.pl.clear()
-	if _hud.two:
-		for q in sim.pilots:
-			_hud.pl.append({"shield": q.shield, "cap": q.shield_cap, "bombs": q.bombs, "rolls": q.rolls if q.alive else 0,
-				"roll_max": sim.roll_max(), "weapon": q.weapon, "weapon_t": q.weapon_t, "out": q.out,
-				"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
+	for q in sim.pilots:   # D-778: one panel a player, for one player too
+		_hud.pl.append({"shield": q.shield, "cap": q.shield_cap, "bombs": q.bombs, "rolls": q.rolls if q.alive else 0,
+			"roll_max": sim.roll_max(), "weapon": q.weapon, "weapon_t": q.weapon_t, "out": q.out,
+			"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
 	_hud.boss = float(sim.boss.hp) / float(sim.boss.max_hp) if not sim.boss.is_empty() else -1.0
 	_hud.view_x = sim.view_x
@@ -4359,6 +4315,7 @@ func _refresh_status(delta: float) -> void:
 	if absf(over - _hud.top) > 0.5:
 		_hud.top = over
 		_score_label.position.y = 100.0 + over
+	_fit_hangar()
 	_score_label.position.x = 360.0 + (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5   # D-729: at the field's right edge
 	if is_instance_valid(_ticker):
 		_ticker.position.y = 2.0 + over
@@ -4644,89 +4601,92 @@ func _launch_game(kind: String) -> void:
 
 
 # --- the hangar: choosing a jet (D-769) ------------------------------------------------
-## Both jets stand side by side on the carrier's deck, noses to the camera,
-## the deck running away behind them. A set of its own, far above the field
-## (the game's camera never sees it), with its own camera.
-const HANGAR_AT := Vector3(0.0, 400.0, 0.0)
-const HANGAR_JET_X := 0.64          # each jet, from the middle (the carrier's units)
-const HANGAR_CAM := Vector3(0.0, 1.45, -2.1)   # ahead of them, a little above the deck
-const HANGAR_LOOK := Vector3(0.0, 0.9, 1.0)
-const HANGAR_FOV := 86.0
-const HANGAR_SHADE := Color(0.0, 0.01, 0.04, 0.8)   # over the jet not chosen
-var _hangar: Node3D
-var _hangar_cam: Camera3D
-var _hangar_jets: Array = []      # [node, its shade's material]
+## D-779: the director's picture of the carrier's deck, the two jets parked on
+## it (the Eagle on the left, the Lance on the right). It fills the field; the
+## chosen jet is framed and the other one is in shade.
+const HANGAR_ART := "res://assets/textures/shmup/hangar.png"
+const HANGAR_ART_SIZE := Vector2(944, 1115)
+const HANGAR_ART_K := 1920.0 / 1115.0      # the picture as high as the TABLE (1080 x 1920 units)
+const HANGAR_JET_BOX := [Rect2(186, 458, 262, 152), Rect2(496, 508, 258, 116)]   # each jet, in the picture's pixels
+var _hangar_clip: Control          # the field's slice: the picture shows inside it only
+var _hangar_marks: Control
+var _hangar_shade: TextureRect
 var _hangar_ui: Control
 var _hangar_index := 0
 var _hangar_name: Label
 var _hangar_info: Label
 var _hangar_bars: Array = []      # of rows of ColorRects
 var _env: Environment
-var _sky_env: Environment
 
 
-func _build_hangar() -> void:
-	_hangar = Node3D.new()
-	_hangar.position = HANGAR_AT
-	_root.add_child(_hangar)
-	var ship := _model("carrier")
-	_hangar.add_child(ship)
-	var sea := MeshInstance3D.new()
-	var plane := PlaneMesh.new()
-	plane.size = Vector2(900, 900)
-	sea.mesh = plane
-	var sm := StandardMaterial3D.new()
-	sm.albedo_color = Color(0.02, 0.16, 0.36)
-	sm.roughness = 0.25
-	sm.metallic = 0.2
-	sea.material_override = sm
-	sea.position = Vector3(0, -0.6, 0)
-	_hangar.add_child(sea)
-	for i in Sim.JET_ORDER.size():
-		var j := _jet_node(Sim.JET_ORDER[i])
-		var low := 0.0
-		for c in j.find_children("*", "MeshInstance3D", true, false):
-			var mi := c as MeshInstance3D
-			if mi.mesh != null:
-				low = minf(low, (mi.transform * mi.mesh.get_aabb()).position.y)
-		# (The camera looks aft: +x is on its left.)
-		j.position = Vector3((1 - i * 2) * HANGAR_JET_X, float(DECK_Y["carrier"]) - low, 0.0)
-		ship.add_child(j)
-		var shade := StandardMaterial3D.new()
-		shade.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		shade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		shade.albedo_color = HANGAR_SHADE
-		_hangar_jets.append([j, shade])
-	_hangar_cam = Camera3D.new()
-	_hangar_cam.fov = HANGAR_FOV
-	_hangar.add_child(_hangar_cam)
-	_hangar_cam.look_at_from_position(HANGAR_AT + HANGAR_CAM, HANGAR_AT + HANGAR_LOOK, Vector3.UP)
-	# A sky for it (the field has none: it is seen from above).
-	_sky_env = _env.duplicate()
-	var sky := Sky.new()
-	var psm := ProceduralSkyMaterial.new()
-	psm.sky_top_color = Color(0.1, 0.32, 0.68)
-	psm.sky_horizon_color = Color(0.62, 0.78, 0.92)
-	psm.ground_bottom_color = Color(0.02, 0.12, 0.3)
-	psm.ground_horizon_color = Color(0.5, 0.68, 0.86)
-	sky.sky_material = psm
-	_sky_env.background_mode = Environment.BG_SKY
-	_sky_env.sky = sky
-	_sky_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+## A jet's place in the picture, in the TABLE's 1080 x 1920 units.
+func _hangar_box(i: int) -> Rect2:
+	var r: Rect2 = HANGAR_JET_BOX[i]
+	return Rect2(Vector2(540.0 + (r.position.x - HANGAR_ART_SIZE.x * 0.5) * HANGAR_ART_K, r.position.y * HANGAR_ART_K), r.size * HANGAR_ART_K)
+
+
+## The picture's slice is the field's: as wide as the screen shows of it.
+func _fit_hangar() -> void:
+	if not is_instance_valid(_hangar_clip):
+		return
+	var w := _hud.field_w / maxf(_ui.scale.x, 0.001)
+	_hangar_clip.position = Vector2(540.0 - w * 0.5, 0.0)
+	_hangar_clip.size = Vector2(w, 1920.0)
+	(_hangar_clip.get_child(0) as Control).position.x = w * 0.5 - HANGAR_ART_SIZE.x * HANGAR_ART_K * 0.5
+
+
+func _draw_hangar_marks() -> void:
+	# Four corners round the chosen jet, in the player's colour for two.
+	var r := _hangar_box(_hangar_index).grow(14.0)
+	var col: Color = P_COLOURS[_hangar_player] if _two else Color(1.0, 0.8, 0.2)
+	var n := 46.0
+	for c in [[r.position, Vector2(1, 1)], [Vector2(r.end.x, r.position.y), Vector2(-1, 1)],
+			[r.end, Vector2(-1, -1)], [Vector2(r.position.x, r.end.y), Vector2(1, -1)]]:
+		var at: Vector2 = c[0]
+		var d: Vector2 = c[1]
+		for pass_i in 2:   # a dark line under a bright one
+			var cl := Color(0, 0, 0, 0.7) if pass_i == 0 else col
+			var wd := 12.0 if pass_i == 0 else 6.0
+			_hangar_marks.draw_line(at - Vector2(d.x * wd * 0.5, 0), at + Vector2(d.x * n, 0), cl, wd)
+			_hangar_marks.draw_line(at - Vector2(0, d.y * wd * 0.5), at + Vector2(0, d.y * n), cl, wd)
 
 
 func _enter_hangar() -> void:
 	_phase = "hangar"
 	_phase_t = 0.0
 	_sfx("ss_confirm")
-	if _hangar == null:
-		_build_hangar()
-	_hangar.visible = true
-	_hangar_cam.current = true
-	_world_env.environment = _sky_env
 	_hangar_index = maxi(0, Sim.JET_ORDER.find(str(Config.get_value("shmup", "jet", "eagle"))))
 	_hangar_ui = Control.new()
 	_hangar_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_hangar_clip = Control.new()
+	_hangar_clip.clip_contents = true
+	var art := TextureRect.new()
+	art.texture = load(HANGAR_ART)
+	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	art.stretch_mode = TextureRect.STRETCH_SCALE
+	art.size = HANGAR_ART_SIZE * HANGAR_ART_K
+	_hangar_clip.add_child(art)
+	_hangar_ui.add_child(_hangar_clip)
+	_fit_hangar()
+	# The jet not chosen stands in shade: a soft dark patch over it.
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	grad.colors = PackedColorArray([Color(0.0, 0.01, 0.05, 0.82), Color(0.0, 0.01, 0.05, 0.74), Color(0.0, 0.01, 0.05, 0.0)])
+	var blot := GradientTexture2D.new()
+	blot.gradient = grad
+	blot.fill = GradientTexture2D.FILL_RADIAL
+	blot.fill_from = Vector2(0.5, 0.5)
+	blot.fill_to = Vector2(1.0, 0.5)
+	blot.width = 128
+	blot.height = 128
+	_hangar_shade = TextureRect.new()
+	_hangar_shade.texture = blot
+	_hangar_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hangar_shade.stretch_mode = TextureRect.STRETCH_SCALE
+	_hangar_ui.add_child(_hangar_shade)
+	_hangar_marks = Control.new()
+	_hangar_marks.draw.connect(_draw_hangar_marks)
+	_hangar_ui.add_child(_hangar_marks)
 	var top := UI.vstack(20)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	top.offset_top = 150
@@ -4739,7 +4699,7 @@ func _enter_hangar() -> void:
 	panel.color = Color(0.0, 0.02, 0.08, 0.62)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	panel.offset_top = -800
-	_hangar_ui.add_child(panel)
+	_hangar_clip.add_child(panel)
 	var low := UI.vstack(26)
 	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	# (Clear of the bottom 220: the single-screen layout shows the DMD's words there.)
@@ -4777,10 +4737,11 @@ func _enter_hangar() -> void:
 
 func _refresh_hangar() -> void:
 	var kind: String = Sim.JET_ORDER[_hangar_index]
-	for i in _hangar_jets.size():
-		# The choice shows by brightness only: nothing moves (pillar 6).
-		for c in (_hangar_jets[i][0] as Node3D).find_children("*", "MeshInstance3D", true, false):
-			(c as MeshInstance3D).material_overlay = null if i == _hangar_index else _hangar_jets[i][1]
+	# The choice shows by brightness and a frame only: nothing moves (pillar 6).
+	var other := _hangar_box(1 - _hangar_index).grow_individual(70.0, 60.0, 70.0, 60.0)
+	_hangar_shade.position = other.position
+	_hangar_shade.size = other.size
+	_hangar_marks.queue_redraw()
 	_hangar_name.text = tr(JET_NAMES[kind])
 	_hangar_who.text = tr("SS_PLAYER_%d" % (_hangar_player + 1)) if _two else ""
 	_hangar_who.modulate = P_COLOURS[_hangar_player]
@@ -4806,10 +4767,6 @@ func _move_hangar(step: int) -> void:
 func _leave_hangar() -> void:
 	if is_instance_valid(_hangar_ui):
 		_hangar_ui.queue_free()
-	if _hangar != null:
-		_hangar.visible = false
-	_cam.current = true
-	_world_env.environment = _env
 
 
 func _confirm_hangar() -> void:
