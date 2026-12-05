@@ -54,7 +54,7 @@ const DIM := Color(0.35, 0.35, 0.4)
 const DARK := Color(0.12, 0.12, 0.16)
 const SMOKE := Color(0.3, 0.3, 0.33)
 
-const BOSS_SPRITE := {"battleship": "battleship", "fortress": "fortress", "desert_tank": "desert_tank", "mecha_tank": "mecha_tank", "hovertank": "hovertank", "flying_wing": "wing", "heli_boss": "heli_boss", "citadel": "hovertank"}
+const BOSS_SPRITE := {"battleship": "battleship", "fortress": "fortress", "desert_tank": "desert_tank", "mecha_tank": "mecha_tank", "hovertank": "hovertank", "flying_wing": "wing", "heli_boss": "heli_boss", "citadel": "citadel"}
 const GROUND_BOSSES := ["fortress", "desert_tank", "mecha_tank", "hovertank"]   # D-718 (the hovertank was drawn in the air)
 const KILL_SPRITE := {"bomber": "bomber", "gunboat": "gunboat", "raider": "raider_side", "tank": "tank",
 	"artillery": "gun", "heli": "heli"}
@@ -63,6 +63,7 @@ const LAND_SPRITE := {"desert": "palm", "jungle": "palm", "forest": "pine", "cit
 const LAND_COLOUR := {"desert": Color("c9a05a"), "jungle": Color("2f8f3a"), "forest": Color("3d7a2e"),
 	"city": Color("6a6a70"), "snow": Color("dfe8f5"), "metro": Color("55585f")}
 
+var jet := "hero"   # D-775: the sprite of the jet being flown ("hero", "lance"); its top view is that + "_top"
 var _dots := {}   # name -> {w, h, x: PackedInt32Array, y: PackedInt32Array, c: PackedColorArray, deck: int}
 
 
@@ -269,12 +270,21 @@ func _zone(p, t: float, x: float, carrier: bool, land: String) -> int:
 	return 26
 
 
+## D-775: the middle row of the jet's side sprite (where `_rot` turns it), and
+## its nozzle from there (and from the sprite's middle column, 15).
+const JET_NOZZLE := {"hero": Vector2(-13.5, 1.5), "lance": Vector2(-14.5, 0.0)}
+
+
+func _jet_mid() -> float:
+	return _h(jet) * 0.5
+
+
 # --- scenes -------------------------------------------------------------------------
 ## Stage start: the jet runs down the deck (or the runway) and climbs away.
 func takeoff(p, t: float, title: String, sub: String, carrier: bool, land: String) -> void:
 	var slide := maxf(0.0, t - 1.25) * 95.0   # the scene falls behind once it is off
 	var deck := _zone(p, t, 4.0 - slide, carrier, land)
-	var hy := float(deck - _h("hero"))
+	var hy := float(deck - _h(jet))
 	var run := clampf(t / 1.25, 0.0, 1.0)
 	var x := 8.0 + 34.0 * run * run
 	var y := hy
@@ -284,16 +294,18 @@ func takeoff(p, t: float, title: String, sub: String, carrier: bool, land: Strin
 		x += k * 26.0
 		y = maxf(9.0, hy - 15.0 * (1.0 - pow(1.0 - minf(k / 1.2, 1.0), 2.0)))
 		climb = -0.22 * minf(k * 3.0, 1.0)
-		_rot(p, "hero", x + 15.0, y + 4.0, climb)
+		_rot(p, jet, x + 15.0, y + _jet_mid(), climb)
 	else:
-		_spr(p, "hero", x, y)
+		_spr(p, jet, x, y)
 		if t > 0.2:   # deck smoke behind it
 			for i in 5:
 				p.dot(x - 8 - i * 3 - fmod(t * 30.0, 3.0), y + 6 - (i % 2), SMOKE)
 	if t > 0.15:
 		# D-765: from its nozzle (the sprite's (1, 5), 13.5 and 1.5 from where
 		# `_rot` turns it), turned with it, straight out behind it.
-		var nz := Vector2(-13.5, 1.5).rotated(climb) + Vector2(x + 15.0, y + 4.0) if t > 1.25 else Vector2(x + 1.0, y + 5.0)
+		# D-775: each jet's own (`JET_NOZZLE`).
+		var off: Vector2 = JET_NOZZLE[jet]
+		var nz := off.rotated(climb) + Vector2(x + 15.0, y + _jet_mid()) if t > 1.25 else Vector2(x + 15.0 + off.x - 0.5, y + _jet_mid() + off.y - 0.5)
 		_flame(p, nz.x, nz.y, t, 5.0 + 6.0 * run, climb)
 	if t < 2.2 or _blink(t, 0.2):
 		p.text_center(title, 1, 1, YELLOW)
@@ -341,14 +353,14 @@ func pickup(p, t: float, kind: String, text: String, col: Color) -> void:
 				if _blink(t, 0.14):
 					p.ring(jx + 14.0, jy + 11.0, 8.0, col, 0.5)
 			_:   # a spare jet
-				_spr(p, "hero", jx + 8.0, jy - 10.0, false, col, 0.5 if _blink(t, 0.14) else 0.0)
+				_spr(p, jet, jx + 8.0, jy - 10.0, false, col, 0.5 if _blink(t, 0.14) else 0.0)
 	else:   # the capsule, turning, with its letter
 		var cx := lerpf(124.0, jx + 30.0, pow(t / 0.45, 0.8))
 		var cy := jy + 4.0 + sin(t * 14.0) * 2.0
 		p.disc(cx, cy, 5.0, col.darkened(0.45))
 		p.ring(cx, cy, 5.0, col)
 		p.text(kind, cx - 2, cy - 3, 1, WHITE)
-	_spr(p, "hero", jx, jy, false, WHITE, 0.8 if (got and t < 0.6) else 0.0)
+	_spr(p, jet, jx, jy, false, WHITE, 0.8 if (got and t < 0.6) else 0.0)
 	_flame(p, jx, jy + 4.0, t, 6.0)
 	if got:
 		var r := (t - 0.45) * 60.0
@@ -381,7 +393,7 @@ func bomb(p, t: float, title: String) -> void:
 	var x := lerpf(24.0, 78.0, k)
 	var y := lerpf(22.0, 4.0, 1.0 - pow(1.0 - k, 2.0))
 	var ang := -0.75 * minf(k * 3.0, 1.0)
-	_rot(p, "hero", x, y, ang)
+	_rot(p, jet, x, y, ang)
 	for i in 12:   # the burner, along its tail
 		var d := 16.0 + i
 		p.dot(x - cos(ang) * d, y - sin(ang) * d, WHITE if i < 3 else (CYAN if i < 7 else BLUE))
@@ -440,7 +452,7 @@ func hit(p, t: float) -> void:
 	_speed(p, t, 5)
 	var jx := 44.0 + roundf(sin(t * 70.0) * 2.0)
 	var jy := 12.0 + roundf(cos(t * 55.0))
-	_spr(p, "hero", jx, jy, false, WHITE, 0.9 if t < 0.12 else 0.0)
+	_spr(p, jet, jx, jy, false, WHITE, 0.9 if t < 0.12 else 0.0)
 	_flame(p, jx, jy + 4.0, t, 6.0)
 	for i in 14:
 		var a := TAU * _rand(i)
@@ -470,7 +482,7 @@ func shield_lost(p, t: float, title: String) -> void:
 			p.dot(jx + 15.0 + cos(a) * d, jy + 4.0 + sin(a) * d * 0.45 + broke * broke * 12.0, c)
 			p.dot(jx + 16.0 + cos(a) * d, jy + 4.0 + sin(a) * d * 0.45 + broke * broke * 12.0, c.darkened(0.4))
 		_burst(p, jx + 30.0, jy + 4.0, broke * 2.2, 8.0)
-	_spr(p, "hero", jx, jy, false, RED, 0.7 if (broke > 0.0 and broke < 0.5 and _blink(t, 0.1)) else 0.0)
+	_spr(p, jet, jx, jy, false, RED, 0.7 if (broke > 0.0 and broke < 0.5 and _blink(t, 0.1)) else 0.0)
 	_flame(p, jx, jy + 4.0, t, 6.0)
 	if broke > 0.0:
 		for i in int(minf(broke * 30.0, 16.0)):   # it trails smoke now
@@ -498,7 +510,7 @@ func dead(p, t: float, title: String, over_sea: bool) -> void:
 			p.dot(sx - 6 + _rand(i) * 3.0, sy + _rand(i + 3.0) * 3.0, ORANGE if i < 4 else (SMOKE if i % 2 else DIM))
 			if i < 7:
 				p.dot(sx - 4, sy + 1, YELLOW if i < 3 else RED)
-		_rot(p, "hero", x, y, fall * fall * 7.5 + 0.3 * fall, RED, 0.5 if _blink(t, 0.12) else 0.0)
+		_rot(p, jet, x, y, fall * fall * 7.5 + 0.3 * fall, RED, 0.5 if _blink(t, 0.12) else 0.0)
 		_burst(p, 46.0, 9.0, t / 0.45, 8.0)
 	else:
 		var k := (t - 1.5) / 0.9
@@ -518,7 +530,7 @@ func weapon_down(p, t: float, title: String, level: int, top: int) -> void:
 	_speed(p, t, 5)
 	var jx := 8.0
 	var jy := 6.0
-	_spr(p, "hero", jx, jy)
+	_spr(p, jet, jx, jy)
 	_flame(p, jx, jy + 4.0, t, 5.0)
 	var streams := 3 if t < 0.45 else 1
 	for i in streams:
@@ -545,7 +557,7 @@ func shield_up(p, t: float, title: String) -> void:
 	_clouds(p, t, 30.0)
 	var jx := 14.0
 	var jy := 8.0
-	_spr(p, "hero", jx, jy, false, GREEN, 0.5 if (t > 0.8 and t < 1.1) else 0.0)
+	_spr(p, jet, jx, jy, false, GREEN, 0.5 if (t > 0.8 and t < 1.1) else 0.0)
 	_flame(p, jx, jy + 4.0, t, 6.0)
 	var shut := minf(t / 0.8, 1.0)
 	for i in 48:
@@ -638,7 +650,7 @@ func boss_dead(p, t: float, title: String, kind: String) -> void:
 	_burst(p, 64.0, 20.0, (t - 1.9) / 0.9, 22.0)
 	if t > 2.3:
 		var jet_x := (t - 2.3) * 150.0 - 34.0   # the jet goes over
-		_spr(p, "hero", jet_x, 20)
+		_spr(p, jet, jet_x, 20)
 		_flame(p, jet_x, 24.0, t, 9.0)
 		_title(p, title, 5, t, GREEN)
 
@@ -654,7 +666,7 @@ func approach(p, t: float, title: String, carrier: bool, land: String) -> void:
 		var f := i / 12.0
 		if (i + int(t * 10.0)) % 3 != 0:
 			p.dot(lerpf(jx + 32.0, zx + 6.0, f), lerpf(jy + 6.0, deck - 1.0, f), GREEN)
-	_rot(p, "hero", jx + 15.0, jy + 4.0, 0.1)
+	_rot(p, jet, jx + 15.0, jy + _jet_mid(), 0.1)
 	p.dot(jx + 10, jy + 9, WHITE)   # wheels down
 	p.dot(jx + 22, jy + 9, WHITE)
 	_flame(p, jx, jy + 3.0, t, 3.0)
@@ -670,7 +682,7 @@ func approach(p, t: float, title: String, carrier: bool, land: String) -> void:
 func landed(p, t: float, title: String, rating: String, carrier: bool, land: String) -> void:
 	var zx := 30.0
 	var deck := _zone(p, t, zx, carrier, land)
-	var hy := float(deck - _h("hero"))
+	var hy := float(deck - _h(jet))
 	var k := clampf(t / 1.5, 0.0, 1.0)
 	var ease := 1.0 - pow(1.0 - k, 3.0)
 	var col := GREEN
@@ -679,7 +691,7 @@ func landed(p, t: float, title: String, rating: String, carrier: bool, land: Str
 			col = RED
 			var x := -30.0 + t * 85.0
 			var y := hy - 4.0 - maxf(0.0, t - 0.7) * 14.0
-			_rot(p, "hero", x + 15.0, y + 4.0, -0.3 * clampf((t - 0.5) * 3.0, 0.0, 1.0))
+			_rot(p, jet, x + 15.0, y + _jet_mid(), -0.3 * clampf((t - 0.5) * 3.0, 0.0, 1.0))
 			_flame(p, x, y + 5.0, t, 10.0)
 			for i in 4:   # the wave-off lights
 				p.dot(zx + 3 + i * 3, deck - 1, RED if _blink(t, 0.16) else DARK)
@@ -687,7 +699,7 @@ func landed(p, t: float, title: String, rating: String, carrier: bool, land: Str
 			col = ORANGE
 			var x2 := lerpf(-30.0, zx + 22.0, ease)
 			var bounce := absf(sin(k * PI * 3.0)) * 6.0 * (1.0 - k)
-			_rot(p, "hero", x2 + 15.0, hy + 4.0 - bounce, 0.12 * sin(k * 20.0) * (1.0 - k))
+			_rot(p, jet, x2 + 15.0, hy + _jet_mid() - bounce, 0.12 * sin(k * 20.0) * (1.0 - k))
 			for i in int(k * 12.0):   # its tyres smoke
 				p.dot(x2 - i * 2.5 + _rand(i) * 2.0, deck - 1 - _rand(i + 3.0) * 3.0 - (t * 4.0 if k >= 1.0 else 0.0), SMOKE)
 			if k < 1.0 and bounce < 1.0:
@@ -696,7 +708,7 @@ func landed(p, t: float, title: String, rating: String, carrier: bool, land: Str
 		_:
 			var stop := zx + (8.0 if rating == "perfect" else 20.0)
 			var x3 := lerpf(-30.0, stop, ease)
-			_spr(p, "hero", x3, hy)
+			_spr(p, jet, x3, hy)
 			if rating == "perfect":
 				p.line(x3 + 2, hy + 7, zx + 6, deck, WHITE)   # the wire
 				p.block(zx + 4, deck, 5, 1, YELLOW)
@@ -723,7 +735,7 @@ func game_over(p, t: float, title: String, score: String) -> void:
 	p.disc(6, 22, 4, Color(0.9, 0.9, 0.75))   # the moon
 	p.disc(4, 21, 3.2, Color(0, 0, 0))
 	var bob := roundf(sin(t * 2.2))
-	_rot(p, "hero", 40.0, 27.0 + bob, 0.5)
+	_rot(p, jet, 40.0, 27.0 + bob, 0.5)
 	for i in 16:   # it burns
 		var sy := 24.0 + bob - i * 1.5
 		p.dot(38.0 + sin(i * 0.8 + t * 3.0) * (1.0 + i * 0.25), sy, (YELLOW if i < 2 else ORANGE) if i < 4 else (SMOKE if i % 2 else DIM))
@@ -751,7 +763,7 @@ func roll(p, t: float, title: String) -> void:
 		p.block(8 + _rand(i) * 46.0, y, 1, 4, DARK)
 	var k := t / DURATIONS.roll
 	var cx := 30.0 + sin(k * PI) * 10.0
-	_spr(p, "hero_top", cx - 7.0, 7, false, WHITE, 0.0, 999, cos(k * TAU))
+	_spr(p, jet + "_top", cx - 7.0, 7, false, WHITE, 0.0, 999, cos(k * TAU))
 	for i in 3:   # red lightning
 		var x := cx - 12.0 + i * 12.0 + _rand(i + floorf(t * 20.0)) * 4.0
 		var y2 := 4.0
@@ -783,7 +795,7 @@ func beam(p, t: float, title: String, kind: String) -> void:
 			var d := 26.0 * (1.0 - fposmod(t * 2.0 + _rand(i + 3.0), 1.0))
 			p.dot(mx + cos(a) * d - d * 0.5, my + sin(a) * d * 0.6, hot if i % 2 else WHITE)
 		p.disc(mx, my, 1.0 + t * 4.0, WHITE if _blink(t, 0.08) else hot)
-		_spr(p, "hero", 6, 12)
+		_spr(p, jet, 6, 12)
 		_flame(p, 6, 16.0, t, 5.0)
 	else:
 		var k := t - 0.85
@@ -793,7 +805,7 @@ func beam(p, t: float, title: String, kind: String) -> void:
 			p.block(0, my + dy, mx, 1, c)
 		p.disc(mx, my, thick + 2.0, WHITE)
 		var up := minf(k * 5.0, 1.0)   # the jet rolls up out of it
-		_rot(p, "hero", 21.0, 16.0 - up * 11.0, -k * TAU * 1.5 if k < 0.67 else 0.0)
+		_rot(p, jet, 21.0, 16.0 - up * 11.0, -k * TAU * 1.5 if k < 0.67 else 0.0)
 		_title(p, title, 24, t, hot)
 
 
@@ -815,7 +827,7 @@ func wingman_lost(p, t: float, title: String) -> void:
 ## A whole flight shot down: they go one after the other, and what they carried falls out.
 func flight_down(p, t: float, title: String) -> void:
 	_speed(p, t, 6)
-	_spr(p, "hero", 2, 20)
+	_spr(p, jet, 2, 20)
 	_flame(p, 2, 24.0, t, 5.0)
 	for i in 4:
 		var bx := 46.0 + i * 20.0

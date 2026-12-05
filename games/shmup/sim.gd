@@ -199,6 +199,10 @@ const KINDS := {
 	# D-650: a mid-level enemy: it comes up from behind us, nose north, and its two body turrets fire back.
 	# D-698: the desert tank's rocket: fired and forgotten, it flies straight; it can be shot down.
 	"rocket": {"hp": 2, "half": Vector2(0.14, 0.3), "score": 100, "ground": false, "medals": 0},
+	# D-775: a fast patrol boat (it runs with us, weaving, and fires fans of three) and a missile
+	# truck (it stands, and fires rockets at the jet, which can be shot down).
+	"patrol": {"hp": 12, "half": Vector2(0.36, 1.0), "score": 800, "ground": true, "medals": 1},
+	"sam": {"hp": 10, "half": Vector2(0.34, 0.62), "score": 700, "ground": true, "medals": 1},
 	"raider": {"hp": 34, "half": Vector2(0.62, 1.3), "score": 1500, "ground": false, "medals": 2},
 }
 ## D-772: other kinds of the ordinary enemies, in their own colours (the
@@ -216,18 +220,24 @@ const SKINS := {
 ## "cross" two corkscrew lines at once, one from each side, "wall" a row of
 ## drones straight down the screen with a gap to fly through.
 const EXTRA_WAVES := [
-	[[20.3, "wall", 0.0, {}], [46.5, "cross", 1.0, {}]],
-	[[19.8, "aces", 1.0, {}], [31.0, "wall", 0.0, {}], [40.5, "heavies", -1.5, {}], [51.5, "stingers", 0.0, {}]],
-	[[16.5, "stingers", 1.0, {}], [30.0, "aces", -1.0, {}], [36.5, "heavies", 1.5, {}], [49.5, "cross", 1.0, {}], [54.0, "gunships", 0.0, {}]],
-	[[8.0, "aces", -1.0, {}], [19.5, "wall", 0.0, {}], [33.0, "gunships", 1.0, {}], [41.5, "stingers", -1.0, {}], [48.0, "heavies", 0.0, {}], [63.0, "cross", 1.0, {}]],
+	[[16.0, "patrol", 1.5, {}], [20.3, "wall", 0.0, {}], [30.5, "patrol", -1.5, {}], [46.5, "cross", 1.0, {}], [51.5, "patrol", 0.0, {}]],
+	[[19.8, "aces", 1.0, {}], [31.0, "wall", 0.0, {}], [40.5, "heavies", -1.5, {}], [51.5, "stingers", 0.0, {}],
+		[17.0, "sams", 2.6, {}], [37.5, "sams", -2.6, {}]],
+	[[16.5, "stingers", 1.0, {}], [30.0, "aces", -1.0, {}], [36.5, "heavies", 1.5, {}], [49.5, "cross", 1.0, {}], [54.0, "gunships", 0.0, {}],
+		[13.5, "sams", 2.4, {}], [46.5, "sams", -2.4, {}]],
+	[[8.0, "aces", -1.0, {}], [19.5, "wall", 0.0, {}], [33.0, "gunships", 1.0, {}], [41.5, "stingers", -1.0, {}], [48.0, "heavies", 0.0, {}], [63.0, "cross", 1.0, {}],
+		[15.0, "sams", 2.2, {}], [38.5, "sams", -2.2, {}], [58.5, "sams", 2.2, {}]],
 	[[8.0, "stingers", 0.0, {}], [17.5, "heavies", 1.5, {}], [28.5, "aces", 1.0, {}], [33.0, "gunships", -1.0, {}], [47.5, "wall", 0.0, {}],
-		[56.5, "cross", 1.0, {}], [65.5, "aces", -1.0, {}]],
+		[56.5, "cross", 1.0, {}], [65.5, "aces", -1.0, {}], [12.5, "sams", 0.0, {}], [38.0, "sams", -2.5, {}], [50.5, "sams", -1.0, {}]],
 	[[5.0, "aces", 1.0, {}], [15.0, "wall", 0.0, {}], [24.5, "gunships", 0.0, {}], [30.5, "heavies", -1.5, {}], [41.5, "stingers", 1.0, {}],
-		[49.0, "cross", 1.0, {}], [56.5, "aces", -1.0, {}], [61.0, "heavies", 1.5, {}]],
+		[49.0, "cross", 1.0, {}], [56.5, "aces", -1.0, {}], [61.0, "heavies", 1.5, {}],
+		[11.5, "sams", 0.0, {}], [34.0, "sams", 2.5, {}], [53.0, "sams", -2.5, {}]],
 	[[8.5, "aces", 1.0, {}], [11.0, "stingers", 0.0, {}], [19.5, "gunships", 0.0, {}], [24.0, "heavies", 0.0, {}], [28.5, "wall", 0.0, {}],
 		[35.0, "cross", 1.0, {}], [41.5, "aces", -1.0, {}], [46.0, "gunships", 1.5, {}], [52.5, "stingers", -1.0, {}], [57.0, "heavies", -1.0, {}],
-		[66.5, "wall", 0.0, {}], [70.0, "aces", 1.0, {}]],
+		[66.5, "wall", 0.0, {}], [70.0, "aces", 1.0, {}],
+		[6.0, "sams", -1.2, {}], [16.5, "sams", 1.2, {}], [31.5, "sams", -1.2, {}], [44.0, "sams", 1.2, {}], [61.0, "sams", 0.0, {}]],
 ]
+const PATROL_SPEED := 1.0          # D-775: u/s a patrol boat makes up the screen against the scroll
 const TANK_SPEED := 0.7            # D-671: u/s a tank drives over the ground, the way it points
 const TANK_SWING := 0.75           # rad it steers either side of straight down the screen
 const TANK_WEAVE := 0.8            # how fast it goes from one side to the other
@@ -283,9 +293,11 @@ const BOSSES := [
 	# D-770: the metropolis's, and the last of all: a flying fortress. A triple turret amidships ("gun"),
 	# a gun at each corner ("side": the front two; "rear"). Rings of fire with a gap (13), a curtain of
 	# shells with a gap that walks (16), a double helix from its front guns (17), and the old ones.
-	{"kind": "citadel", "hp": 1400, "half": Vector2(2.2, 3.0), "ground": false, "hold_y": -4.3, "sway": 1.7, "arena": "air",
-		"gun": Vector2(0.0, 0.5), "reach": 0.92, "barrels": 0.156, "side": Vector2(1.45, 1.7), "side_reach": 0.7,
-		"attacks": [0, 17, 13, 14, 16, 4, 3, 15, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(1.45, -1.5)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
+	# D-775: its own model: a long hull with four engine pods; its guns are where the view mounts them.
+	{"kind": "citadel", "hp": 1400, "half": Vector2(2.6, 3.1), "ground": false, "hold_y": -4.3, "sway": 1.4, "arena": "air",
+		"gun": Vector2(0.0, 1.0), "reach": 0.92, "barrels": 0.156, "side": Vector2(2.0, 2.0), "side_reach": 0.7,
+		"gun_h": 1.25, "side_h": 1.145,
+		"attacks": [0, 17, 13, 14, 16, 4, 3, 15, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(2.3, -0.3)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
 ]
 ## D-611: "gun": the boss's main turret, from its middle, and "reach" how
 ## long its barrels are: it fires from their tips, wherever they point.
@@ -1273,7 +1285,7 @@ func _group(n: int, drop: bool) -> int:
 	return gid
 
 
-const ELITE_KINDS := ["fighter", "heli", "tank", "artillery", "drone", "gunboat"]   # D-681
+const ELITE_KINDS := ["fighter", "heli", "tank", "artillery", "drone", "gunboat", "patrol", "sam"]   # D-681
 const ELITE_STEP := 0.1        # the odds, for each stage after the first
 const ELITE_LOOP := 0.25       # ... and for each time round
 const ELITE_MAX := 0.6
@@ -1444,6 +1456,12 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			_spawn("artillery", Vector2(x, top), "ground", {})
 		"gunboat":
 			_spawn("gunboat", Vector2(x, top - 1.0), "ground", {})
+		"patrol":   # D-775: two patrol boats abreast
+			for sx in [-1.0, 1.0]:
+				_spawn("patrol", Vector2(clampf(x + sx * 1.1, -HALF_W + 0.9, HALF_W - 0.9), top - 0.8 - (0.6 if sx > 0.0 else 0.0)), "ground",
+					{"x0": clampf(x + sx * 1.1, -HALF_W + 1.5, HALF_W - 1.5), "side": sx})
+		"sams":   # D-775: a missile truck
+			_spawn("sam", Vector2(x, top), "ground", {"fire": 1.6})
 		"boss":
 			var b: Dictionary = boss_def()
 			var hp := int(float(b.hp) * (1.0 + 0.5 * loop()))
@@ -1680,6 +1698,9 @@ func _move_enemies(dt: float) -> void:
 						pos += Vector2(cos(e.heading), sin(e.heading)) * TANK_SPEED * dt
 					if e.kind == "gunboat":
 						pos.y -= 0.5 * dt   # under way, so it stays in the fight a little longer
+					if e.kind == "patrol":   # D-775: faster under way, and weaving
+						pos.y -= PATROL_SPEED * dt
+						pos.x = float(e.x0) + sin(float(e.t) * 1.3) * 0.6 * float(e.side)
 				"boss":
 					_move_boss(e, dt)
 					pos = e.pos
@@ -1801,6 +1822,16 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 			if (player - muzzle).y >= 1.0 and bore.y > 0.2:
 				for a in [-0.11, 0.11]:
 					_bullet(muzzle, Vector2.from_angle(float(e.aim) + a) * SHELL_SPEED, "shell")
+		"patrol":   # D-775: a fan of three from its bow gun
+			e.fire = 1.7
+			var bow := _gun(pos + Vector2(0.0, -0.55), player, 0.3)
+			if (player - bow).y >= 1.0:
+				for a in [-0.2, 0.0, 0.2]:
+					_bullet(bow, Vector2.from_angle((player - bow).angle() + a) * 4.6, "ball")
+		"sam":   # D-775: a rocket at the jet
+			e.fire = 3.4
+			if (player - pos).y >= 2.0:
+				_launch_rocket(pos + Vector2(0.0, 0.3), (player - pos).angle())
 		"gunboat":
 			e.fire = 1.5
 			# its two turrets (where the view mounts them: TURRETS)

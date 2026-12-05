@@ -6491,3 +6491,17 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Result:** 571 MB of video memory (was 862); the stall at the start 0.57 s (0.68); frame rate unchanged. Loading was already threaded and warmed up (D-666), and everything a stage needs is in memory before it starts, so nothing is streamed in play.
 - **Looked at and left:** the metropolis draws each building as its own box (up to 280 draw calls); it holds 58 fps, so it is not batched.
 - **Status:** Accepted
+
+## D-775: Redline Zero: eight generated models: the Lance, the Citadel, an interceptor, a patrol boat, a missile truck, city cars — 2026-12-05
+- **Decision (director):** new land, sea and air enemies made with TRELLIS and StableGen through ComfyUI, none worse than the Meshy models; the second jet and the last boss get their own models; a model that is not good enough is dropped (the boss: a stronger existing one in other colours instead).
+- **Made:** eight models, judged in renders beside the Meshy ones and then in the game. **None was dropped**, and the Citadel needed no stand-in. Two were second attempts (the patrol boat, the missile truck). They are plainer than the Meshy models in one way: base colour only, no normal or roughness maps. **For the director to judge.**
+- **How:** concept by Qwen-Image 2.1, mesh by TRELLIS.2, and the texture by Qwen-Image 2.1 colouring clay renders of the mesh, baked in Blender. StableGen's own SDXL texturing was tried on the Lance first and rejected (washed out, seams, black patches). Seeds and prompts: `assets/CREDITS.md` and `assets/source/shmup/gen/models_2026-12-05_provenance.txt`. Qwen-Image 2.1 is the non-commercial model: these are regenerated if the game goes commercial.
+- **Where they are used:**
+  - `lance`: the RZ-6 Lance (D-769), in the hangar and in play; the DMD's scenes show the jet being flown (`lance`, `lance_top` sprites; its take-off flame at its own nozzle).
+  - `citadel`: the Sky Citadel (D-770). The triple turret stands in the hull's ring nearest us, a gun on each of the four engine pods; the sim's guns moved to those places (gun (0, 1.0), side (2.0, 2.0), rear (2.3, -0.3)), its hit box to 2.6 x 3.1, its sway 1.4. Its own DMD sprite.
+  - `interceptor`: the ace fighters of D-772 fly it (still tinted violet).
+  - `patrol_boat`: a new sea enemy, `patrol`: 12 hit points, 800 points; they come two abreast, run with us at 1.0 u/s against the scroll, weaving, and fire fans of three. Three pairs in stage 1.
+  - `sam_truck`: a new land enemy, `sam`: 10 hit points, 700 points; it stands and fires a rocket at the jet every 3.4 s (the rocket can be shot down, D-698). Two in stages 2 and 3, three in 4 to 6, five in the metropolis.
+  - `city_car_a`, `city_car_b`, `city_bus`: left standing in the metropolis's streets: along the boulevard's kerbs, in the side streets and on the cross streets.
+- **Also:** the new models' textures are GPU-compressed as D-774's.
+- **Status:** Accepted (for the director to see)

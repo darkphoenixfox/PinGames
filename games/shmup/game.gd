@@ -43,7 +43,7 @@ const PLANE_SIZE := 1.1          # D-627: every aircraft is drawn this much bigg
 const BOMBER_SIZE := 1.1         # and bombers this much on top of that
 const MODELS := "res://assets/models/shmup/%s.glb"
 ## D-572: the director's jets stand in for these placeholders.
-const MODEL_OF := {"player": "hero", "lance": "hero",   # (lance: until its own model is in)
+const MODEL_OF := {"player": "hero", "lance": "lance",   # (lance: until its own model is in)
 	 "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat",
 	"bomber": "heavy_bomber",   # D-608
 	"carrier": "hero_carrier",   # D-610
@@ -54,7 +54,8 @@ const MODEL_OF := {"player": "hero", "lance": "hero",   # (lance: until its own 
 	"drone": "drone_blue", "raider": "raider_jet",   # D-650, D-651
 	"tree": "tree_oak", "pine": "pine_tree", "cactus": "cactus_tall",
 	"palm": "palm_tree", "artillery": "turret_aa", "flying_wing": "wing_boss", "heli_boss": "heli_boss",
-	"citadel": "hovertank_boss",   # D-770 (until its own model is in)
+	"patrol": "patrol_boat", "sam": "sam_truck",   # D-775
+	"citadel": "citadel",   # D-770, D-775: its own model
 	"rocket": "boss_rocket",   # D-698
 	"fortress": "fortress_boss", "desert_tank": "desert_tank_boss", "mecha_tank": "mecha_base", "hovertank": "hovertank_boss", "rock": "rocks", "bunker": "bunker_post", "hangar": "hangar_shed",
 	"ruin_a": "ruin_block", "ruin_b": "ruin_tower", "ruin_c": "ruin_wrecks", "snow_rock": "snow_crag", "cabin": "snow_cabin"}   # D-651: made from the racing game's palm and the director's picture
@@ -109,7 +110,7 @@ const SCENERY_NAMES := {"ocean": "SS_SCENERY_OCEAN", "desert": "SS_SCENERY_DESER
 const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "desert_tank": "SS_BOSS_DESERT_TANK", "mecha_tank": "SS_BOSS_MECHA_TANK", "hovertank": "SS_BOSS_HOVERTANK", "flying_wing": "SS_BOSS_WING", "heli_boss": "SS_BOSS_HELI", "citadel": "SS_BOSS_CITADEL"}
 const LAND_NAMES := {"perfect": "SS_LAND_PERFECT", "good": "SS_LAND_GOOD", "rough": "SS_LAND_ROUGH", "miss": "SS_LAND_MISS"}
 const DIFF_NAMES := {"easy": "SS_DIFF_EASY", "normal": "SS_DIFF_NORMAL", "hard": "SS_DIFF_HARD"}
-const UP_SCREEN := ["gunboat", "battleship", "fortress", "desert_tank", "mecha_tank", "hovertank", "flying_wing", "raider", "citadel"]   # these travel the way we do
+const UP_SCREEN := ["gunboat", "patrol", "battleship", "fortress", "desert_tank", "mecha_tank", "hovertank", "flying_wing", "raider", "citadel"]   # these travel the way we do
 
 const SELECT_IDLE_SECONDS := 30.0
 const OVER_TEXT_AT := 1.6
@@ -449,7 +450,7 @@ func _dev_hooks() -> void:
 			"hit": [], "shield_lost": [tr("SS_SHIELD_LOST")], "dead": [tr("SS_DMD_DOWN"), k == ""],
 			"weapon_down": [tr("SS_POWER_DOWN"), 2, 5], "shield_up": [tr("SS_EXTRA_LIFE")],
 			"warning": [tr("SS_WARNING"), tr(BOSS_NAMES[boss_kind]), boss_kind], "boss_dead": [tr("SS_STAGE_CLEAR"), boss_kind],
-			"approach": [tr("SS_LAND_TITLE"), k == "", land], "landed": [tr(LAND_NAMES[k if k != "" else "perfect"]), k if k != "" else "perfect", true, land],
+			"approach": [tr("SS_LAND_TITLE"), k == "", land], "landed": [tr(LAND_NAMES.get(k, LAND_NAMES["perfect"])), k if k != "" else "perfect", true, land],
 			"game_over": [tr("DMD_GAME_OVER"), "1,234,500"], "roll": [tr("SS_DMD_ROLL")], "beam": [tr("SS_DMD_BEAM"), boss_kind],
 			"wingman_lost": [tr("SS_DMD_WINGMAN")], "flight_down": [tr("SS_DMD_FLIGHT")], "kill": [k if k != "" else "bomber", "1,500"],
 		}
@@ -756,6 +757,7 @@ func _handle_events() -> void:
 ## D-653: plays a DMD scene, unless a more important one is playing (two of
 ## the smallest never cut each other short either).
 func _scene(scene: String, args: Array = []) -> void:
+	_anims.jet = "lance" if sim.jet == "lance" else "hero"   # D-775: the DMD's scenes show the jet flown
 	var prio: int = DmdAnims.PRIORITY[scene]
 	if Dmd.is_animating() and (prio < _anim_prio or (prio == 0 and _anim_prio == 0)):
 		return
@@ -982,6 +984,8 @@ func warmup_nodes() -> Array[Node]:
 		list.append([kind, {}])
 	list.append(["fighter", {"red": true}])
 	list.append(["fighter", {"dive": 1.0}])
+	list.append(["fighter", {"skin": "ace"}])   # D-775
+	list.append(["heli", {"skin": "heavy"}])
 	list.append(["heli", {"red": true}])
 	for v in list:
 		var id := -1000 - n
@@ -1529,9 +1533,10 @@ const TURRETS := {
 		[Vector3(1.26, 1.1, -1.26), 0.85], [Vector3(-1.26, 1.1, -1.26), 0.85]],
 	# D-672: the hovercraft: the triple turret in its middle ring, a gun in each corner ring (the front two are the sim's "side").
 	# (D-673: all of it 25% bigger.)
-	# D-770: the flying fortress: as the sim's guns (until its own model is in: the hovercraft's rings).
-	"citadel": [[Vector3(0.0, 1.0, 0.5), 1.25, "tri_turret"], [Vector3(1.45, 0.775, 1.7), 1.0], [Vector3(-1.45, 0.775, 1.7), 1.0],
-		[Vector3(1.45, 0.775, -1.5), 1.0], [Vector3(-1.45, 0.775, -1.5), 1.0]],
+	# D-775: the flying fortress: the triple turret in the hull's ring nearest us, a gun on each
+	# of its four engine pods (the two nearest us are the sim's "side", the far two its "rear").
+	"citadel": [[Vector3(0.0, 0.96, 1.0), 1.25, "tri_turret"], [Vector3(2.0, 0.93, 2.0), 1.0], [Vector3(-2.0, 0.93, 2.0), 1.0],
+		[Vector3(2.3, 1.05, -0.3), 1.0], [Vector3(-2.3, 1.05, -0.3), 1.0]],
 	"hovertank": [[Vector3(0.0, 1.0, 0.0), 1.25, "tri_turret"], [Vector3(0.975, 0.775, 1.84), 1.0], [Vector3(-0.975, 0.775, 1.84), 1.0],
 		[Vector3(0.975, 0.775, -1.84), 1.0], [Vector3(-0.975, 0.775, -1.84), 1.0]],
 	# D-697: the desert tank: its own main turret in the middle ring, a small turret in desert camouflage in each corner ring.
@@ -1567,7 +1572,11 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 	for e in sim.enemies:
 		if e.id == id and kind == "fighter":
 			fast = float(e.get("dive", 0.0)) > 0.0 or str(e.get("path", "")) == "flank"
-	var n := _model("red_bandit" if own_red else ("bandit2" if fast else kind))
+	# D-775: an ace (the sim's SKINS) flies the interceptor, a delta of its own.
+	var ace := false
+	for e in sim.enemies:
+		ace = ace or (e.id == id and kind == "fighter" and str(e.get("skin", "")) == "ace")
+	var n := _model("interceptor" if ace else ("red_bandit" if own_red else ("bandit2" if fast else kind)))
 	if kind == "drone":   # D-658: half the size
 		n.scale = Vector3.ONE * 0.5
 	_root.add_child(n)
@@ -2357,7 +2366,7 @@ func _explode(at: Vector3, size: float, life: float, delay: float = 0.0) -> void
 
 ## D-586: the ships whose wakes the water draws: half width and half length
 ## on the water, before KG.
-const WAKE_OF := {"gunboat": Vector2(0.33, 1.3), "battleship": Vector2(1.1, 3.9)}
+const WAKE_OF := {"gunboat": Vector2(0.33, 1.3), "patrol": Vector2(0.4, 1.1), "battleship": Vector2(1.1, 3.9)}
 const CARRIER_WAKE := Vector2(2.3, 6.9)
 
 
@@ -3062,6 +3071,17 @@ func _spawn_metro(ahead: float) -> void:
 		var terrain := _terr_b if mid >= _edge_d else _terr_a
 		if terrain != "metro" or (_terr_a != _terr_b and absf(mid - _edge_d) < METRO_BLOCK * 0.6):
 			continue
+		# D-775: cars and buses left in the streets: parked along the boulevard's kerbs, in the
+		# side streets, and on the cross street (off the boulevard, which is the tanks').
+		for side in [-1.0, 1.0]:
+			for i in _prop_rng.randi_range(2, 4):
+				_metro_car(side * (METRO_KERB + _prop_rng.randf_range(-0.05, 0.05)), _prop_rng.randf_range(from, to), 0.0 if side < 0.0 else PI)
+			for i in _prop_rng.randi_range(1, 3):
+				var lane := -0.3 if _prop_rng.randf() < 0.5 else 0.3
+				_metro_car(side * 8.9 + lane, _prop_rng.randf_range(from, to), 0.0 if lane > 0.0 else PI)
+			for i in _prop_rng.randi_range(1, 2):
+				var lane := -0.45 if _prop_rng.randf() < 0.5 else 0.45
+				_metro_car(side * _prop_rng.randf_range(4.2, 13.0), (_metro_block - 1) * METRO_BLOCK + lane, PI * 0.5 if lane > 0.0 else -PI * 0.5)
 		for side in [-1.0, 1.0]:
 			for col in METRO_COLS:
 				# Two or three along the block, of uneven lengths.
@@ -3076,6 +3096,22 @@ func _spawn_metro(ahead: float) -> void:
 					var x0 := float(col[0]) + inset
 					var x1 := float(col[1]) - _prop_rng.randf_range(0.0, 0.3)
 					_metro_building(side * (x0 + x1) * 0.5, (d0 + d1) * 0.5, x1 - x0, d1 - d0)
+
+
+const METRO_KERB := 2.62         # D-775: where the cars parked along the boulevard stand (its kerb is at 3.0)
+const METRO_CARS := ["city_car_a", "city_car_b", "city_car_a", "city_car_b", "city_car_a", "city_bus"]
+
+
+## D-775: a car or a bus standing in a street of the metropolis, its nose turned `yaw`.
+func _metro_car(x: float, d: float, yaw: float) -> void:
+	if _on_zone(x, d):
+		return
+	var n := _model(METRO_CARS[_prop_rng.randi() % METRO_CARS.size()])
+	n.scale = Vector3.ONE * KG
+	n.rotation.y = yaw + _prop_rng.randf_range(-0.06, 0.06)
+	n.set_meta("prop", "car")
+	n.position = Vector3(x, GROUND_Y, -d)
+	_props.add_child(n)
 
 
 func _metro_building(x: float, d: float, w: float, l: float) -> void:

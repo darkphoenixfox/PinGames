@@ -44,6 +44,10 @@ SPRITES = {
     "heli_boss": ("heli_boss", "side", 64, 14),   # D-731
     "wing": ("wing_boss", "top", 70, 26),
     "wing_front": ("wing_boss", "front", 86, 12),
+    "citadel": ("citadel", "side", 70, 24),   # D-775
+    "lance": ("lance", "side", 30, 10),
+    "lance_top": ("lance", "top", 15, 19),
+    "interceptor": ("interceptor", "side", 22, 8),
     "carrier": ("hero_carrier", "side", 124, 22),
     "bomb": ("energy_bomb", "side", 11, 11),
     "palm": ("palm_tree", "side", 12, 14),

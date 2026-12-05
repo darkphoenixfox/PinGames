@@ -1,0 +1,92 @@
+Redline Zero generated models, 2026-12-04/05. All local, ComfyUI 127.0.0.1:8188 (RTX 5080). Tools: PinGames_gen/tools.
+
+MODELS / SETTINGS (same for every model)
+- Concept: Qwen-Image 2.1 via PinGames scripts/tools/comfy_qwen.py (unet qwen_image_2.1_int8_convrot.safetensors, text encoder
+  qwen3vl_8b_int8_convrot.safetensors, VAE qwen_image_2.1_vae_bf16.safetensors; 1024x1024, 25 steps, euler/simple, cfg 1.0).
+- Mesh: TRELLIS.2 via StableGen v0.5.0 vendor/src/mesh_gen/trellis2_graph.build_trellis2_prompt (trellis_2_bf16.safetensors,
+  trellis_2_shape_vae_bf16, dino_v3_vit_l, birefnet; resolution 1024_cascade, seed 1, ss/shape steps 12, guidance 7.5,
+  remesh=True (QDC 512), target_faces 200000, budget node max_tokens 49152, background gray, no TRELLIS texture).
+- Texture: NOT StableGen (its SDXL CHARACTERS run on the first jet, seed 1601, was rejected). Qwen-Image 2.1 "colourise" of
+  orthographic clay renders of the mesh (tools/qwen_edit.py: same model files, 25 steps, euler/simple, cfg 1.0, the clay render as
+  the single reference image), projected in Blender 5.3 (tools/apply.py for jets, tools/bake.py + atlas_top.py for the rest).
+- Colourise prompt frame: "Colorize image 1 without changing its geometry: it is an untextured grey clay 3D model of <SUBJECT> seen
+  <VIEW>. Keep every outline, edge, shape and the position exactly as in image 1; only add paint and surface detail. Materials: <MAT>.
+  Flat even lighting, no cast shadows, plain flat mid-grey background."  VIEW = "from directly above" / "exactly from the side" /
+  "exactly from the front" / "exactly from the back".
+- Negative (concepts): "blurry, text, letters, words, numbers, watermark, signature, logo, insignia, roundel, flag, ground shadow,
+  multiple objects, people, cropped, cut off" (+ per model additions). Negative (colourise): "blurry, text, letters, words, numbers,
+  watermark, signature, logo, insignia".
+
+lance  (concept concepts/lance_s11.png, seed 11)
+  concept prompt: "A sleek sixth-generation tailless stealth jet fighter, cranked-kite lambda wing planform, no vertical tails, no tail
+  fins, smooth blended wing-body, long pointed chined nose, single-seat gold-tinted canopy, twin buried engines with flat exhaust
+  nozzles at the rear, light grey paint with subtle blue-grey panels and a few dark charcoal accents on the leading edges. Perfectly
+  symmetric. Single object centred, fully visible with margin, three-quarter view from above and front, plain flat light-grey
+  background, even soft studio lighting, no ground shadow, no text, no markings. High-detail game asset 3D render, crisp panel lines,
+  clean hard-surface design."
+  mesh: TRELLIS seed 1; lengthened x1.35 along the fuselage (head-on concept gave a squat planform); mirrored; 15,609 tris.
+  texture: top view only, seed 111, 1024: "...a tailless stealth jet fighter seen from directly above. Keep every outline, edge, wing
+  shape, the engine nozzles and the position exactly as in image 1; only add paint and surface detail. Paint scheme: medium-light grey
+  stealth paint with clearly visible blue-grey geometric panels, dark charcoal accents on the wing leading edges, wingtips and around
+  the engines, gold-tinted cockpit canopy, dark burnt-metal exhaust nozzles, crisp fine dark panel lines, access hatches, rivets,
+  light weathering. ..."; left half mirrored; brightness x0.92.
+
+interceptor  (concepts/interceptor_s51.png, seed 51)
+  concept: "A small enemy interceptor jet fighter with a pure tailless delta wing and a single tall vertical tail fin, single large
+  engine exhaust, sharp needle nose with side air intakes, dark crimson red and charcoal black paint scheme with thin orange accent
+  lines, dark tinted canopy. Perfectly symmetric. Single object centred, fully visible with margin, three-quarter view from above,
+  front and slightly to the side, plain flat light-grey background, ... (same ending as lance)"
+  mesh: TRELLIS seed 1; mirrored; 16,129 tris.  texture: top view, seed 501, 1024: "...a small delta-wing enemy interceptor jet
+  fighter... Paint scheme: dark crimson red with charcoal black panels and wing leading edges, thin orange accent lines, dark tinted
+  cockpit canopy, dark burnt-metal engine exhaust, crisp fine panel lines, hatches and rivets."; left half mirrored; brightness x0.72.
+
+citadel  (concepts/citadel_s22.png, seed 22)
+  concept: "A huge armoured flying fortress battle airship, long wide armoured hull like a flying aircraft carrier, four big ducted
+  rotor engine nacelles on short pylons at the sides, flat armoured top deck with five large empty circular turret ring sockets
+  recessed in the deck, no guns, no cannons, dark gunmetal armour plating with orange and amber accent lights and hazard stripes,
+  sci-fi military. Perfectly symmetric. (same ending as interceptor)"
+  mesh: TRELLIS seed 1; mirrored; voxel remesh + hidden-face cull + decimate; 29,230 tris; a floor disc added in each ring.
+  texture: top seed 201 at 1536 ("...a huge armoured flying fortress battle airship with four engine nacelles... Materials: dark
+  gunmetal armour plating with layered armour panels, bolts, vents, grilles and pipes, orange and amber glowing accent lights,
+  yellow-black hazard stripes near the five circular turret ring sockets, steel ring rims, dark turbine intakes on the engine
+  nacelles, light wear and scratches on the plate edges"), left half mirrored, the 2nd ring's inside copied into the 3rd (it was a
+  through-hole); side seed 221, front/back seed 222 at 1024 (same materials without the ring/intake phrases). Atlas 2048.
+
+patrol_boat  (concepts/patrol_boat_s33.png, seed 33; first attempt s31 dropped: tall cluttered superstructure)
+  concept: "A small fast stealth missile patrol boat, sharp bow, wide flat deck, low angular faceted superstructure with a small
+  bridge, no mast, no antennas, no railings, two chunky box missile launchers side by side at the stern, one small round gun turret
+  on the foredeck, grey naval camouflage in light grey and dark blue-grey angular patches, dark grey deck, complete hull, no water.
+  Single object centred, fully visible with margin, high three-quarter view from above and from the front-left side showing the whole
+  top, plain flat mid-grey background, even soft studio lighting, no ground shadow, no text, no markings. High-detail game asset 3D
+  render, chunky clean hard-surface shapes, crisp panel lines."  (negative + "antennas, railings, tall mast, water")
+  mesh: TRELLIS seed 1 (came out bow at +Y: pre.py --yaw 0); mirrored; 15,150 tris.
+  texture: SUBJECT "a small fast stealth missile patrol boat", MAT "grey naval camouflage in light grey and dark blue-grey angular
+  patches on the hull and superstructure, dark grey non-slip deck with thin white deck lines, dark bridge windows, two box missile
+  launchers at the stern, small gun turret on the foredeck, bolts, hatches, panel lines, light rust streaks and weathering";
+  top seed 330 (1536), side 331, front 332 (1024); the back view was not used (front picture serves both ends). Atlas 1024.
+
+sam_truck  (concepts/sam_truck_s42.png, seed 42; first attempt s41 dropped: a plain box from above)
+  concept: "An eight-wheeled military surface-to-air missile launcher truck, long flat chassis, armoured angular cab at the front, on
+  the rear bed a launcher with four large cylindrical missile canisters lying flat side by side pointing forward, a small radar dish
+  behind the cab, spare wheel and stowage boxes, olive green and desert tan camouflage, chunky off-road tyres sticking out at the
+  sides with mudguards. (same ending and negative as patrol_boat)"
+  mesh: TRELLIS seed 1; mirrored from its -X half (pre.py --keep neg; gives five canisters, no dish); 11,490 tris.
+  texture: SUBJECT "an eight-wheeled military surface-to-air missile launcher truck with five missile canisters lying on its rear
+  bed", MAT "clean two-tone camouflage with large crisp patches of olive green and desert tan, dark tinted windscreen glass on the
+  cab, the missile canisters painted pale grey-green with a dark band and red-brown end caps so they stand out, stowage boxes, hinges,
+  bolts, handles, crisp dark panel lines, light dust, black rubber tyres"; top seed 430 (1536), side 431, front/back 432. Atlas 1024.
+
+city_car_a (concepts/city_car_a_s61.png, seed 61): "A modern civilian four-door sedan car, generic original design, glossy dark blue
+  paint, dark tinted windows." + "Single vehicle centred, fully visible with margin, high three-quarter view from above and from the
+  front-left side showing the whole roof, plain flat mid-grey background, even soft studio lighting, no ground shadow, no text, no
+  markings. Clean game asset 3D render, simple chunky shapes." (negative + "licence plate"). TRELLIS seed 1. Texture seeds 610/611/612,
+  MAT "glossy dark blue car paint, dark tinted glass windows and windscreen, black rubber tyres, silver wheel hubs, thin dark panel
+  gaps for doors, bonnet and boot, red tail lights, pale headlights". 2,860 tris, atlas 512.
+city_car_b (city_car_b_s62.png, seed 62): "A modern civilian compact hatchback car, generic original design, bright red paint, dark
+  tinted windows, roof rails." + same ending. Texture seeds 620/621/622, MAT "bright red car paint, dark tinted glass windows and
+  windscreen, black roof rails, black rubber tyres, silver wheel hubs, thin dark panel gaps for doors and bonnet, red tail lights,
+  pale headlights". 2,874 tris, atlas 512.
+city_bus (city_bus_s63.png, seed 63): "A modern city transit bus, long boxy generic original design, white body with a yellow stripe,
+  roof with air-conditioning units and hatches, dark tinted windows." + same ending. Texture seeds 630/631/632, MAT "white body paint
+  with a yellow stripe along the sides, white roof with grey air-conditioning units and hatches, dark tinted windows and windscreen,
+  black rubber tyres, thin dark panel lines"; brightness x0.85. 4,028 tris, atlas 512.
