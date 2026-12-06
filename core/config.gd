@@ -9,8 +9,12 @@ const PATH := "user://pingames.cfg"
 
 const DEFAULTS := {
 	"display": {
-		# windowed | 2screen | 3screen | vr   (D-006, D-013, D-164)
-		"layout": "windowed",
+		# D-795: false = one screen, full gamepad; true = the pinball cabinet
+		# (its layout below, limited buttons). --cabinet / --cabinet=false override it.
+		"cabinet": false,
+		# The cabinet's layout, used in cabinet mode (D-794): 2screen | 3screen.
+		# --layout=windowed|2screen|3screen|single|vr overrides both (D-006, D-013, D-164).
+		"layout": "3screen",
 		"windowed_monitor": 0,
 		"table_monitor": 0,
 		"backglass_monitor": 1,
@@ -59,7 +63,7 @@ const DEFAULTS := {
 }
 
 ## CLI shortcut -> setting it overrides.
-const CLI_SHORTCUTS := {"layout": "display.layout", "lang": "operator.language"}
+const CLI_SHORTCUTS := {"layout": "display.layout", "lang": "operator.language", "cabinet": "display.cabinet"}
 
 var cli: Dictionary = {}
 var _file := ConfigFile.new()
@@ -128,7 +132,25 @@ func layout() -> String:
 	if OS.has_feature("web") or cli.has("web-preview"):
 		# The browser and the flat Android build tile all screens on one canvas (D-173, D-180)
 		return "web"
-	return str(get_value("display", "layout"))
+	if cli.has("display.layout"):
+		return str(cli["display.layout"])
+	if not cabinet_mode():
+		return "single"   # D-794: no flags = one screen, a normal gamepad
+	var saved := str(get_value("display", "layout"))
+	return saved if saved in CABINET_LAYOUTS else "3screen"
+
+
+## D-794: the pinball cabinet version: its screens, its limited buttons (2+1,
+## D-007). Otherwise the game is played on one screen with a gamepad's full set
+## of buttons. D-795: a setting (operator menu, DISPLAY > MODE); `--cabinet`
+## or `--cabinet=false` overrides it for one run.
+const CABINET_LAYOUTS := ["2screen", "3screen"]
+
+
+func cabinet_mode() -> bool:
+	if ProjectSettings.get_setting("pingames/cabinet", false) and not cli.has("display.cabinet"):
+		return true
+	return bool(get_value("display", "cabinet"))
 
 
 func requested_game() -> String:

@@ -447,6 +447,7 @@ func want_side_panels(on: bool, frame_tex: Texture2D = null, owner: Object = nul
 	if not on:
 		play_half_w = 0.0
 		dmd_over_play = false
+		play_left = false
 	# D-306: lay the screen out again now. Without this, turning them off
 	# (a game quit early, before anything else re-placed the screen) left the
 	# DMD and BACKGLASS boxes on the menus and the next game.
@@ -470,6 +471,30 @@ func _dmd_solid(box: Control, k: float) -> void:
 	for c in box.get_children():
 		if c is CanvasItem and (c as CanvasItem).material is ShaderMaterial:
 			((c as CanvasItem).material as ShaderMaterial).set_shader_parameter("solid", k)
+
+
+## D-806: the play area on the left of a landscape single screen, the
+## BACKGLASS and the DMD one over the other on the right (the game moves its
+## own camera to put its play area there: `play_center()`).
+var play_left := false
+
+
+func want_play_left(on: bool) -> void:
+	if on == play_left:
+		return
+	play_left = on
+	if current_layout == "single" and is_instance_valid(_single_page):
+		_place_single(Vector2(get_window().size))
+
+
+## Where the play area's middle is, as a share of the window's width (0.5: centred).
+func play_center() -> float:
+	if not (play_left and side_panels and current_layout == "single") or play_half_w <= 0.0:
+		return 0.5
+	return minf(0.5, PLAY_LEFT_GAP + play_half_w)
+
+
+const PLAY_LEFT_GAP := 0.025   # of the window's width, left of the play area and between it and the panels
 
 
 func want_dmd_over_play(on: bool) -> void:
@@ -794,6 +819,8 @@ func _place_single(win: Vector2) -> void:
 			var half := win.x * play_half_w if play_half_w > 0.0 else win.y * 9.0 / 32.0
 			var gap := win.x * 0.025
 			var th := maxf(8.0, win.y * 0.026)   # D-276: thicker, for the bezel
+			if play_left:
+				th = maxf(4.0, win.y * 0.013)   # D-806: half as thick
 			var side_w := maxf(win.x * 0.5 - half - gap, 1.0)
 			var room := maxf(side_w - th * 2.0 - win.x * 0.02, 1.0)
 			var mid_y := win.y * 0.4
@@ -814,6 +841,21 @@ func _place_single(win: Vector2) -> void:
 			var bw := minf(win.x * 0.27, room)   # 10 % bigger than D-265
 			var bsz := Vector2(bw, bw * 9.0 / 16.0)
 			var bpos := Vector2(win.x - side_w * 0.5 - bsz.x * 0.5, mid_y - bsz.y * 0.5)
+			if play_left and not dmd_over_play:
+				# D-806: everything right of the play area, the BACKGLASS over the
+				# DMD, as wide as they can be (the same width), in the middle of it.
+				var x0 := win.x * (play_center() + play_half_w) + gap
+				var cw := maxf(win.x - x0 - gap - th * 2.0, 1.0)
+				var between := gap
+				var tall_k := 9.0 / 16.0 + 1.0 / ratio   # height per unit of width, the two together
+				var w := minf(cw, (win.y * 0.92 - between - th * 4.0) / tall_k)
+				bsz = Vector2(w, w * 9.0 / 16.0)
+				dsz = Vector2(w, w / ratio)
+				var top := (win.y - (bsz.y + dsz.y + between + th * 4.0)) * 0.5 + th
+				var cx := x0 + th + cw * 0.5
+				bpos = Vector2(cx - w * 0.5, top)
+				d.position = Vector2(cx - w * 0.5, top + bsz.y + th * 2.0 + between)
+				d.size = dsz
 			if is_instance_valid(_single_bgv):
 				_single_bgv.position = bpos
 				_single_bgv.size = bsz

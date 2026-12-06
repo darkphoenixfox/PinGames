@@ -22,7 +22,7 @@
 ## Commands (Windows)
 ```powershell
 scripts\test.ps1                                   # import + headless tests (must pass before commit)
-scripts\run.ps1 [--layout=...] [--game=...]        # run
+scripts\run.ps1 [--cabinet] [--layout=...] [--game=...]   # run (no flags: one screen + gamepad; --cabinet: 3 screens, 2+1 buttons; D-794)
 scripts/dev_run.sh --game=breakout --press=launch --screenshot=<dir>   # Claude's test runs (D-048)
 ```
 **Always use `scripts/dev_run.sh` (bash) for visual test runs.** It is silent by default (D-100). It imports new assets, opens the windows on the second monitor without taking focus (D-393), renders at full resolution, and accepts every dev flag (`--mode`, `--press`, `--screenshot`, `--screenshot-delay`; D-017, D-030). Don't launch the game in the foreground while the director is working.

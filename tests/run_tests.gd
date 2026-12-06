@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_shmup_sim()
 	test_shmup_d789()
 	test_shmup_beam_turns()
+	test_shmup_shared_view()
 	test_shmup_field()
 	test_shmup_two()
 	test_shmup_bomb_wipe()
@@ -59,6 +60,29 @@ func check(cond: bool, what: String) -> void:
 func test_cli() -> void:
 	var c := CliUtil.parse(PackedStringArray(["--layout=3screen", "--game=breakout", "--smoke", "junk", "--display.render_scale=1.5"]))
 	check(c.get("layout") == "3screen", "cli layout")
+	# D-794: no flags = the single-screen gamepad version; --cabinet = the cabinet's screens.
+	var cfg = ConfigScript.new()
+	cfg._file.clear()   # not the real saved settings
+	for k in ["display.layout", "layout", "cabinet", "display.cabinet", "single-preview", "web-preview"]:
+		cfg.cli.erase(k)
+	check(cfg.layout() == "single", "no flags: single screen")
+	cfg.cli["display.cabinet"] = "true"
+	check(cfg.layout() in ConfigScript.CABINET_LAYOUTS, "--cabinet: a cabinet layout (%s)" % cfg.layout())
+	cfg.cli["display.layout"] = "windowed"
+	check(cfg.layout() == "windowed", "--cabinet --layout=windowed")
+	cfg.free()
+	# D-795: the mode is a setting; --cabinet=false overrides a saved cabinet.
+	var cfg2 = ConfigScript.new()
+	cfg2._file.clear()
+	for k in ["display.layout", "layout", "display.cabinet", "single-preview", "web-preview"]:
+		cfg2.cli.erase(k)
+	cfg2._file.set_value("display", "cabinet", true)
+	cfg2._file.set_value("display", "layout", "2screen")
+	check(cfg2.layout() == "2screen", "saved cabinet mode uses the saved cabinet layout")
+	cfg2.cli["display.cabinet"] = "false"
+	check(cfg2.layout() == "single", "--cabinet=false: one screen")
+	cfg2.free()
+	check(load("res://core/cabinet_input.gd").DEFAULT_BINDINGS["gas"] == ["key:Up"], "the accelerator key is Up")
 	check(c.get("game") == "breakout", "cli game")
 	check(c.get("smoke") == true, "cli flag")
 	check(c.get("display.render_scale") == "1.5", "cli dotted override")
@@ -2323,6 +2347,24 @@ func test_racer_hd_assets() -> void:
 	for i in 60:
 		rg.step(1.0 / 60.0, false, false)
 	check(rg.state == SimA.State.COUNTDOWN and rg.rpm > 0.5 and rg.rpm < 0.65, "R2 revs on the grid in proportion (rpm %.2f)" % rg.rpm)
+	# D-794: a gamepad on one screen: the stick doesn't rev, no throttle without R2.
+	var pd = SimA.new()
+	pd.setup(4)
+	pd.pedal = true
+	pd.manual = true
+	pd.gas_axis = 0.0
+	for i in 60:
+		pd.step(1.0 / 60.0, true, false)
+	check(pd.rpm < 0.01, "pedal: steering on the grid doesn't rev (rpm %.2f)" % pd.rpm)
+	pd.state = SimA.State.RACE
+	pd.v = 0.0
+	for i in 60:
+		pd.step(1.0 / 60.0, false, false)
+	check(pd.v < 0.5, "pedal: no automatic throttle (v %.2f)" % pd.v)
+	pd.gas_axis = 1.0
+	for i in 60:
+		pd.step(1.0 / 60.0, false, false)
+	check(pd.v > 2.0, "pedal: R2 accelerates (v %.2f)" % pd.v)
 	# D-271: oncoming traffic never drives through a crashed car.
 	var od = SimA.new()
 	od.setup(4)
@@ -2346,7 +2388,7 @@ func test_racer_hd_assets() -> void:
 	# D-284: 2P input: player 2's actions and keys.
 	var CI = load("res://core/cabinet_input.gd")
 	check(CI.for_player(&"launch", 1) == &"p2_launch" and CI.for_player(&"launch", 0) == &"launch"
-		and CI.P2_ACTIONS.size() == 5 and CI.P2_KEYS.has("p2_flip_l"), "2P input: player 2's actions and keys")
+		and CI.P2_ACTIONS.size() == 6 and CI.P2_KEYS.has("p2_flip_l"), "2P input: player 2's actions and keys")
 	# D-219: random weather spells: at least WEATHER_MIN long, suited to the
 	# area, different per seed, the same for the same seed.
 	var spell_ok := true
@@ -3603,6 +3645,7 @@ func test_shmup_sim() -> void:
 		p.step(dt, false, false)
 	check(p.medal_chain == 0, "a missed medal breaks the chain")
 	# The shield (D-563): a hit takes part of a level, which comes back; a level emptied is lost.
+	p.difficulty = "hard"   # (whole hits: D-800 gave normal 0.85 of each)
 	p.safe_t = 0.0
 	p._bullet(Vector2(p.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
 	for i in 10:
@@ -3768,17 +3811,25 @@ func test_shmup_sim() -> void:
 	check(inside >= 2, "and flies into the fight, one well behind the other (%d)" % inside)
 	hd.debug_boss()
 	var hurt_early := false
+	var fired_early := false
 	for i in 900:
+		var n_shots: int = hd.shots.size()
 		hd.step(dt, false, false)
 		hd.player_x = 0.0   # under it, firing all the way
 		if not hd.boss.is_empty() and hd.boss.entering:
+			fired_early = fired_early or hd.shots.size() > n_shots
 			hd._hurt(hd.boss, 50)
 			hurt_early = hurt_early or int(hd.boss.hp) < int(hd.boss.max_hp)
 		if not hd.boss.is_empty() and not hd.boss.entering:
 			break
 	check(not hurt_early and int(hd.boss.hp) == int(hd.boss.max_hp), "a boss can't be hurt while it comes in (D-616)")
+	check(not fired_early, "D-797: the jet holds its fire from the WARNING until the boss is in place")
 	hd._hurt(hd.boss, 5)
 	check(int(hd.boss.hp) == int(hd.boss.max_hp) - 5, "once in place it can")
+	var shots_before: int = hd.shots.size()
+	hd._fire(1.0)
+	check(hd.shots.size() > shots_before, "D-797: and the jet fires again once it is in place")
+	hd.shots.resize(shots_before)
 	check(not hd.boss.is_empty() and not hd.boss.entering, "the boss is in place")
 	check(not (4 in hd.boss.attacks) and hd.boss.attacks.size() == 5, "the first boss has its turrets' four attacks and a ring: no beam yet (D-613, D-771)")
 	hd.step(dt, false, false)
@@ -3884,7 +3935,7 @@ func test_shmup_sim() -> void:
 	var before_hit: float = lj.shield
 	lj.safe_t = 0.0
 	lj._player_hit(Sim.DMG_BULLET)
-	check(absf((before_hit - lj.shield) - Sim.DMG_BULLET * 1.4) < 0.001, "a hit takes 1.4 times as much of its shield")
+	check(absf((before_hit - lj.shield) - Sim.DMG_BULLET * 1.4 * float(Sim.DIFFICULTIES[lj.difficulty].damage)) < 0.001, "a hit takes 1.4 times as much of its shield")
 	var top_vx := 0.0
 	for i in 20:
 		lj.step(dt, false, true)
@@ -4139,6 +4190,43 @@ func test_shmup_sim() -> void:
 
 ## Redline Zero (D-551 to D-554): the wide field and its panning view, landing
 ## zones that stay put, stage speeds and homing missiles.
+## D-809: two players on a narrow screen (its 9-wide slice): neither jet can
+## leave the slice; one alone (or a wide screen) still reaches the field's edge.
+func test_shmup_shared_view() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var s = Sim.new()
+	s.set_players(2)
+	s.setup(3, "normal", 1)
+	s.god = true
+	s.view_half = Sim.VIEW_HALF
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	s._wave_i = 9999
+	var worst := 0.0
+	for i in int(6.0 / dt):
+		s.set_input(1, false, true, false, false)
+		s.step(dt, true, false)
+		for pl in s.pilots:
+			worst = maxf(worst, absf(pl.player_x - s.view_x))
+	check(worst <= Sim.VIEW_HALF - Sim.VIEW_EDGE + 0.01, "D-809: two on a narrow screen: both jets stay in its slice (%.2f from its middle)" % worst)
+	# D-815: one jet held left, the other still in the middle: the view goes left
+	# until the other is at the right edge.
+	s.view_x = 2.25   # (the view at the field's right, as the director had it)
+	s.pilots[0].player_x = 2.25
+	s.pilots[1].player_x = 2.25
+	for i in int(6.0 / dt):
+		s.set_input(1, false, false, false, false)
+		s.pilots[1].player_x = 2.25
+		s.step(dt, true, false)
+	var lim: float = Sim.VIEW_HALF - Sim.VIEW_EDGE
+	check(s.pilots[1].player_x - s.view_x > lim - 0.2, "D-815: the jet against the left edge takes the view left until the other is at the right edge (%.2f)" % (s.pilots[1].player_x - s.view_x))
+	s.pilots[1].out = true
+	for i in int(6.0 / dt):
+		s.step(dt, false, true)
+	check(s.pilots[0].player_x > Sim.VIEW_HALF, "D-809: one player alone still flies past the slice (the view follows)")
+
+
 ## D-791: with two players a boss's tracking beams take turns between the jets.
 func test_shmup_beam_turns() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
@@ -4369,7 +4457,7 @@ func test_shmup_field() -> void:
 	check(r.rolls == 2 and Sim.DIFFICULTIES.hard.rolls == 3 and Sim.DIFFICULTIES.easy.rolls == 1, "D-661: rolls held: 1, 2, 3 by the difficulty")
 	r.rolls = 1
 	r.step(dt, false, false, false, true)
-	check(r.roll_t > 0.0 and is_equal_approx(r.roll_cd, r.roll_cooldown() - dt) and r.roll_cooldown() == 8.0, "START rolls the jet")
+	check(r.roll_t > 0.0 and is_equal_approx(r.roll_cd, r.roll_cooldown() - dt) and r.roll_cooldown() == float(Sim.DIFFICULTIES.normal.roll_cd), "START rolls the jet")
 	r._bullet(Vector2(r.player_x, Sim.PLAYER_Y - 0.3), Vector2(0, 5.0))
 	for i in 12:
 		r.step(dt, false, false)
@@ -4402,6 +4490,40 @@ func test_shmup_field() -> void:
 func test_shmup_two() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
 	var dt := 1.0 / 60.0
+	# D-796: a second player joins a game in play.
+	var j = Sim.new()
+	j.setup(3)
+	check(not j.can_join() and not j.join("lance"), "no joining on the deck or in the take-off")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		j.step(dt, false, false)
+	j.pilots[0].lives = 1
+	check(j.can_join() and j.join("lance"), "player 2 joins in play")
+	var jp = j.pilots[1]
+	check(j.pilots.size() == 2 and jp.jet == "lance" and jp.lives == Sim.LIVES and jp.alive and jp.safe_t > 0.0
+		and absf(jp.player_x - j.pilots[0].player_x) > 1.0 and j.cur == j.pilots[0] and j.vertical,
+		"the joined jet: its own kind, three jets, safe for a moment, beside the first")
+	check(not j.can_join(), "only one can join")
+	for i in 30:
+		j.step(dt, false, false)
+	check(jp.alive and j.state == Sim.State.PLAY, "the game goes on with two")
+	# D-799: a continue for one player.
+	check(not j.revive(1), "a pilot still flying can't continue")
+	jp.out = true
+	jp.alive = false
+	jp.lives = 0
+	jp.score = 500
+	j.score = 800
+	check(j.revive(1) and not jp.out and jp.alive and jp.lives == Sim.LIVES and jp.score == 0 and j.score == 300,
+		"player 2 continues mid-game: three jets again, their points from nothing")
+	for pl in j.pilots:
+		pl.out = true
+		pl.alive = false
+	j._state_before_over = Sim.State.PLAY
+	j.state = Sim.State.OVER
+	check(j.revive(0) and j.state == Sim.State.PLAY and not j.pilots[0].out and j.pilots[1].out,
+		"after GAME OVER the one who continues is back; the other stays out")
+	var GameS = load("res://games/shmup/game.gd")
+	check(GameS.FREE_CONTINUES == {"easy": 5, "normal": 3, "hard": 1}, "free play continues: 5 easy, 3 normal, 1 hard")
 	var s = Sim.new()
 	s.set_players(2)
 	s.setup(3)

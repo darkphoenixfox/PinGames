@@ -286,6 +286,24 @@ func _green_text() -> ShaderMaterial:
 		_green_mat.shader = sh
 	return _green_mat
 var _score_shown := -1
+var _blue_mat: ShaderMaterial
+var _join_label: Label         # D-796: PRESS START where player 2's score goes
+var _join_label1: Label        # D-799: player 1's, out of jets with a continue left
+
+
+## D-796: the red letters in blue (player 2's PRESS START): red and blue change places.
+func _blue_text() -> ShaderMaterial:
+	if _blue_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV) * COLOR;
+	COLOR = vec4(c.b, c.g, c.r, c.a);
+}
+"
+		_blue_mat = ShaderMaterial.new()
+		_blue_mat.shader = sh
+	return _blue_mat
 
 
 func get_info() -> Dictionary:
@@ -373,11 +391,11 @@ func _tint_jet(n: Node3D) -> void:
 
 
 ## Two players, or one: player 2's controls, and no DMD for two.
-func _set_two(on: bool) -> void:
+func _set_two(on: bool, p1_pad: int = -1, p2_pad: int = -1) -> void:
 	if on == _two:
 		return
 	_two = on
-	CabinetInput.set_two_player(on)
+	CabinetInput.set_two_player(on, p1_pad if p1_pad >= 0 else CabinetInput.solo_pad, p2_pad)   # D-799: player 1 keeps their pad
 	Screens.show_single_dmd(not on)
 	if on:
 		_build_rig2()
@@ -387,7 +405,9 @@ func _set_two(on: bool) -> void:
 func _two_possible() -> bool:
 	if Config.cli.has("ss-two"):   # dev: offered whatever is plugged in
 		return true
-	return CabinetInput.two_player_possible() and CabinetInput.pad_count() >= 2
+	# D-812: on a narrow (or portrait) single screen too: the two share its
+	# slice (D-809) and the simpler panels (D-808).
+	return Screens.current_layout == "single" and CabinetInput.pad_count() >= 2
 
 
 ## The jets standing by, all told.
@@ -399,7 +419,9 @@ func _spares() -> int:
 
 
 func start(_players: int) -> void:
-	_vertical = CabinetInput.lift_axis() < -0.5 or Config.cli.has("ss-vertical")
+	# D-794: on one screen (a gamepad) the jet always flies up and down too;
+	# on a cabinet only for a game started with UP held (D-701).
+	_vertical = _pad_controls() or CabinetInput.lift_axis() < -0.5 or Config.cli.has("ss-vertical")
 	# Like Tilt Breaker (D-262, D-265): a portrait playfield; on a landscape
 	# single screen the DMD and BACKGLASS sit in boxes beside it.
 	_portrait_req = true
@@ -451,6 +473,7 @@ func start(_players: int) -> void:
 		_apply_jet(sim.pilots[1].jet)
 		_use(0)
 	DebugTools.debug_action.connect(_on_debug_action)
+	CabinetInput.guest_start.connect(_on_guest_start)   # D-799
 	if Config.cli.has("ss-hangar"):   # dev: the jets, to choose from (D-769)
 		_picked_difficulty = _start_difficulty()
 		_start_stage = int(str(Config.cli.get("ss-stage", "1")))
@@ -466,9 +489,16 @@ func start(_players: int) -> void:
 func on_action(action: StringName, pressed: bool) -> void:
 	if not pressed:
 		return
+	if _pick_input(action):   # D-801: the player choosing a jet
+		return
 	match _phase:
 		"attract":
 			if action == &"start" or action == &"launch":
+				# D-799: with more pads, the one that started is player 1's alone
+				# (the others can't fly their jet or work the menus).
+				var dev := int(CabinetInput.press_pad.get(action, -1))
+				if dev >= 0 and CabinetInput.pad_count() >= 2:
+					CabinetInput.set_solo_pad(dev)
 				_enter_select()
 		"select":
 			match action:
@@ -492,17 +522,27 @@ func on_action(action: StringName, pressed: bool) -> void:
 					_confirm_hangar()
 		"play":
 			if _two:
-				# D-777: the same for both: LAUNCH (Cross) is the bomb, a magna
-				# save (L1, R1) the roll. START and BACK belong to no one player.
+				# D-794 (was D-777): the same for both: Cross (LAUNCH) rolls,
+				# Circle (BACK) or a magna save (L1, R1) drops a bomb. START is
+				# the QUIT GAME? menu (the shell's).
 				match action:
 					&"launch":
-						_bomb = true
-					&"magna_l", &"magna_r":
 						_roll = true
+					&"back", &"magna_l", &"magna_r":
+						_bomb = true
 					&"p2_launch":
-						_bomb2 = true
-					&"p2_magna_l", &"p2_magna_r":
 						_roll2 = true
+					&"p2_back", &"p2_magna_l", &"p2_magna_r":
+						_bomb2 = true
+				return
+			if _pad_controls():
+				# D-794: a gamepad's own layout: Cross rolls, Circle drops a bomb
+				# (L1 / R1 too, D-546); START opens QUIT GAME? (shell).
+				match action:
+					&"launch":
+						_roll = true
+					&"back", &"magna_l", &"magna_r":
+						_bomb = true
 				return
 			match action:
 				&"magna_l", &"magna_r":   # D-546: a magna save drops a bomb at once
@@ -517,8 +557,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 			if _over_t >= OVER_SKIP_AT:
 				if not _can_continue:   # D-571: it stays until a button is pressed; any button will do
 					_over_go = true
-				elif action == &"launch" or action == &"start" or action == &"p2_launch":   # D-785
-					_continue()
+				elif action == &"launch" or action == &"start" or action == &"p2_launch":   # D-785, D-799: the one who pressed
+					var who := CabinetInput.player_of(action)
+					if _can_revive(who):
+						_open_pick(who, "revive")
 				elif action == &"flip_l" or action == &"flip_r" or action == &"p2_flip_l" or action == &"p2_flip_r":
 					_over_t += 1.0   # a second off the count
 					_sfx("move")
@@ -526,6 +568,246 @@ func on_action(action: StringName, pressed: bool) -> void:
 
 func at_title() -> bool:   # D-784
 	return _phase == "attract"
+
+
+func in_play() -> bool:   # D-794
+	return _phase == "play"
+
+
+## D-796: in a one-player game on one screen, START on another pad than the
+## one flying brings in player 2.
+func start_in_play() -> bool:
+	if not _pick.is_empty():   # D-801: START picks the jet for whoever is choosing
+		return _pick_input(&"start")
+	if _two:   # D-799: a player out of jets continues with START
+		var who := CabinetInput.player_of(&"start")
+		if _can_revive(who):
+			_open_pick(who, "revive")
+			return true
+		return false
+	if not _join_possible():
+		return false
+	var p2 := int(CabinetInput.press_pad.get(&"start", -1))
+	var p1 := CabinetInput.play_pad
+	if p2 < 0 or p1 < 0 or p1 == p2:
+		return false   # player 1's own START: QUIT GAME?
+	_open_pick(1, "join", p1, p2)
+	return true
+
+
+## D-799: another pad than player 1's pressed START.
+func _on_guest_start(device: int) -> void:
+	if _join_possible() and _pick.is_empty():
+		_open_pick(1, "join", CabinetInput.solo_pad, device)
+
+
+## D-796: player 2 can join now (a second pad, a landscape screen, in play).
+func _join_possible() -> bool:
+	if _phase != "play" or _two or sim == null or not sim.can_join() or not _pick.is_empty():
+		return false
+	if Config.cli.has("ss-join-at"):   # dev
+		return true
+	return _pad_controls() and _two_possible()
+
+
+## D-796: player 2 joins with the jet player 1 did not pick, in their colours.
+func _join(jet2: String, p1_pad: int, p2_pad: int) -> void:
+	if not sim.join(jet2):
+		return
+	_jets[1] = jet2
+	_set_two(true, p1_pad, p2_pad)
+	_use(1)
+	_apply_jet(jet2)
+	_use(0)
+	_sfx("ss_extra")
+	_say(tr("SS_PLAYER_2"), tr("SS_JOINED"), 2.0)
+
+
+# --- D-801: the jet, for a player joining or continuing ------------------------
+## A box above the player's panel: both jets' pictures and names, the chosen
+## one marked in the player's colour, the other greyed. Their flippers (D-pad,
+## stick) or magna saves choose; LAUNCH (Cross) or START flies. It flies by
+## itself after PICK_SECONDS. The game goes on meanwhile (after GAME OVER it waits).
+const PICK_SECONDS := 10.0
+var _pick := {}
+
+
+func _open_pick(who: int, kind: String, p1_pad: int = -1, p2_pad: int = -1) -> void:
+	if not _pick.is_empty():
+		return
+	if kind == "join":
+		# Player 2's pad now drives player 2's actions (player 1 keeps theirs).
+		CabinetInput.set_two_player(true, p1_pad if p1_pad >= 0 else CabinetInput.solo_pad, p2_pad)
+	var jet: String = sim.pilots[who].jet if who < sim.pilots.size() else ("lance" if sim.pilots[0].jet != "lance" else "eagle")
+	_pick = {"who": who, "kind": kind, "idx": maxi(0, Sim.JET_ORDER.find(jet)), "t": 0.0, "go": false,
+		"p1": p1_pad, "p2": p2_pad}
+	_build_pick()
+	_sfx("ss_confirm")
+
+
+func _build_pick() -> void:
+	var who: int = _pick.who
+	var col: Color = P_COLOURS[who]
+	var box := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.02, 0.03, 0.06, 0.82)
+	sb.border_color = col
+	sb.set_border_width_all(4)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(18)
+	box.add_theme_stylebox_override("panel", sb)
+	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var col_box := UI.vstack(10)
+	var title := UI.styled_label(tr("SS_PLAYER_%d" % (who + 1)), MSG_FONT, 1)
+	title.add_theme_font_size_override("font_size", 46)
+	if who == 1:
+		title.material = _green_text()
+	col_box.add_child(title)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 24)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var mats: Array = []
+	var marks: Array = []
+	for i in Sim.JET_ORDER.size():
+		var cell := UI.vstack(6)
+		var frame := PanelContainer.new()
+		var fsb := StyleBoxFlat.new()
+		fsb.bg_color = Color(0, 0, 0, 0)
+		fsb.border_color = col
+		fsb.set_border_width_all(4)
+		fsb.set_corner_radius_all(6)
+		fsb.set_content_margin_all(6)
+		frame.add_theme_stylebox_override("panel", fsb)
+		var pic := TextureRect.new()
+		pic.texture = load("res://assets/textures/shmup/hangar_jet_%d.png" % i)
+		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		pic.custom_minimum_size = Vector2(230, 150)
+		var mat := ShaderMaterial.new()
+		mat.shader = load(HANGAR_JET_SHADER)
+		pic.material = mat
+		frame.add_child(pic)
+		cell.add_child(frame)
+		var name_l := UI.label(tr(JET_NAMES[Sim.JET_ORDER[i]]), 36, UI.WHITE)
+		name_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cell.add_child(name_l)
+		row.add_child(cell)
+		mats.append(mat)
+		marks.append([fsb, name_l])
+	col_box.add_child(row)
+	var hint := UI.label(tr("SS_PICK_HINT"), 24, UI.CYAN)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	col_box.add_child(hint)
+	box.add_child(col_box)
+	box.z_index = 5
+	_ui.add_child(box)
+	_pick.node = box
+	_pick.mats = mats
+	_pick.marks = marks
+	_pick.hint = hint
+	_refresh_pick()
+
+
+func _refresh_pick() -> void:
+	var col: Color = P_COLOURS[_pick.who]
+	for i in (_pick.mats as Array).size():
+		var on: bool = i == int(_pick.idx)
+		(_pick.mats[i] as ShaderMaterial).set_shader_parameter("shade", 0.0 if on else 1.0)
+		var m: Array = _pick.marks[i]
+		(m[0] as StyleBoxFlat).border_color = col if on else Color(col, 0.0)
+		(m[1] as Label).modulate = Color(1, 1, 1, 1.0 if on else 0.45)
+	var left := maxi(0, ceili(PICK_SECONDS - float(_pick.t)))
+	(_pick.hint as Label).text = tr("SS_PICK_HINT") + "   %d" % left
+
+
+## A press while someone chooses: true if it was theirs (and is used up).
+func _pick_input(action: StringName) -> bool:
+	if _pick.is_empty() or CabinetInput.player_of(action) != int(_pick.who):
+		return false
+	match StringName(String(action).trim_prefix("p2_")):
+		&"flip_l", &"magna_l":
+			_move_pick(-1)
+		&"flip_r", &"magna_r":
+			_move_pick(1)
+		&"launch", &"start":
+			_pick.go = true
+	return true
+
+
+func _move_pick(d: int) -> void:
+	var n := Sim.JET_ORDER.size()
+	var to := clampi(int(_pick.idx) + d, 0, n - 1)
+	if to != int(_pick.idx):
+		_pick.idx = to
+		_sfx("move")
+		_refresh_pick()
+
+
+## Each frame: place the box over the player's panel; fly when chosen (or the time is up) and it can.
+func _pick_tick(delta: float) -> void:
+	if _pick.is_empty():
+		return
+	if _phase != "play" and _phase != "over":
+		_close_pick()
+		return
+	var before := ceili(PICK_SECONDS - float(_pick.t))
+	_pick.t = float(_pick.t) + delta
+	if ceili(PICK_SECONDS - float(_pick.t)) != before:
+		_refresh_pick()
+	if float(_pick.t) >= PICK_SECONDS:
+		_pick.go = true
+	var box: Control = _pick.node
+	var slot := _slot_ui(int(_pick.who))
+	box.reset_size()
+	var edge := (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5
+	var x := clampf(slot.get_center().x - box.size.x * 0.5, -edge + 10.0, 1080.0 + edge - 10.0 - box.size.x)
+	box.position = Vector2(x, slot.position.y - box.size.y - 16.0)
+	if not bool(_pick.go):
+		return
+	var who: int = _pick.who
+	var jet: String = Sim.JET_ORDER[int(_pick.idx)]
+	if _pick.kind == "join":
+		if not sim.can_join():
+			return   # (on a deck or in a landing: it flies in when play goes on)
+		var p1: int = _pick.p1
+		var p2: int = _pick.p2
+		_close_pick()
+		_join(jet, p1 if p1 >= 0 else CabinetInput.solo_pad, p2)
+	else:
+		if sim.state != Sim.State.PLAY and sim.state != Sim.State.OVER:
+			return
+		_close_pick()
+		if not _can_revive(who):
+			return
+		sim.pilots[who].jet = jet
+		_jets[who] = jet
+		var was := _rig
+		_use(who)
+		_apply_jet(jet)
+		_use(was)
+		_revive(who)
+
+
+func _close_pick() -> void:
+	if _pick.is_empty():
+		return
+	if is_instance_valid(_pick.node):
+		(_pick.node as Node).queue_free()
+	if _pick.kind == "join" and not _two:
+		CabinetInput.set_two_player(false)   # (no one joined after all)
+	_pick = {}
+
+
+## D-801: player i's panel (where it is, or would be for player 2), in `_ui`'s units.
+func _slot_ui(i: int) -> Rect2:
+	var r: Rect2 = _hud.slot_rect(i)
+	var k := maxf(_ui.scale.x, 0.001)
+	return Rect2((r.position - _ui.position) / k, r.size / k)
+
+
+## D-794: the single-screen (gamepad) controls, not the cabinet's.
+func _pad_controls() -> bool:
+	return Screens.current_layout == "single"
 
 
 func back() -> bool:
@@ -544,6 +826,7 @@ func _process(delta: float) -> void:
 	if sim == null:
 		return
 	_phase_t += delta
+	_pick_tick(delta)
 	if _phase != "play":   # the sim stands still: the scenery drifts on by itself
 		_scroll_base += (sim.speed if _phase == "over" else Sim.SCROLL_SPEED) * KG * delta
 	match _phase:
@@ -561,9 +844,9 @@ func _process(delta: float) -> void:
 			_music_tick(delta)
 			_dev_hooks()
 			_use(0)
-			sim.axis = CabinetInput.steer_axis(0 if _two else -1)
+			sim.axis = CabinetInput.steer_axis(0 if CabinetInput.two_player else -1)   # (D-801: player 2 may be choosing a jet)
 			sim.vertical = _vertical or _two   # D-701, D-777
-			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis(0 if _two else -1)
+			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis(0 if CabinetInput.two_player else -1)
 			if _two:
 				var p2: Sim.Pilot = sim.pilots[1]
 				p2.axis = CabinetInput.steer_axis(1)
@@ -685,6 +968,9 @@ func _dev_hooks() -> void:
 		sim._player_hit(float(str(cli["ss-hurt"])))
 		sim.god = was
 		_handle_events()
+	if cli.has("ss-join-at") and _phase_t >= float(str(cli["ss-join-at"])) and not has_meta("dev_join") and sim.can_join():
+		set_meta("dev_join", true)   # D-796 (dev): player 2 joins, on the keyboard (A D, W, Q E, S)
+		_open_pick(1, "join", -1, -1)
 	if cli.has("ss-roll-at") and _phase_t >= float(str(cli["ss-roll-at"])) and not has_meta("dev_roll"):
 		set_meta("dev_roll", true)
 		_roll = true
@@ -765,7 +1051,7 @@ func _handle_events() -> void:
 			"roll":
 				_scene("roll", [tr("SS_DMD_ROLL")])
 				_sfx("ss_roll")
-				_sfx("ss_takeoff")   # D-598: the engine opening up
+				_roll_engine()   # D-598: the engine opening up (D-798: on its own player)
 			"roll_ready":
 				_sfx("ss_roll_ready")
 			"no_roll":
@@ -1868,6 +2154,13 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 			ex.position = Vector3(x, nz.y, nz.z)
 			n.add_child(ex)
 			ex.emitting = true
+	if kind == "bomber":   # D-804: the same stream from its two jet engines (the model sits tail first: they blow to -Z)
+		for x in [-BOMBER_NOZZLE.x, BOMBER_NOZZLE.x]:
+			var ex := _exhaust_emitter(0.8)
+			ex.position = Vector3(x, BOMBER_NOZZLE.y, BOMBER_NOZZLE.z)
+			ex.rotation.y = PI
+			n.add_child(ex)
+			ex.emitting = true
 	if kind == "fighter":   # D-580: enemy jets have plumes too
 		for x in [-NOZZLE.x * 0.8, NOZZLE.x * 0.8]:
 			var f := _plume(0.04)
@@ -1915,10 +2208,14 @@ func _spawn_enemy_node(id: int, kind: String) -> void:
 
 ## D-603: an explosion: one of the cuts of the director's recording, at a
 ## random pitch, so no two sound alike in length or in tone.
+const BOOM_DB := -2.82   # D-803 (D-802: -1.41): twice 15 % quieter, 0.72 of the amplitude
+
+
 func _boom(big: bool) -> void:
 	var snd := _sfx("ss_boom_big_%d" % randi_range(1, BIG_BOOMS) if big else "ss_boom_%d" % randi_range(1, BOOMS))
 	if snd != null:
 		snd.pitch_scale = randf_range(0.7, 0.95) if big else randf_range(0.85, 1.3)
+		snd.volume_db = BOOM_DB
 
 
 ## D-604: the bomb goes off: the director's sprite sheet (a ring of energy
@@ -3635,6 +3932,20 @@ const HELI_LOOP := "res://assets/audio/sfx/shmup/helicopter.ogg"
 const HELI_BOSS_DB := -5.0
 const HELI_DB := -19.0
 var _heli_snd: AudioStreamPlayer
+var _roll_snd: AudioStreamPlayer
+
+
+## D-798: the take-off engine for a roll, on a player of its own: through the
+## shared pool (8 voices, D-598) the guns and hits of a fight cut it off at once.
+func _roll_engine() -> void:
+	if _warming:
+		return
+	if _roll_snd == null:
+		_roll_snd = AudioStreamPlayer.new()
+		_roll_snd.bus = "SFX"
+		_roll_snd.stream = Synth.make(SOUNDS["ss_takeoff"])
+		add_child(_roll_snd)
+	_roll_snd.play()
 
 
 func _heli_sound(delta: float) -> void:
@@ -3765,6 +4076,7 @@ func _set_plume(f: MeshInstance3D, nozzle_z: float, length: float, wide: float =
 const WING_NOZZLE := Vector3(0.58, 0.28, 1.22)
 const WING_GUN_SHADE := 0.5
 const RAIDER_NOZZLE := Vector3(0.18, 0.09, 1.27)   # D-747: the raider's two, measured the same way
+const BOMBER_NOZZLE := Vector3(0.49, 0.1, -0.31)   # D-804: the heavy bomber's two nacelles, their back ends (measured on the model)
 const CHARGE_R := 2.2              # how far out its charge sparks start
 const CHARGE_PULL := 8.0           # and how hard they are drawn in
 const WING_BANK := 0.35            # rad at full sway speed
@@ -4165,6 +4477,11 @@ func _animate_bullets() -> void:
 ## Every slot is always there, lit or dark (pillar 6). The score is on the DMD.
 class Hud extends Control:
 	const SIDE_COLOUR := Color(0.02, 0.03, 0.07)
+	## D-805: the director's paintings beside the field (left, right), where it
+	## was plain dark: each fills its side, cut to its shape from the middle.
+	const WALLS := ["res://assets/textures/shmup/wall1.jpg", "res://assets/textures/shmup/wall2.jpg"]
+	const WALL_SHADE := Color(0.85, 0.85, 0.85)   # a touch darker, so the field stands out
+	var _walls: Array = []
 	var bombs := 0
 	var max_bombs := 5
 	var shield := 3.0
@@ -4200,6 +4517,29 @@ class Hud extends Control:
 	var _font: Font
 	var _life_icon: Texture2D                  # D-629: the director's toy jet, three-quarter view
 	var _roll_icon: Texture2D                  # D-644: the director's hurricane
+
+	## D-805: a painting covering `r` (cut from its middle to `r`'s shape), with a
+	## soft shadow along the field's edge.
+	func _draw_wall(i: int, r: Rect2) -> void:
+		if _walls.is_empty():
+			for path in WALLS:
+				_walls.append(load(path))
+		var tex: Texture2D = _walls[i]
+		if tex == null:
+			draw_rect(r, SIDE_COLOUR)
+			return
+		var ts := Vector2(tex.get_size())
+		var k := maxf(r.size.x / ts.x, r.size.y / ts.y)
+		var src_size := r.size / k
+		var src := Rect2((ts - src_size) * 0.5, src_size)
+		draw_texture_rect_region(tex, r, src, WALL_SHADE)
+		var w := minf(r.size.x, 40.0 * size.y / 1080.0)
+		var edge_x := r.end.x - w if i == 0 else r.position.x
+		var dark := Color(0.0, 0.0, 0.0, 0.7)
+		var clear := Color(0.0, 0.0, 0.0, 0.0)
+		var cols := PackedColorArray([clear, dark, dark, clear]) if i == 0 else PackedColorArray([dark, clear, clear, dark])
+		draw_polygon(PackedVector2Array([Vector2(edge_x, 0.0), Vector2(edge_x + w, 0.0), Vector2(edge_x + w, r.size.y), Vector2(edge_x, r.size.y)]), cols)
+
 
 	func _ready() -> void:
 		set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -4242,8 +4582,8 @@ class Hud extends Control:
 		# that, what lies beside the slice is covered.
 		var side := (size.x - field_w) * 0.5
 		if side > 0.5:
-			draw_rect(Rect2(0.0, 0.0, side, size.y), SIDE_COLOUR)
-			draw_rect(Rect2(size.x - side, 0.0, side, size.y), SIDE_COLOUR)
+			_draw_wall(0, Rect2(0.0, 0.0, side, size.y))
+			_draw_wall(1, Rect2(size.x - side, 0.0, side, size.y))
 		if not shown:
 			return
 		# Drawn for a 1080-wide field and scaled to the field's real width (a
@@ -4261,6 +4601,52 @@ class Hud extends Control:
 				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
 
 
+	func _zoom(fw: float) -> float:
+		if _compact(fw):
+			return COMPACT_ZOOM
+		return 1.3 if two else (1.0 if fw > 1090.0 else 1.5)
+
+
+	## D-808: two players on a narrow screen (the radar's, D-729): the two full
+	## panels don't fit side by side, so each is a smaller, simpler one.
+	const COMPACT := Vector2(300.0, 104.0)
+	const COMPACT_ZOOM := 1.55
+
+	func _compact(fw: float) -> bool:
+		return two and fw < 1090.0
+
+	func _panel(fw: float) -> Vector2:
+		return COMPACT if _compact(fw) else PANEL
+
+
+	## The panel's top left (in the 1080-wide units), for player i (player 2's mirrors the first's).
+	func _corner(i: int, fw: float, h: float, z: float) -> Vector2:
+		# (The frame reaches 14 beyond the panel at the sides, 31 above it and 26 below.)
+		var pn := _panel(fw)
+		var corner := Vector2(8.0 + 14.0 * z if i == 0 else fw - 8.0 - (pn.x + 14.0) * z, h - 4.0 - (pn.y + 26.0) * z)
+		if dmd_mid >= 0.0 and not two:   # D-781: level with the DMD beside it (the frame's middle is 2.5 above the panel's)
+			corner.y = dmd_mid - (pn.y * 0.5 - 2.5) * z
+		return corner
+
+
+	## D-801: player i's panel with its frame, in this control's pixels (player
+	## 2's place too before they join).
+	func slot_rect(i: int) -> Rect2:
+		var k := size.y / 1920.0
+		var fw := field_w / k
+		var h := size.y / k
+		var z := _zoom(fw)
+		var base := Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + _corner(i, fw, h, z) * k
+		var r := Rect2(base + Vector2(-14.0, -31.0) * z * k, (_panel(fw) + Vector2(28.0, 57.0)) * z * k)
+		if i == 1 and not two and fw < 1090.0:
+			# D-812: one player on a narrow screen: player 2's place is what is
+			# left right of player 1's panel (theirs would lie over it).
+			var p1 := slot_rect(0)
+			var right := size.x * 0.5 + field_w * 0.5 - 8.0 * k
+			r = Rect2(Vector2(p1.end.x + 8.0 * k, p1.position.y), Vector2(maxf(right - p1.end.x - 8.0 * k, 1.0), p1.size.y))
+		return r
+
+
 	## D-777, D-778: a player's panel, after the director's picture: bottom left
 	## (and bottom right for player 2), a dark grid edged in the player's colour.
 	## Top row: the shield's three cells and the gun's level; under it the bombs,
@@ -4269,27 +4655,29 @@ class Hud extends Control:
 		var d: Dictionary = pl[i]
 		var k := size.y / 1920.0
 		# One player on a wide screen: small enough to stay left of the see-through DMD (D-729).
-		var z := 1.3 if two else (1.0 if fw > 1090.0 else 1.5)
-		# (The frame reaches 14 beyond the panel at the sides, 31 above it and 26 below.)
-		var corner := Vector2(8.0 + 14.0 * z if i == 0 else fw - 8.0 - (PANEL.x + 14.0) * z, h - 4.0 - (PANEL.y + 26.0) * z)
-		if dmd_mid >= 0.0 and not two:   # D-781: level with the DMD beside it (the frame's middle is 2.5 above the panel's)
-			corner.y = dmd_mid - (PANEL.y * 0.5 - 2.5) * z
+		var z := _zoom(fw)
+		var corner := _corner(i, fw, h, z)
 		var base := Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + corner * k
 		var dim := 0.35 if d.out else 1.0
 		var lit := Color(1, 1, 1, dim)
 		var col: Color = d.col
 		# The frame, 0.3 of its picture's size; its glass is half see-through.
 		draw_set_transform(base, 0.0, Vector2(k * z * 0.3, k * z * 0.3))
-		draw_style_box(_frame, Rect2(Vector2(-14.0, -31.0) / 0.3, (PANEL + Vector2(28.0, 57.0)) / 0.3))
+		var pn := _panel(fw)
+		draw_style_box(_frame, Rect2(Vector2(-14.0, -31.0) / 0.3, (pn + Vector2(28.0, 57.0)) / 0.3))
 		draw_set_transform(base, 0.0, Vector2(k * z, k * z))
 		# A faint grid on the glass, and for two players a bar in the player's colour.
 		var line := Color(0.3, 0.4, 0.6, 0.16)
-		for gx in range(1, 50):
-			draw_line(Vector2(gx * PANEL.x / 50.0, 0.0), Vector2(gx * PANEL.x / 50.0, PANEL.y), line, -1.0)
+		var cols := int(pn.x / PANEL.x * 50.0)
+		for gx in range(1, cols):
+			draw_line(Vector2(gx * pn.x / cols, 0.0), Vector2(gx * pn.x / cols, pn.y), line, -1.0)
 		for gy in range(1, 12):
-			draw_line(Vector2(0.0, gy * PANEL.y / 12.0), Vector2(PANEL.x, gy * PANEL.y / 12.0), line, -1.0)
+			draw_line(Vector2(0.0, gy * pn.y / 12.0), Vector2(pn.x, gy * pn.y / 12.0), line, -1.0)
 		if two:
-			draw_rect(Rect2(2.0, 8.0, 8.0, PANEL.y - 16.0), Color(col, 0.9 * dim))
+			draw_rect(Rect2(2.0, 8.0, 8.0, pn.y - 16.0), Color(col, 0.9 * dim))
+		if _compact(fw):
+			_draw_compact(d, dim, fw)
+			return
 		# The shield: a cell for each level, as full as it is; red when nearly out,
 		# its frame dark red when the level is lost.
 		var low: bool = float(d.shield) < Sim.SHIELD_LOW
@@ -4336,11 +4724,57 @@ class Hud extends Control:
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 
 
+	## D-808: the simpler panel: the shield's three cells and the jets in reserve
+	## on top; under them how many bombs and rolls are in hand (an icon and a
+	## number, not a place each) and the gun's steps, smaller.
+	func _draw_compact(d: Dictionary, dim: float, fw: float) -> void:
+		var k := size.y / 1920.0
+		var lit := Color(1, 1, 1, dim)
+		var low: bool = float(d.shield) < Sim.SHIELD_LOW
+		var tex := _cell_low if low else _cell_full
+		var cell := Vector2(58.0, 34.0)
+		for sl in Sim.SHIELD_LEVELS:
+			var at := Vector2(16.0 + sl * 61.0, 10.0)
+			draw_texture_rect(_cell_empty, Rect2(at, cell), false, Color(0.75, 0.2, 0.2, dim) if sl >= int(d.cap) else lit)
+			var fill := clampf(float(d.shield) - sl, 0.0, 1.0)
+			if fill > 0.0:
+				var u := 1.0 if fill >= 1.0 else 0.07 + fill * 0.86
+				draw_texture_rect_region(tex, Rect2(at, Vector2(cell.x * u, cell.y)),
+					Rect2(Vector2.ZERO, Vector2(tex.get_width() * u, tex.get_height())), lit)
+		draw_texture_rect(_life_icon, Rect2(200.0, 4.0, 46.0, 46.0), false, lit)
+		_count(Vector2(248.0, 40.0), int(d.spare), dim)
+		draw_texture_rect(_bomb_on if int(d.bombs) > 0 else _bomb_off, Rect2(18.0, 60.0, 19.8, 40.0), false, lit)
+		_count(Vector2(42.0, 92.0), int(d.bombs), dim)
+		for wl in Sim.MAX_WEAPON:
+			var tall := 14.0 + wl * 5.0
+			var x := 108.0 + wl * 16.0
+			draw_texture_rect(_gun_off, Rect2(x, 100.0 - tall, 12.0, tall), false, lit)
+			if wl < int(d.weapon):
+				if wl == Sim.MAX_WEAPON - 1:
+					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
+				draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 12.0, tall), false, lit)
+		var rc := Vector2(218.0, 80.0)
+		if int(d.rolls) > 0:
+			draw_texture_rect(_roll_icon, Rect2(rc - Vector2(17, 17), Vector2(34, 34)), false, lit)
+		else:
+			draw_circle(rc, 11.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
+		_count(Vector2(240.0, 92.0), int(d.rolls), dim)
+		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
+
+
+	## "x3" in the panel's font, red at none.
+	func _count(at: Vector2, n: int, dim: float) -> void:
+		var t := "x%d" % n
+		draw_string_outline(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, 6, Color(0, 0, 0, 0.8 * dim))
+		draw_string(_font, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, 32, Color(1, 1, 1, dim) if n > 0 else Color(1.0, 0.3, 0.25, dim))
+
+
 	## The radar (D-556): the whole field, see-through, with a dot for every
 	## enemy, the jet, and a darker frame round the slice the screen shows.
 	func _draw_radar() -> void:
 		var r := RADAR
 		r.position.y += top   # D-722
+		r.position.x = (field_w / (size.y / 1920.0) - r.size.x) * 0.5   # D-812: centred, clear of both scores
 		draw_rect(r, Color(0.0, 0.12, 0.08, 0.28))
 		for i in range(1, 4):   # a faint grid
 			var g := Color(0.5, 1.0, 0.7, 0.1)
@@ -4403,6 +4837,23 @@ func _build_hud() -> void:
 	_score2_label.modulate.a = 0.0
 	_score2_label.material = _green_text()
 	_ui.add_child(_score2_label)
+	_join_label = UI.styled_label(tr("SS_PRESS_START"), MSG_FONT, 1, HORIZONTAL_ALIGNMENT_CENTER)   # D-796
+	_join_label.add_theme_font_size_override("font_size", 46)   # (fits inside a panel's frame)
+	_join_label.size = Vector2(600, 70)
+	_join_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_join_label.position = _score2_label.position
+	_join_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_join_label.modulate.a = 0.0
+	_join_label.material = _blue_text()
+	_ui.add_child(_join_label)
+	_join_label1 = UI.styled_label(tr("SS_PRESS_START"), MSG_FONT, 1, HORIZONTAL_ALIGNMENT_CENTER)
+	_join_label1.add_theme_font_size_override("font_size", 46)   # (fits inside a panel's frame)
+	_join_label1.size = Vector2(600, 70)
+	_join_label1.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_join_label1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_join_label1.modulate.a = 0.0
+	_join_label1.material = _blue_text()
+	_ui.add_child(_join_label1)
 
 
 func _say(text: String, sub: String = "", seconds: float = 2.0, blink: bool = false) -> void:
@@ -4429,8 +4880,9 @@ func _refresh_status(delta: float) -> void:
 	_hud.roll_max = sim.roll_max()
 	_score_label.modulate.a = 1.0 if _phase == "play" else 0.0
 	var two_scores := _two and sim.pilots.size() > 1
+	var score_left := two_scores or _pad_controls()   # D-796: player 1's on the left on one screen
 	_score2_label.modulate.a = _score_label.modulate.a if two_scores else 0.0
-	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if two_scores else HORIZONTAL_ALIGNMENT_RIGHT
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if score_left else HORIZONTAL_ALIGNMENT_RIGHT
 	if _score_shown != sim.score or two_scores:
 		_score_shown = sim.score
 		_score_label.text = ScoreTable.format_score(sim.pilots[0].score if two_scores else sim.score)
@@ -4458,7 +4910,18 @@ func _refresh_status(delta: float) -> void:
 	_fit_hangar()
 	var edge := (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5
 	_score2_label.position = Vector2(360.0 + edge, _score_label.position.y)
-	_score_label.position.x = (20.0 - edge) if two_scores else 360.0 + edge   # D-729: at the field's right edge; D-785: player 1's at its left for two
+	_score_label.position.x = (20.0 - edge) if score_left else 360.0 + edge   # D-729: at the field's right edge; D-785: player 1's at its left for two
+	# D-796: PRESS START to join; D-799: under the score of a player out of jets who can continue.
+	var blink := 1.0 if fmod(_phase_t, 1.0) < 0.6 else 0.0
+	# D-801: in the player's panel at the bottom (where player 2's would be), not at the score.
+	var picking := not _pick.is_empty()
+	var revive2 := _phase == "play" and two_scores and _can_revive(1) and not picking
+	var s2 := _slot_ui(1)
+	_join_label.position = s2.get_center() - _join_label.size * 0.5
+	_join_label.modulate.a = blink if _join_possible() or revive2 else 0.0   # (blinks with modulate.a, D-096)
+	var s1 := _slot_ui(0)
+	_join_label1.position = s1.get_center() - _join_label1.size * 0.5
+	_join_label1.modulate.a = blink if _phase == "play" and two_scores and _can_revive(0) and not picking else 0.0
 	if is_instance_valid(_ticker):
 		_ticker.position.y = 2.0 + over
 	_hud.player_y = sim.player_y
@@ -4536,6 +4999,7 @@ func _build_backglass() -> void:
 func _enter_attract() -> void:
 	_phase = "attract"
 	_set_two(false)
+	CabinetInput.set_solo_pad(-1)   # D-799: anyone can start
 	_phase_t = 0.0
 	_attract_ui = UI.vstack(80)
 	_attract_ui.add_child(_logo_rect(960))
@@ -5021,6 +5485,7 @@ func _begin_play() -> void:
 		_attract_ui.queue_free()
 	_phase = "play"
 	_phase_t = 0.0
+	_reset_continues()
 	Audio.sfx("ss_confirm")   # D-633: the director's start sound
 	Dmd.stop_anim()
 	Dmd.show_custom(_dmd_draw)
@@ -5046,6 +5511,41 @@ const CONTINUE_FROM := 10
 
 
 var _can_continue := false
+## D-799: continues each player has left. In free play by difficulty; with
+## coins a continue costs a credit and there is no count.
+const FREE_CONTINUES := {"easy": 5, "normal": 3, "hard": 1}
+var _continues := [0, 0]
+
+
+func _reset_continues() -> void:
+	var n: int = FREE_CONTINUES.get(sim.difficulty, 3) if Credits.free_play() else 999
+	_continues = [n, n]
+
+
+## D-799: can player i (out of jets) continue now?
+func _can_revive(i: int) -> bool:
+	return i < sim.pilots.size() and sim.pilots[i].out and _continues[i] > 0 and Credits.can_start()
+
+
+## D-799: player i continues: back in with a full set of jets, their points
+## from nothing (their best so far is kept for the table). After GAME OVER the
+## game goes on; the other player, if out, can come back the same way later.
+func _revive(i: int) -> void:
+	if not _can_revive(i) or not Credits.try_start():
+		return
+	_continues[i] -= 1
+	_best[i] = maxi(int(_best[i]), int(sim.pilots[i].score))
+	var was_over := _phase == "over"
+	sim.revive(i)
+	_sfx("ss_confirm")
+	if was_over:
+		if is_instance_valid(_over_shade):
+			_over_shade.queue_free()
+		if is_instance_valid(_over_ui):
+			_over_ui.queue_free()
+		_phase = "play"
+		_play_song(_last_song)
+	_handle_events()
 
 
 func _final_scores() -> Array:
@@ -5060,7 +5560,7 @@ func _begin_over() -> void:
 	_phase = "over"
 	_over_t = 0.0
 	_over_count = -1
-	_can_continue = Credits.can_start()   # D-785
+	_can_continue = _can_revive(0) or _can_revive(1)   # D-785, D-799
 	_stop_charge()
 	_song = -1
 	Audio.play_music(MUSIC_OVER, 0.6, true, false)   # D-570 (it plays on after the game leaves)
@@ -5069,6 +5569,8 @@ func _begin_over() -> void:
 
 
 func _over(delta: float) -> void:
+	if not _pick.is_empty():
+		return   # D-801: someone is choosing their jet to continue
 	var before := _over_t
 	_over_t += delta
 	if before < OVER_TEXT_AT and _over_t >= OVER_TEXT_AT:
@@ -5087,9 +5589,11 @@ func _over(delta: float) -> void:
 					pts.material = _green_text()
 				_over_ui.add_child(who)
 				_over_ui.add_child(pts)
+				_add_continues_left(i)
 		else:
 			_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), MSG_FONT, 2))
 			_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), MSG_FONT, 3))
+			_add_continues_left(0)
 		_over_ui.add_child(UI.spacer(60))
 		_over_prompt = UI.styled_label(tr("SS_PRESS_BUTTON"), MSG_FONT, 2)
 		_over_prompt.modulate.a = 0.0
@@ -5126,27 +5630,17 @@ func _over(delta: float) -> void:
 		finished.emit(_final_scores())
 
 
-## D-785: on with the game where it stopped, for a credit: everyone back with
-## a full set of jets, the points from nothing (the best so far is kept for the table).
-func _continue() -> void:
-	if _phase != "over" or not Credits.try_start():
-		return
-	_best = _final_scores() + [0, 0]
-	sim.continue_game()
-	if is_instance_valid(_over_shade):
-		_over_shade.queue_free()
-	if is_instance_valid(_over_ui):
-		_over_ui.queue_free()
-	_phase = "play"
-	_sfx("ss_confirm")
-	_play_song(_last_song)
-	_handle_events()
+## D-799: in free play, how many continues the player has left.
+func _add_continues_left(i: int) -> void:
+	if Credits.free_play():
+		_over_ui.add_child(UI.label(tr("SS_CONTINUES_LEFT") % _continues[i], 36, UI.CYAN))
 
 
 func _exit_tree() -> void:
 	_stop_charge()
 	_stop_songs(0.5)
 	_set_two(false)
+	CabinetInput.set_solo_pad(-1)
 	if _portrait_req:
 		Screens.want_side_panels(false, null, self)
 	super._exit_tree()

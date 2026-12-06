@@ -579,6 +579,13 @@ func on_action(action: StringName, pressed: bool) -> void:
 		CabinetInput.mute_until_release()
 		Audio.sfx("back")
 		return
+	# D-794: with a gamepad on one screen, START in play opens QUIT GAME?.
+	if action == &"start" and pressed and Screens.current_layout == "single" and not _loading() and module.in_play():
+		if module.start_in_play():   # D-796: a second player joins
+			return
+		_open_quit()
+		CabinetInput.mute_until_release()
+		return
 	if action == &"exit" and pressed:
 		if Screens.current_layout == "single":
 			_open_quit()   # D-260: ask first
@@ -670,7 +677,7 @@ func _quit_action(action: StringName, pressed: bool) -> void:
 				_leave()
 			else:
 				_close_quit()
-		&"back", &"exit":
+		&"back", &"exit", &"start":   # D-794: START again goes back to the game
 			_close_quit()
 
 

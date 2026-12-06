@@ -42,6 +42,18 @@ func at_title() -> bool:
 	return true
 
 
+## D-794: is a game being played (not a menu, title or game over)? With a
+## gamepad on one screen, START then opens the QUIT GAME? menu. Override.
+func in_play() -> bool:
+	return false
+
+
+## D-796: START was pressed in play on one screen. True = the game used it
+## (a second player joining); false opens QUIT GAME? (D-794). Override.
+func start_in_play() -> bool:
+	return false
+
+
 func add_to_table(node: Node) -> Node:
 	return _own(Screens.table, node)
 

@@ -305,6 +305,7 @@ func start(_players: int) -> void:
 	_portrait_req = true
 	# D-265: landscape: DMD left, backglass right; D-266: framed in circuit brick.
 	Screens.want_side_panels(true, load("res://assets/textures/breakout/circuit_blue.png"), self)
+	Screens.want_play_left(true)   # D-806
 	for s in SOUNDS:
 		Audio.register_sfx(s, Synth.make(SOUNDS[s]))
 	# D-655: the director's recordings from Redline Zero, where the built sounds were weak.
@@ -1183,6 +1184,10 @@ func _animate(delta: float) -> void:
 	if Screens.side_panels:
 		var b := Vector2(Screens.table_base())
 		Screens.set_play_half_width((sim.field.size.x * 0.5 + PLAY_MARGIN) / (16.0 * b.x / b.y))
+		# D-806: the play area on the left: the camera moves right by as much
+		# (16 units high, so 16 * width / height across).
+		if _cam != null:
+			_cam.h_offset = (0.5 - Screens.play_center()) * 16.0 * b.x / b.y
 	_refresh_status()  # DMD power bar changes continuously
 	_update_backglass_lights(delta)
 	# D-348: READY! blinks 3 times at the start of each life (after the
@@ -1423,6 +1428,10 @@ func _confirm_players() -> void:
 ## the first menu it returns to the title; from the title EXIT leaves.
 func at_title() -> bool:   # D-784
 	return _phase == "attract"
+
+
+func in_play() -> bool:   # D-794: START opens QUIT GAME? on a gamepad
+	return _phase == "play" and sim != null and sim.state != Sim.State.OVER
 
 
 func back() -> bool:

@@ -15,6 +15,7 @@ const Bindings = preload("res://core/util/bindings.gd")
 const ACTIONS: Array[StringName] = [
 	&"flip_l", &"flip_r", &"magna_l", &"magna_r", &"launch", &"start", &"coin", &"exit",
 	&"back",   # D-260: cancel / go back in menus (a pad's Circle); never quits
+	&"gas",    # D-795: Turbo Run's accelerator on a keyboard (a pad uses R2, read as an axis)
 ]
 
 ## One gamepad layout for every screen layout (D-560; it was two: D-019 and
@@ -33,6 +34,7 @@ const DEFAULT_BINDINGS := {
 	"coin": ["key:5", "joy:4"],                    # Share / Back
 	"exit": ["key:Backspace", "joy:3"],            # Triangle (on a single screen it asks first, D-260)
 	"back": ["key:Escape", "joy:1"],               # Circle: cancels, never quits (D-260)
+	"gas": ["key:Up"],                             # D-795: a pad's R2 is read as an axis instead
 }
 
 ## The pad's part of the defaults. On the single-screen layout the pad is
@@ -48,21 +50,36 @@ const SINGLE_PAD := {
 	"coin": ["joy:4"],
 	"exit": ["joy:3"],
 	"back": ["joy:1"],
+	"gas": [],
 }
 
 ## D-284: local 2-player (single-screen landscape only). Player 2 has its own
 ## actions; when 2P is on (`set_two_player`), each gamepad is a player (pad 1 =
 ## P1, pad 2 = P2), one pad alone is P2 with the keyboard as P1, and with no
 ## pad the keyboard splits: P1 arrows / Space / Ctrl, P2 A D / W / Q E.
-const P2_ACTIONS: Array[StringName] = [&"p2_flip_l", &"p2_flip_r", &"p2_launch", &"p2_magna_l", &"p2_magna_r"]
+const P2_ACTIONS: Array[StringName] = [&"p2_flip_l", &"p2_flip_r", &"p2_launch", &"p2_magna_l", &"p2_magna_r", &"p2_back"]
 const P2_KEYS := {
 	"p2_flip_l": ["key:A"], "p2_flip_r": ["key:D"], "p2_launch": ["key:W"],
-	"p2_magna_l": ["key:Q"], "p2_magna_r": ["key:E"],
+	"p2_magna_l": ["key:Q"], "p2_magna_r": ["key:E"], "p2_back": ["key:S"],
 }
-## Per-player actions: each pad only drives its own player's.
-const PLAYER_ACTIONS: Array[StringName] = [&"flip_l", &"flip_r", &"launch", &"magna_l", &"magna_r"]
+## Per-player actions: each pad only drives its own player's. D-794: BACK
+## (Circle) too, Redline Zero's bomb; in menus only player 1's goes back.
+const PLAYER_ACTIONS: Array[StringName] = [&"flip_l", &"flip_r", &"launch", &"magna_l", &"magna_r", &"back"]
 var two_player := false
 var devices := [-1, -1]   # each player's gamepad (-1 = keyboard)
+## D-796: the pads two players should have (player 1's first), when a second
+## player joins a game player 1 is already flying; -1 = by connection order.
+var _prefer := [-1, -1]
+## D-796: the pad that last pressed each action (-1: a key, or not known),
+## and the pad that last pressed one of a player's actions (who is playing).
+var press_pad := {}
+var play_pad := -1
+## D-799: one player with more pads connected: only this pad plays and works
+## the menus (-1: any pad, as before). The other pads' START is reported by
+## `guest_start` (a second player wanting in).
+var solo_pad := -1
+signal guest_start(device: int)
+var _guest_down := {}
 
 
 ## 2P is offered only on a landscape single screen, with keys or two pads.
@@ -81,7 +98,15 @@ func pad_count() -> int:
 	return Input.get_connected_joypads().size()
 
 
-func set_two_player(on: bool) -> void:
+## D-799: only `device` drives the one player and the menus (-1: every pad).
+func set_solo_pad(device: int) -> void:
+	solo_pad = device
+	_guest_down.clear()
+	apply_bindings()
+
+
+func set_two_player(on: bool, p1_pad: int = -1, p2_pad: int = -1) -> void:
+	_prefer = [p1_pad, p2_pad] if on else [-1, -1]
 	two_player = on
 	apply_bindings()
 	if on and not Input.joy_connection_changed.is_connected(_on_joy):
@@ -91,6 +116,15 @@ func set_two_player(on: bool) -> void:
 func _on_joy(_device: int, _connected: bool) -> void:
 	if two_player:
 		apply_bindings()
+
+
+## D-799: which player (0 or 1) pressed the action last: player 2's own
+## actions, or in a game for two a shared one (START) from player 2's pad.
+func player_of(action: StringName) -> int:
+	if String(action).begins_with("p2_"):
+		return 1
+	var dev := int(press_pad.get(action, -1))
+	return 1 if two_player and dev >= 0 and dev == devices[1] else 0
 
 
 ## "launch" -> "p2_launch" for player 1 (0-based: 0 is player 1).
@@ -114,7 +148,11 @@ func _ready() -> void:
 func apply_bindings() -> void:
 	if two_player:
 		var pads := Input.get_connected_joypads()
-		if pads.size() >= 2:
+		if pads.size() >= 2 and _prefer[0] in pads:
+			# D-796, D-799: player 1 keeps their pad; player 2 the one asked for, or the next
+			var other: Array = pads.filter(func(d): return d != _prefer[0])
+			devices = [_prefer[0], _prefer[1] if _prefer[1] in other else other[0]]
+		elif pads.size() >= 2:
 			devices = [pads[0], pads[1]]
 		elif pads.size() == 1:
 			devices = [-1, pads[0]]
@@ -158,6 +196,8 @@ func apply_bindings() -> void:
 				continue
 			if two_player and action in PLAYER_ACTIONS and Bindings.kind(str(b)) != "key":
 				ev.device = devices[0]
+			elif not two_player and solo_pad >= 0 and Bindings.kind(str(b)) != "key":
+				ev.device = solo_pad   # D-799: the other pads are not player 1's
 			InputMap.action_add_event(action, ev)
 
 
@@ -251,6 +291,22 @@ func _pads_of(player: int) -> Array:
 	return [] if devices[player] < 0 else [devices[player]]
 
 
+## D-796: the pad holding one of the action's pad inputs now (-1: none).
+func _pad_pressing(action: StringName) -> int:
+	var binds: Array = SINGLE_PAD.get(String(action).trim_prefix("p2_"), [])
+	for dev in Input.get_connected_joypads():
+		for b in binds:
+			var t := str(b)
+			if t.begins_with("joy:") and Input.is_joy_button_pressed(dev, int(t.substr(4))):
+				return dev
+			if t.begins_with("axis:"):
+				var ax := int(t.substr(5, t.length() - 6))
+				var v := Input.get_joy_axis(dev, ax)
+				if (v > 0.5 and t.ends_with("+")) or (v < -0.5 and t.ends_with("-")):
+					return dev
+	return -1
+
+
 func is_down(action: StringName) -> bool:
 	return Input.is_action_pressed(action)
 
@@ -310,11 +366,20 @@ func _process(_delta: float) -> void:
 			any_down = true
 		if Input.is_action_just_pressed(action):
 			_down_since[action] = Time.get_ticks_msec()
+			press_pad[action] = _pad_pressing(action)   # D-796
+			if action in PLAYER_ACTIONS and press_pad[action] >= 0:
+				play_pad = press_pad[action]
 			if not _muted:
 				action_pressed.emit(action)
 		elif Input.is_action_just_released(action):
 			_down_since.erase(action)
 			if not _muted:
 				action_released.emit(action)
+	if solo_pad >= 0 and not two_player:   # D-799: another pad's START
+		for dev in Input.get_connected_joypads():
+			var down := dev != solo_pad and Input.is_joy_button_pressed(dev, JOY_BUTTON_START)
+			if down and not _guest_down.get(dev, false):
+				guest_start.emit(dev)
+			_guest_down[dev] = down
 	if _muted and not any_down and not _capture.is_valid():
 		_muted = false

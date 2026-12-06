@@ -286,6 +286,7 @@ var state := State.COUNTDOWN
 var countdown := 3.0
 var events: Array = []
 var manual := false            # 4-button layout: shifter + brake (auto-detected or forced, D-189)
+var pedal := false             # D-794: a gamepad on one screen: only the accelerator (R2) drives and revs
 var shift_request := false     # 4-button shifter pressed: flip the gear on the next race step
 var autopilot := false         # attract demo + dev screenshots
 
@@ -373,7 +374,7 @@ var done := false
 ## D-288: local 2-player (split screen). Each player's car state lives in
 ## PLAYER_FIELDS, swapped in by _use(i), so the 1-player code runs unchanged
 ## for whichever car is live. Shared: the track, traffic and the random stream.
-const PLAYER_FIELDS := ["state", "countdown", "manual", "shift_request", "autopilot", "s", "x", "v",
+const PLAYER_FIELDS := ["state", "countdown", "manual", "pedal", "shift_request", "autopilot", "s", "x", "v",
 	"lat_v", "steer", "throttle", "steer_axis", "gas_axis", "braking", "auto_braking", "offroad",
 	"drifting", "drift_dir", "drift_angle", "drift_points", "_drift_entry", "_drift_exit", "drift_resume_t", "boost_t",
 	"boosting", "pickups", "_next_pickup_s", "_next_id_pickups", "car", "gear", "_launch_t",
@@ -578,7 +579,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 		State.COUNTDOWN:
 			shift_request = false   # the shifter does nothing on the grid
 			# Flippers rev the engine on the grid (D-112).
-			var rev := left or right
+			var rev := (left or right) and not pedal   # D-794: the pedal alone revs
 			# D-258: a gamepad's accelerator revs too, in proportion (so the
 			# needle can be held in the start window with the trigger).
 			var want := 1.0 if rev else maxf(gas_axis, 0.0)
@@ -593,8 +594,8 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 				events.append(["go"])
 				# Flippers held for revving don't steer once the race starts:
 				# each one is ignored until it is released (D-131).
-				_rev_lock_l = left
-				_rev_lock_r = right
+				_rev_lock_l = left and not pedal
+				_rev_lock_r = right and not pedal
 				_launch_t = LAUNCH_LOCK
 				# Perfect start (D-118): revs held in the perfect-shift band at GO
 				# launch the car with a kick and extra pull.

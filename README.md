@@ -17,10 +17,11 @@ Built with **Godot 4.7.2 + GDScript**. Nothing requires opening the Godot editor
 
 ## Quick start (Windows)
 ```powershell
-scripts\run.ps1                                  # picker, 3 windows on one monitor
+scripts\run.ps1                                  # one screen, full gamepad controls (D-794)
 scripts\run.ps1 --game=breakout                  # launch a game directly (Exit quits)
-scripts\run.ps1 --layout=3screen                 # cabinet: 3 monitors, fullscreen
-scripts\run.ps1 --layout=2screen                 # cabinet: DMD inside the backglass
+scripts\run.ps1 --cabinet                        # pinball cabinet: 3 monitors, 2+1 buttons
+scripts\run.ps1 --cabinet --layout=2screen       # cabinet: DMD inside the backglass
+scripts\run.ps1 --layout=windowed                # cabinet rules, 3 windows on one monitor
 scripts\run_vr.ps1 [--game=racer]                # VR cabinet (OpenXR; desktop preview without a headset)
 scripts\test.ps1                                 # headless smoke tests
 ```
@@ -30,7 +31,8 @@ scripts\test.ps1                                 # headless smoke tests
 ### Command-line options (after the script name)
 | Option | Meaning |
 |---|---|
-| `--layout=windowed\|2screen\|3screen\|vr` | Screen layout (`vr`: 3D cabinet, D-164) |
+| `--cabinet` / `--cabinet=false` | Pinball cabinet mode (its screens, `3screen` or `2screen`, and its limited buttons) or one screen with full gamepad controls, for this run. The saved choice is Display Setup > MODE (D-794, D-795); one screen is the default. |
+| `--layout=windowed\|2screen\|3screen\|single\|vr` | Screen layout, overriding both (`vr`: 3D cabinet, D-164) |
 | `--game=<breakout\|shmup\|racer>` | Skip the picker. Exit returns to the frontend. |
 | `--lang=<locale>` | UI language |
 | `--section.key=value` | Override any setting for this run, e.g. `--display.table_rotation=90` |
@@ -56,7 +58,7 @@ To open it, **hold Start + Exit for 3 seconds**, or **hold Exit for 5 seconds** 
 
 | Page | What it does |
 |---|---|
-| Display Setup | Layout; monitor and rotation for each screen; DMD output (own monitor / inside backglass / LED hardware); render scale. **Identify monitors** shows a number on each screen. **Apply** shows the result and undoes it after 15 s unless you press Launch. |
+| Display Setup | Mode (one screen with a gamepad, or pinball cabinet); cabinet layout; monitor and rotation for each screen; DMD output (own monitor / inside backglass / LED hardware); render scale. **Identify monitors** shows a number on each screen. **Apply** shows the result and undoes it after 15 s unless you press Launch. |
 | Controls | Select an action, then press the new button within 6 s. Reset to defaults. |
 | Game Settings | Free play, balls/lives, side buttons (auto/2/4), attract delay, DMD style (colour/mono) |
 | Audio | Master, music and effects volume; attract sounds |

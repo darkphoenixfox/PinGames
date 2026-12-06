@@ -110,10 +110,12 @@ func _sfx(sound_name: String) -> AudioStreamPlayer:
 		if not p.playing:
 			p.stream = stream
 			p.pitch_scale = 1.0   # a caller may have changed it for its sound (D-601)
+			p.volume_db = 0.0     # ... and its loudness (D-802)
 			p.play()
 			return p
 	_pool[0].stream = stream
 	_pool[0].pitch_scale = 1.0
+	_pool[0].volume_db = 0.0
 	_pool[0].play()
 	return _pool[0]
 

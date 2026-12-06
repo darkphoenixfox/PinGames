@@ -161,7 +161,9 @@ const DIFFICULTIES := {
 	# D-772: harder all round (the director): was hp 0.4 / 0.7 / 1.0, rate 0.5 / 0.8 / 1.0,
 	# bullet 0.75 / 0.9 / 1.0, flank 2.0 / 1.4 / 1.0.
 	"easy": {"damage": 0.7, "bullet": 0.8, "rate": 0.6, "hp": 0.5, "flank": 1.8, "rolls": 1, "roll_cd": 5.0},
-	"normal": {"damage": 1.0, "bullet": 0.95, "rate": 0.95, "hp": 0.85, "flank": 1.2, "rolls": 2, "roll_cd": 8.0},
+	# D-800: normal halfway between easy and D-772's normal (damage 1.0, bullet 0.95,
+	# rate 0.95, hp 0.85, flank 1.2, roll_cd 8.0), which the director found nearer hard.
+	"normal": {"damage": 0.85, "bullet": 0.88, "rate": 0.78, "hp": 0.68, "flank": 1.5, "rolls": 2, "roll_cd": 6.5},
 	"hard": {"damage": 1.0, "bullet": 1.05, "rate": 1.15, "hp": 1.15, "flank": 0.85, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
 }
 const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
@@ -694,6 +696,62 @@ func set_players(n: int) -> void:
 	cur = pilots[0]
 
 
+## D-799: a continue for one player: a pilot out of jets comes back, with a
+## full set of jets and a whole shield, safe for a moment; its points start
+## again from nothing (the view keeps its best). After GAME OVER the game goes
+## on where it stopped; the other pilot, if out, stays out until they continue.
+func revive(i: int) -> bool:
+	if i >= pilots.size() or not pilots[i].out:
+		return false
+	var pl: Pilot = pilots[i]
+	if state == State.OVER:
+		state = _state_before_over
+		bullets.clear()
+	score = maxi(0, score - pl.score)
+	cur = pl
+	pl.score = 0
+	pl.out = false
+	lives = lives_total
+	alive = true
+	respawn_t = 0.0
+	shield = float(SHIELD_LEVELS)
+	shield_cap = SHIELD_LEVELS
+	safe_t = RESPAWN_SAFE
+	bombs = maxi(bombs, START_BOMBS)
+	rolls = maxi(rolls, 1)
+	events.append(["respawn", pl.index])
+	cur = _lead()
+	return true
+
+
+## D-796: a second player joins a game in play: a jet of their own beside
+## the first, with three jets, a whole shield and the starting bombs, safe
+## for a moment. Only in play (not on a deck, a take-off or a landing).
+func can_join() -> bool:
+	return pilots.size() == 1 and state == State.PLAY
+
+
+func join(p_jet: String = "eagle") -> bool:
+	if not can_join():
+		return false
+	var lead: Pilot = pilots[0]
+	set_players(2)
+	var pl: Pilot = pilots[1]
+	cur = pl
+	jet = p_jet if JETS.has(p_jet) else "eagle"
+	lives = lives_total
+	rolls = roll_max()
+	shield = float(SHIELD_LEVELS)
+	shield_cap = SHIELD_LEVELS
+	player_x = clampf(lead.player_x + (-TAKEOFF_PART if lead.player_x > 0.0 else TAKEOFF_PART), -HALF_W + 1.0, HALF_W - 1.0)
+	player_y = PLAYER_Y
+	safe_t = RESPAWN_SAFE
+	vertical = true   # D-777: two always fly up and down
+	events.append(["joined", 1])
+	cur = lead
+	return true
+
+
 ## What the second player holds, before each `step` (the first's are its arguments).
 func set_input(i: int, left: bool, right: bool, bomb: bool = false, roll: bool = false) -> void:
 	var pl: Pilot = pilots[i]
@@ -1105,6 +1163,28 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 	if absf(player_x) > PLAYER_REACH:
 		player_x = signf(player_x) * PLAYER_REACH
 		player_vx = 0.0
+	# D-809: two in play on a narrow screen share its slice of the field: neither
+	# jet may fly out of it (the view follows the middle between them).
+	if _shared_view():
+		var lim := view_half - VIEW_EDGE
+		var x := clampf(player_x, view_x - lim, view_x + lim)
+		if x != player_x:
+			player_x = x
+			player_vx = 0.0
+
+
+const VIEW_EDGE := 0.7   # D-809: how near the slice's edge a jet may come (its half width and a little)
+const VIEW_SOFT := 1.5   # D-817: the band inside that where a jet carries the view along
+
+
+func _shared_view() -> bool:
+	if view_half >= HALF_W - 0.01 or not alive:
+		return false
+	var n := 0
+	for pl in pilots:
+		if not pl.out:
+			n += 1
+	return n >= 2
 
 
 func _move_view(dt: float) -> void:
@@ -1118,7 +1198,32 @@ func _move_view(dt: float) -> void:
 			n += 1
 	px = px / n if n > 0 else player_x
 	var room := maxf(0.0, HALF_W - view_half)
-	var want := clampf(clampf(view_x, px - VIEW_LEAD, px + VIEW_LEAD), -room, room)
+	var want := clampf(view_x, px - VIEW_LEAD, px + VIEW_LEAD)
+	# D-815, D-817: two sharing a narrow screen: a jet in the band along an edge
+	# (VIEW_SOFT wide) carries the view with it, at its own pace (no catching
+	# up, so no stutter), as far as the other jet lets it (inside the far edge).
+	if n >= 2 and view_half < HALF_W - 0.01 and state == State.PLAY:
+		var lim := view_half - VIEW_EDGE
+		var soft := lim - VIEW_SOFT
+		var lo := -INF
+		var hi := INF
+		var pull_l := INF    # the view no further right than this (a jet in the left band)
+		var pull_r := -INF   # no further left than this (a jet in the right band)
+		for pl in pilots:
+			if not pl.out:
+				lo = maxf(lo, pl.player_x - lim)
+				hi = minf(hi, pl.player_x + lim)
+				# (only a jet flying towards its edge: one standing in a band doesn't pull)
+				if pl.player_x - view_x < -soft and pl.player_vx < -0.01:
+					pull_l = minf(pull_l, pl.player_x + soft)
+				elif pl.player_x - view_x > soft and pl.player_vx > 0.01:
+					pull_r = maxf(pull_r, pl.player_x - soft)
+		if lo <= hi and (pull_l < INF) != (pull_r > -INF):
+			view_x = clampf(clampf(pull_l if pull_l < INF else pull_r, lo, hi), -room, room)
+			return
+		if lo <= hi:
+			want = clampf(want, lo, hi)
+	want = clampf(want, -room, room)
 	# D-629: on the airfield the view sits a little left of the runway, so the
 	# hangars on its left and the apron on its right are both on screen.
 	if zone == "strip" and (state == State.LANDED or state == State.TAKEOFF
@@ -1235,6 +1340,10 @@ func _bomb_blast() -> void:
 # --- the player's guns -------------------------------------------------------------------
 func _fire(dt: float) -> void:
 	if not alive:
+		return
+	# D-797: no shots (nor wingmen's, nor missiles) from the boss's WARNING
+	# until it is in place; the top gun level's time waits too.
+	if not boss.is_empty() and boss.entering:
 		return
 	# D-594: the top level runs out.
 	if weapon >= MAX_WEAPON:

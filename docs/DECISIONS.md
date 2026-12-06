@@ -6617,3 +6617,155 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** with two players, both players' buttons moved and confirmed the jet pick for each other.
 - **Change:** the hangar still takes turns (player 1, then player 2, D-777), but on each turn it ignores the other player's buttons. Player 2's magna buttons now move the pick too. `start`, the cabinet's one shared button, confirms for whoever is choosing.
 - **Status:** Accepted
+
+## D-794: no flags = one screen and a gamepad; `--cabinet` = the pinball cabinet — 2026-12-06
+- **Decision (director):** make the normal controller options the default when the game runs without flags; a flag starts it in pinball cabinet mode, with 3 screens and limited buttons.
+- **Layout:** without flags `Config.layout()` is `single` (one screen, the full gamepad of D-560), whatever `display.layout` is saved. `--cabinet` (or the project setting `pingames/cabinet`) is the cabinet: the saved `display.layout` if it is `2screen` or `3screen`, else `3screen` (the director's saved `windowed` is a desk layout, so it no longer applies by itself). `--layout=...` still overrides both, for dev runs (`--layout=windowed` keeps the cabinet rules on one monitor). The default of `display.layout` is now `3screen`. The operator menu's LAYOUT row offers only 2 SCREENS / 3 SCREENS, and only in cabinet mode. Supersedes D-013's default.
+- **Cabinet mode:** unchanged: every game playable with the flippers and LAUNCH (D-007), the cabinet's own button rules (D-022, D-189, D-546 ...).
+- **Gamepad (one screen), the director's mapping; menus as before (Cross accepts, Circle goes back):**
+  - **All games:** START in play opens QUIT GAME? at once (it was a 3 s hold, D-561, which still works); START again, Circle or Triangle closes it. Modules say when they are in play with `in_play()`.
+  - **Redline Zero:** the jet always flies up and down as well (D-701's UP held is for the cabinet only). Cross is the roll (the tornado), Circle the bomb; L1 / R1 still drop a bomb (D-546). Supersedes D-560's Cross bomb and Circle roll on a pad, and D-558's START roll there. Two players the same (supersedes D-777's controls): each pad's Circle is its player's bomb, through a new per-player BACK (`p2_back`; keyboard S); in menus only player 1's Circle goes back.
+  - **Tilt Breaker:** Cross is the weapon (the charge shot, D-264, as before); START no longer serves the ball in play (Cross does).
+  - **Turbo Run** (one screen with a pad connected, not the touch overlay): no automatic throttle; R2 accelerates and revs on the grid (the stick and D-pad no longer rev, so steering on the grid does nothing to the needle, and nothing is locked at GO, D-131); L2 brakes (L1 too, D-256); Cross shifts (R1 too). The 4-button controls (D-189) are on from the start. Sim: `pedal`. Keyboard-only play on one screen keeps the old automatic throttle, as it has no accelerator; `--rc-autopilot` too.
+- **Test:** no flags gives `single`, `--cabinet` a cabinet layout, `--cabinet --layout=windowed` windowed; with the pedal, steering doesn't rev, no throttle without R2, R2 accelerates.
+- **Status:** Accepted (Circle as player 2's bomb, the operator row and the keyboard fallback are proposals)
+
+## D-795: the mode is an operator setting; a keyboard accelerator for Turbo Run; two players as one — 2026-12-06
+- **Decision (director):** two players use the same mapping as one player; the operator menu switches between one screen with the full gamepad and cabinet mode; racing on a keyboard gets an acceleration key, in the settings and the game.
+- **Two players:** confirms D-794's proposal: in Redline Zero each player's Cross rolls and Circle (or L1 / R1) drops a bomb, as for one player.
+- **Mode:** a new setting, `display.cabinet` (false by default: one screen, full gamepad). DISPLAY SETUP's first row is MODE: ONE SCREEN - GAMEPAD / PINBALL CABINET, applied with the other display rows (APPLY, kept after the 15 s confirm, D-029). CABINET LAYOUT (2 / 3 SCREENS, D-794) is next, used in cabinet mode only. Applying rebinds the pad (its mapping depends on the mode, D-256). `--cabinet` / `--cabinet=false` override the setting for one run; `--layout=...` still overrides both. Supersedes D-794's "only in cabinet mode" for the layout row.
+- **Accelerator key:** a new action, `gas` (ACCELERATE (TURBO RUN) on the CONTROLS page, remappable), Up arrow by default; a pad's R2 is still read as an axis, so the action has no pad button. On one screen it is player 1's full accelerator, so keyboard play now uses D-794's controls too: no automatic throttle, Up accelerates and revs on the grid, Left Ctrl (left magna save) brakes, Space (LAUNCH) or Right Ctrl shifts. Supersedes D-794's keyboard fallback to the automatic throttle. Player 2 on the keyboard in a 2-player race has no accelerator key and keeps the automatic throttle. Cabinet mode doesn't use it. Not asked for in the first-run setup (D-379).
+- **Test:** a saved cabinet mode uses the saved cabinet layout; `--cabinet=false` gives one screen; the accelerator's default key.
+- **Status:** Accepted
+
+## D-796: Redline Zero: player 1's score on the left; player 2 joins in mid-game — 2026-12-06
+- **Decision (director):** in a one-player game of the shooter, player 1's score on the left; PRESS START blinking in blue where player 2's HUD goes; player 2 can join in mid-gameplay.
+- **Score:** on one screen (the gamepad mode, D-794) player 1's score is at the field's top left, as in a game for two (D-785). Cabinet layouts keep it top right.
+- **PRESS START:** in the title font, its red turned blue (red and blue change places, as player 2's green, D-785), where player 2's score goes (top right), blinking (0.6 s of each second, with `modulate.a`, D-096). Only while player 2 can join: in play, one player, one landscape screen and two pads connected (each player needs a stick, D-777). Proposal: not shown with one pad, where the pad's START is QUIT GAME? (D-794).
+- **Joining:** START on another pad than player 1's, in play (the sim's PLAY: not on the deck, in the take-off or the landing). `CabinetInput` now notes which pad pressed each action (`press_pad`) and which last pressed one of a player's actions (`play_pad`, player 1's); the shell asks the game first (`start_in_play()`), and player 1's own START still opens QUIT GAME?. Player 2's pad is then theirs and player 1 keeps their own (`set_two_player(on, p1_pad, p2_pad)`).
+- **The new jet (proposals):** the jet player 1 did not choose, in player 2's colours; three jets, a whole shield, the starting bombs and a full set of rolls, beside player 1 (3.0 to the side), safe for 2.6 s as after a respawn; PLAYER 2 / HAS JOINED! and the extra-life sound. Then everything is as in a game for two (D-777, D-785): two panels, two scores, no DMD. The score so far stays player 1's.
+- **Dev:** `--ss-join-at=N`: player 2 joins N s into play, on the keyboard (A D, W, Q E, S); it also shows PRESS START before then.
+- **Test:** no joining on the deck or in the take-off; the joined pilot's jet, jets, safety and place; only one can join; the game goes on with two.
+- **Status:** Accepted
+
+## D-797: Redline Zero: the jets hold their fire through the boss's WARNING — 2026-12-06
+- **Decision (director):** the hero jets stop firing between the WARNING and the boss becoming active.
+- **Change:** from the boss's arrival (`boss_warning`) until it is in place (`boss_ready`, the end of its `entering`), no jet fires: guns, wingmen and missiles. The top gun level's time (D-594) waits too. A boss already couldn't be hurt then (D-616). Firing starts again as soon as it is in place.
+- **Test:** no shots while it comes in; shots once it is in place.
+- **Status:** Accepted
+
+## D-798: Redline Zero: the take-off engine on a roll can be heard — 2026-12-06
+- **Decision (director):** play the take-off engine noise when a tornado (the roll) is used.
+- **Cause:** the roll already played it (D-598), through the shared pool of 8 sound players; in a fight every one is busy with guns and hits, so the 2.2 s engine was cut off almost at once by the next sound. At the take-off nothing is firing, which is why it is heard there.
+- **Change:** the roll's engine plays on a player of its own (`_roll_engine`), so nothing cuts it. A new roll starts it again.
+- **Status:** Accepted
+
+## D-799: Redline Zero: player 2's pad stays out until they play; a continue each, counted — 2026-12-06
+- **Decision (director):** player 2 should not control player 1 or the menus while not in play; player 2 should be able to use a continue; continues in free play: 5 on easy, 3 on normal, 1 on hard, per player.
+- **Player 1's pad:** with two or more pads, the pad that starts the game (from PRESS START) is player 1's alone, through the menus and the game: the others don't fly their jet or work the menus (`CabinetInput.set_solo_pad`; every pad's binding is given that device). Another pad's START is reported apart (`guest_start`) and brings player 2 in (D-796). In a game for two each pad has its player as before, player 1 keeping their pad. Back to any pad at the title screen. A game started from the keyboard locks nothing.
+- **Continues, per player:** each player has their own. In free play: 5 on easy, 3 on normal, 1 on hard (`FREE_CONTINUES`), counted from the start of the game; with coins each continue costs a credit and there is no count. Supersedes D-785's one continue for everyone:
+  - **Mid-game:** a player out of jets while the other flies on sees PRESS START blinking blue under their score; START from their pad brings them back.
+  - **GAME OVER:** CONTINUE? counts down as before (while anyone can continue); whoever presses (LAUNCH or START) comes back and the game goes on; the other, if out, can come back later with START as above.
+  - **A continue:** three jets, a whole shield, at least the starting bombs and a roll, safe for a moment; that player's points start again from nothing (their best is kept for the table, D-785). The GAME OVER screen shows each player's CONTINUES LEFT in free play.
+  - Player 2's first join (D-796) is not a continue.
+- **Test:** only a pilot out of jets can continue; a mid-game continue; after GAME OVER only the one who continues is back; the free play counts.
+- **Status:** Accepted
+
+## D-800: Redline Zero: an easier normal — 2026-12-06
+- **Decision (director):** easy is good; the current normal is closer to what hard should be. Adjust normal.
+- **Change:** normal is now halfway between easy and D-772's normal: damage taken 0.85 (was 1.0), enemy bullet speed 0.88 (0.95), enemy fire rate 0.78 (0.95), enemy hit points 0.68 (0.85), side flights 1.5x as far apart (1.2), a roll back every 6.5 s (8.0); two rolls held as before. Easy and hard are unchanged.
+- **Status:** Accepted (the values are a proposal, for the director to play)
+
+## D-801: Redline Zero: PRESS START in the panel's place; a jet chosen on joining or continuing — 2026-12-06
+- **Decision (director):** PRESS START (to join or to continue) is shown at the bottom where the HUD is, not at the score. When a player joins or continues they choose one jet or the other, with a picture of each and its name.
+- **PRESS START:** in the middle of that player's panel (player 2's place mirrors player 1's before they join; over the dimmed panel of a player out of jets), smaller (46 px) so that it fits inside the frame. Supersedes D-796's and D-799's places at the score. `Hud.slot_rect(i)` gives the place.
+- **Choosing the jet:** START (or, after GAME OVER, LAUNCH / START) opens a box above that player's panel: PLAYER N in their colour, the two jets' pictures (the hangar's, D-783) with their names, the chosen one framed in the player's colour, the other greyed as in the hangar (D-780). Their flippers (D-pad, stick) or magna saves choose, LAUNCH (Cross) or START flies; after 10 s (`PICK_SECONDS`, counted down in the hint) it flies by itself. The game goes on meanwhile; after GAME OVER the countdown waits. A join chosen on a deck or in a landing flies in once play goes on. The first choice offered: for a join, the jet player 1 doesn't fly; for a continue, the player's last jet. Supersedes D-796's automatic choice.
+- **While player 2 chooses on joining,** their pad already drives player 2's actions only; player 1's jet answers player 1's pad alone (stick included).
+- **Status:** Accepted (the box's look and the 10 s are proposals)
+
+## D-802: Redline Zero: explosions 15 % quieter — 2026-12-06
+- **Decision (director):** make the explosions in Redline Zero 15 % quieter.
+- **Change:** every explosion (the director's recordings, small and big, D-603) plays at 0.85 of its amplitude (`BOOM_DB` = -1.41 dB). The bomb's own blast sound (`ss_bomb`) is unchanged.
+- **Also:** the shared sound players now reset their volume for each sound, as they already reset their pitch (D-601), so a quieter explosion doesn't make the next sound on that player quieter too.
+- **Status:** Accepted
+
+## D-803: Redline Zero: explosions another 15 % quieter — 2026-12-06
+- **Decision (director):** make the explosions another 15 % quieter.
+- **Change:** 0.85 of D-802's level: 0.72 of the recordings' amplitude (`BOOM_DB` = -2.82 dB). The bomb's blast is still unchanged. Supersedes D-802's level.
+- **Status:** Accepted
+
+## D-804: Redline Zero: the bomber's engines stream sparks — 2026-12-06
+- **Decision (director):** jet streams from the bomber's engines, in the same style as the other bigger planes.
+- **Change:** the flying wing's and the raider's exhaust (D-738, D-747) from the heavy bomber's two jet nacelles, at 0.8 of its size. Measured on the model (a top and a rear view rendered in Blender): their back ends at x ±0.49, 0.1 up, 0.31 back (`BOMBER_NOZZLE`). The model sits tail first (D-689), so the streams are turned to blow the other way.
+- **Status:** Accepted
+
+## D-805: Redline Zero: the director's paintings beside the field — 2026-12-06
+- **Decision (director):** use wall1 and wall2 (`PinGamesAssets/shooter`) to fill the black areas around the play area.
+- **Change:** on a screen wider than the field (one landscape screen), the plain dark sides (D-555) are the director's paintings: `wall1.jpg` on the left, `wall2.jpg` on the right. Each fills its side and is cut to its shape from its middle (on 32:9 a band across the picture, on 16:9 a strip down it). Proposals: at 0.85 brightness so the field stands out, and a soft dark shadow, about 40 px, along the field's edge. Cabinet layouts have no sides and are unchanged.
+- **Status:** Accepted
+
+## D-806: Tilt Breaker on one screen: the play area on the left, the BACKGLASS and DMD on the right; thinner frames — 2026-12-06
+- **Decision (director):** in Tilt Breaker put the backglass and the DMD on the right and the gameplay area on the left; the frames round them 50 % thinner.
+- **Layout (landscape single screen, side panels, D-265):** the play area starts a small gap (2.5 % of the width) from the left edge. Everything right of it is one column: the BACKGLASS above the DMD, both the same width, as wide as the column allows while the two fit in 92 % of the height, centred in it. `Screens.want_play_left()`; `Screens.play_center()` says where the play area's middle is.
+- **How:** the game's camera moves right by as much (`h_offset`), so the whole 3D scene, the earth under the field included, sits further left. On 32:9 the earth now ends under the panels (it never covered a 32:9 screen's whole width; the stars show beyond it as before).
+- **Frames:** the circuit frames round the BACKGLASS and the DMD are half as thick in this layout (1.3 % of the height, at least 4 px; were 2.6 %, D-276).
+- **Unchanged:** other games' side panels (Redline Zero, the well), cabinet layouts.
+- **Status:** Accepted
+
+## D-807: New logos for Tilt Breaker and Turbo Run — 2026-12-06
+- **Decision (director):** `tilt_breaker_logo2.png` and `turbo_run2.png` are the games' new logos, everywhere, the DMD included.
+- **Logos:** each becomes the game's `logo.png` (trimmed, 1200 px wide; `prepare_logos.py`), so the picker, attract pages and game screens that show it all change. Originals in `assets/source/<game>/`.
+- **DMD (proposal):** both logos shrunk to 32 dots were unreadable (the picture swallows the words), so each DMD logo is the title redrawn as dot lettering, two words one over the other, coloured as the logo has them (Tilt Breaker: TILT orange to gold, BREAKER teal to violet, a dark teal outline; Turbo Run: magenta to orange to yellow, a chrome outline). `scripts/tools/make_dmd_wordmark.py`.
+- **Not changed (yet):** the logo painted into each game's BACKGLASS art; Turbo Run's 8-BIT and 16-BIT pixel logos (`logo_8.png`, `logo_16.png`, D-390, finished by hand) still show the old logo.
+- **Status:** Accepted
+
+## D-808: Redline Zero: a simpler panel for two players on a narrow screen — 2026-12-06
+- **Decision (director):** on a screen narrow enough to show the radar (D-729: a 9-wide slice of the field), the bottom HUD has no room for two players' panels; it needs a simplified one.
+- **Change (proposal):** there, each player's panel is a smaller one (300 x 104 units at 1.55, against 430 x 104 at 1.3): on top the shield's three cells and the spare jets (jet x N); under them a bomb and "xN", the gun's steps (smaller), and the hurricane and "xN" for the rolls. Counts instead of a place for each bomb and roll; a red count at none. Same frame, grid and player colour bar. The PRESS START place (D-801) follows the same size. Wide screens and one player unchanged.
+- **Status:** Accepted
+
+## D-809: Redline Zero: two players on a narrow screen keep inside it — 2026-12-06
+- **Decision (director):** when the screen is narrow (the radar's slice) and two are playing, neither player may leave the visible area.
+- **Change:** with two jets in play and the view a slice of the field, each jet stops 0.7 units inside the slice's edges (`Sim.VIEW_EDGE`). The view still follows the middle between the two (D-777), so one jet can only take the view along as far as the other lets it. One player alone, or a wide screen (the whole field), is unchanged.
+- **Status:** Accepted
+
+## D-810: The director's updated VPin Games logo — 2026-12-06
+- **Decision (director):** import the updated `vpingames.png`.
+- **Change:** `scripts/tools/prepare_shell_logo.py` run again on it: the title screens' `textures/shell/logo.png` (1280 px wide) and the app icons (`app_icon_512/180/144.png`, the logo on a dark rounded tile) are made from the new logo; the original is kept in `assets/source/shell/`. No code changes.
+- **Status:** Accepted
+
+## D-811: Turbo Run: each player picks their own car — 2026-12-06
+- **Decision (director):** in the two-player car selection, both controllers decided for both players; each must choose only their own.
+- **Change:** the pad that confirms 2 PLAYERS becomes player 1's, the other pad player 2's (as Redline Zero's join, D-799: `set_two_player(true, play_pad)`). While player 1 chooses, player 2's buttons do nothing (as before); while player 2 chooses, player 1's buttons do nothing, except BACK (Circle), which still returns to player 1's choice. The radio is still tuned by either.
+- **Status:** Accepted
+
+## D-812: Redline Zero: the radar in the middle; joining on a narrow screen — 2026-12-06
+- **Decision (director):** put the radar in the horizontal centre of the screen, so it doesn't touch the scores. It must be possible to join on a narrow screen (until now the window had to be widened to join, then narrowed again). Turbo Run may stay one player on narrow screens.
+- **Change:** the radar (D-556) is centred across the field, at the same height. Redline Zero offers two players (at the start, and P2 joining mid-game) on any one-screen layout with two pads, narrow or portrait windows included: there the two share the slice (D-809) with the simpler panels (D-808). `CabinetInput.two_player_possible()` (landscape only) is unchanged for the other games.
+- **Status:** Accepted
+- **Also (D-812):** one player on a narrow screen: the blinking PRESS START (D-801) sits in the room right of player 1's panel (player 2's panel place would lie over player 1's there).
+
+## D-813: Turbo Run 2P: the race position in the corner beside the DMD — 2026-12-06
+- **Decision (director):** move the 1ST / 2ND to the corner of each player's half right of its DMD (the director's marked box).
+- **Change:** in each half, 1ST / 2ND (the title font at 3, against 5) is centred in the space between the DMD's right edge and the half's right edge (40 in from it, clear of the split line's flag), as tall as the DMD. The big one under the DMD keeps its place, unseen, so STAGE and SCORE don't move. Landscape halves (32:9), where the position already sits in the left column beside STAGE and SCORE, are unchanged.
+- **Status:** Accepted
+
+## D-814: Turbo Run 2P: STAGE and SCORE under the position, all 20 % smaller — 2026-12-06
+- **Decision (director):** move the stage and score text under the position (D-813); make all that text 20 % smaller.
+- **Change:** in the corner column beside each half's DMD: the position (level with the DMD), then STAGE, SCORE and the score (and the drift points), centred in the column. Their font sizes are 0.8 of what they were (`CORNER_TEXT`). Landscape halves (32:9) keep D-401's layout and sizes; going back there puts everything back.
+- **Status:** Accepted
+
+## D-815: Redline Zero: two on a narrow screen: an edge takes the view along — 2026-12-06
+- **Decision (director):** with the view at the right, P2 in the middle and P1 flying left, P1 must be able to take the view left until P2 reaches the right edge (it stopped: the view only followed the middle between the two, D-777, which stayed inside its lead).
+- **Change:** while a jet flies against the shared slice's edge (D-809), the view moves that way as far as keeps the other jet inside the far edge (0.7 in, `VIEW_EDGE`); otherwise it follows the middle as before. Never past the field's edges.
+- **Status:** Accepted
+
+## D-816: Turbo Run 2P: the corner text mirrored about the split line — 2026-12-06
+- **Decision (director):** align the position, stage and score right for P1 and left for P2, symmetrically.
+- **Change:** player 1's corner column (D-813, D-814) stays right of its DMD, its text right-aligned; player 2's moves left of their DMD, its text left-aligned: both against the split line (40 in from it), mirror images.
+- **Status:** Accepted
+
+## D-817: Redline Zero: the shared view moves smoothly, before the edge — 2026-12-06
+- **Decision (director):** the view following a jet pushing the edge (D-815) stuttered; start moving it when the jet comes near the edge, without waiting for it to touch it.
+- **Change:** in play, two sharing a narrow screen: a jet flying towards its edge within a band 1.5 wide inside the edge limit (`VIEW_SOFT`) carries the view with it, keeping itself at the band's inner line: the view moves at the jet's own pace (it no longer catches up from behind, which stopped the jet at the edge every frame). As before, only as far as keeps the other jet inside the far edge, and never past the field's edges; two pulling opposite ways leave it where the middle puts it. Replaces D-815's push at the edge.
+- **Status:** Accepted

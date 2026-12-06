@@ -10,7 +10,7 @@ const Bindings = preload("res://core/util/bindings.gd")
 
 const CONFIRM_SECONDS := 15.0
 const CAPTURE_SECONDS := 6.0
-const DISPLAY_KEYS := ["layout", "windowed_monitor", "table_monitor", "table_rotation",
+const DISPLAY_KEYS := ["cabinet", "layout", "windowed_monitor", "table_monitor", "table_rotation",
 	"backglass_monitor", "backglass_rotation", "dmd_sink", "dmd_monitor", "dmd_rotation",
 	"render_scale"]
 
@@ -159,9 +159,15 @@ func _display_items() -> Array:
 		return "%d  (%dx%d)" % [i + 1, s.x, s.y])
 	var rot := [0, 90, 180, 270]
 	var rot_labels := ["0", "90", "180", "270"]
+	# D-795: the mode (one screen with a full gamepad, or the pinball cabinet);
+	# the layout (D-794) is the cabinet's, used in cabinet mode only.
+	_pending_display["cabinet"] = Config.cabinet_mode()
+	if not str(_pending_display["layout"]) in Config.CABINET_LAYOUTS:
+		_pending_display["layout"] = "3screen"
 	return [
-		_pending("OP_LAYOUT", "layout", ["windowed", "2screen", "3screen", "single"],
-			[tr("LAYOUT_WINDOWED"), tr("LAYOUT_2SCREEN"), tr("LAYOUT_3SCREEN"), tr("LAYOUT_SINGLE")]),
+		_pending("OP_MODE", "cabinet", [false, true], [tr("MODE_GAMEPAD"), tr("MODE_CABINET")]),
+		_pending("OP_LAYOUT", "layout", Config.CABINET_LAYOUTS,
+			[tr("LAYOUT_2SCREEN"), tr("LAYOUT_3SCREEN")]),
 		_pending("OP_TABLE_MONITOR", "table_monitor", mons, mon_labels),
 		_pending("OP_TABLE_ROTATION", "table_rotation", [-1] + rot, [tr("VAL_AUTO")] + rot_labels),
 		_pending("OP_BACKGLASS_MONITOR", "backglass_monitor", mons, mon_labels),
@@ -287,6 +293,7 @@ func _apply_display() -> void:
 		_revert_display[k] = Config.get_value("display", k)
 		Config.set_value("display", k, _pending_display[k])
 	Screens.setup(Config.layout())
+	CabinetInput.apply_bindings()   # D-795: the pad is mapped by the mode
 	_confirm_left = CONFIRM_SECONDS
 	_show_overlay()
 
@@ -305,6 +312,7 @@ func _revert_display_now() -> void:
 		Config.set_value("display", k, _revert_display[k])
 		_pending_display[k] = _revert_display[k]
 	Screens.setup(Config.layout())
+	CabinetInput.apply_bindings()   # D-795: the pad is mapped by the mode
 	_hide_overlay()
 	Audio.sfx("back")
 	_refresh_all()

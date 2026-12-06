@@ -898,6 +898,8 @@ func on_action(action: StringName, pressed: bool) -> void:
 			action = base   # player 2 picks their own car; either tunes the radio
 		else:
 			return
+	elif _phase == "select" and _select_p2:
+		return   # D-811: player 2's car is player 2's choice alone
 	if _two and sim != null:
 		sim._use(_role)
 	if not pressed:
@@ -973,12 +975,32 @@ func on_action(action: StringName, pressed: bool) -> void:
 		_dmd.flash(tr("RC_MANUAL"), 1.2, Dmd.CYAN)
 	if action == &"magna_r" and _phase == "race":
 		sim.shift_request = true
+	if action == &"launch" and _phase == "race" and _pedal(_role):   # D-794: Cross shifts
+		if not sim.manual:
+			sim.manual = true
+			_seen_magna = true
+		sim.shift_request = true
 
 
 ## D-388: EXIT / BACK in the menus steps back one menu (true = done). From
 ## the first menu it returns to the title; from the title EXIT leaves.
 func at_title() -> bool:   # D-784
 	return _phase == "attract"
+
+
+func in_play() -> bool:   # D-794: START opens QUIT GAME? on a gamepad
+	return _phase == "race" and sim != null and sim.state != Sim.State.OVER
+
+
+## D-794: the one-screen controls (not the touch overlay): R2 or the
+## accelerator key (D-795) the only accelerator (no auto throttle), L2 or the
+## left magna save the brake, Cross (LAUNCH) the shifter. D-795: on a keyboard
+## too; only player 2 on the keyboard in a 2-player race (no accelerator key of
+## their own) keeps the automatic throttle.
+func _pedal(role: int = 0) -> bool:
+	if Screens.current_layout != "single" or _touch_play() or Config.cli.has("rc-autopilot"):
+		return false   # (dev: the autopilot needs its throttle)
+	return role == 0 or not _two or CabinetInput.devices[role] >= 0
 
 
 func back() -> bool:
@@ -1148,13 +1170,20 @@ func _read_input() -> Array:
 	# Gamepad (D-252): stick steers, L2 brakes, R2 accelerates once used.
 	var l2 := CabinetInput.trigger(false, pl)
 	var r2 := CabinetInput.trigger(true, pl)
+	# D-795: on one screen the keyboard's accelerator key (player 1's) is a full R2.
+	if _role == 0 and Screens.current_layout == "single" and CabinetInput.is_down(&"gas"):
+		r2 = 1.0
 	if r2 > 0.0:
 		_used_gas = true
-	if (l2 > 0.3 or _used_gas) and not bool(sim.player_get(_role, "manual")):
+	# D-794: one screen: no automatic throttle; R2 (or the accelerator key,
+	# D-795) accelerates and revs from the start, L2 brakes, Cross shifts.
+	var pedal := _pedal(_role)
+	sim.player_set(_role, "pedal", pedal)
+	if (l2 > 0.3 or _used_gas or pedal) and not bool(sim.player_get(_role, "manual")):
 		sim.player_set(_role, "manual", true)   # triggers mean a pad: brake and shifter controls (D-189)
 		_seen_magna = true
 	sim.player_set(_role, "steer_axis", CabinetInput.steer_axis(pl))
-	sim.player_set(_role, "gas_axis", r2 if _used_gas else -1.0)
+	sim.player_set(_role, "gas_axis", r2 if _used_gas or pedal else -1.0)
 	_pad_brake = l2 > 0.3
 	return [l, r, CabinetInput.is_down(CabinetInput.for_player(&"magna_l", _role)) or _pad_brake]
 
@@ -1995,7 +2024,8 @@ func _confirm_players() -> void:
 	_pursuit = pick == "RC_PURSUIT"
 	if pick == "RC_TWO_PLAYERS":
 		_two = true
-		CabinetInput.set_two_player(true)
+		# D-811: the pad that chose 2 PLAYERS is player 1's; the other, player 2's.
+		CabinetInput.set_two_player(true, CabinetInput.play_pad)
 	if _pursuit:   # D-460: a pursuit always starts on stage 1, no stage menu
 		_start_stage = 1
 		_begin_select()
@@ -2230,6 +2260,47 @@ func _build_dmd_panel(d: Node) -> void:
 	frame.offset_right = w * 0.5
 	frame.offset_top = 0.0
 	frame.offset_bottom = h
+	# D-813: the race position in the corner right of the DMD (the big one
+	# under the DMD keeps its place but is not shown; landscape keeps it).
+	var corner := Control.new()
+	corner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_table(corner)
+	# D-816: player 1's right of its DMD, player 2's left of theirs: both
+	# beside the split line, mirrored (40 in from it, clear of its flag).
+	var p2_side := _role == 1
+	corner.anchor_left = 0.0 if p2_side else 0.5
+	corner.anchor_right = 0.5 if p2_side else 1.0
+	corner.anchor_top = 0.0
+	corner.anchor_bottom = 0.0
+	corner.offset_left = 40.0 if p2_side else w * 0.5
+	corner.offset_right = -w * 0.5 if p2_side else -40.0
+	corner.offset_top = 0.0
+	corner.anchor_bottom = 1.0
+	corner.offset_bottom = 0.0
+	# D-814: a column: the position level with the DMD, STAGE and SCORE under it.
+	var col := VBoxContainer.new()
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_theme_constant_override("separation", 0)
+	corner.add_child(col)
+	col.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_pos_label = UI.styled_label(tr("RC_FIRST"), TITLE_FONT, 3, _corner_align())
+	_pos_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_pos_label.custom_minimum_size.y = h
+	col.add_child(_pos_label)
+	_pos_corner = corner
+	_pos_col = col
+	_hud_layout()
+
+
+var _pos_label: Label        # D-813: 2P: 1ST / 2ND beside the DMD
+var _pos_corner: Control
+var _pos_col: VBoxContainer
+
+
+## D-816: the corner's text towards the split line: right for player 1, left for player 2.
+func _corner_align() -> HorizontalAlignment:
+	return HORIZONTAL_ALIGNMENT_LEFT if _role == 1 else HORIZONTAL_ALIGNMENT_RIGHT
+const CORNER_TEXT := 0.8     # D-814: the corner's text, 20 % smaller
 
 
 const TRAP_COP_BACK := 4.0   # D-298: m before the camera along the road
@@ -2748,6 +2819,25 @@ func _hud_layout() -> void:
 			_hud_top.move_child(_hud_mid, 1)
 	_hud_mid.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_hud_gap.visible = land
+	# D-813: 2P, portrait halves: the position in the corner beside the DMD.
+	var cornered := _two and not land and is_instance_valid(_pos_corner)
+	if is_instance_valid(_pos_corner):
+		_pos_corner.visible = cornered
+	_hud_mid.modulate.a = 0.0 if cornered else 1.0
+	# D-814: STAGE and SCORE go under the position there, all 20 % smaller.
+	var stage_col := _stage_label.get_parent() as Control
+	var home: Node = _pos_col if cornered else _hud_top
+	if home != null and stage_col.get_parent() != home:
+		stage_col.get_parent().remove_child(stage_col)
+		home.add_child(stage_col)
+	if is_instance_valid(_pos_label):
+		for l in [_pos_label] + stage_col.find_children("*", "Label", true, false):
+			var lab := l as Label
+			if not lab.has_meta("full_size"):
+				lab.set_meta("full_size", lab.get_theme_font_size("font_size"))
+			var full: int = lab.get_meta("full_size")
+			lab.add_theme_font_size_override("font_size", roundi(full * CORNER_TEXT) if cornered else full)
+			lab.horizontal_alignment = _corner_align() if cornered or lab == _pos_label else HORIZONTAL_ALIGNMENT_RIGHT
 	# Landscape: the left column hugs the left edge, clear of the DMD.
 	for l in _hud_left.find_children("*", "Label", true, false):
 		(l as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -5120,6 +5210,8 @@ func _center_message(text: String, seconds: float, font: String = TITLE_FONT) ->
 func _update_hud(delta: float) -> void:
 	if _two:   # D-289: no clock; the race position instead
 		_time_label.text = tr("RC_FIRST") if _leading() else tr("RC_SECOND")
+		if is_instance_valid(_pos_label):
+			_pos_label.text = _time_label.text
 	else:
 		_time_label.text = str(ceili(sim.time_left))
 	var low := sim.time_left < 10.0 and not _two
