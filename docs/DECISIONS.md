@@ -6769,3 +6769,22 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** the view following a jet pushing the edge (D-815) stuttered; start moving it when the jet comes near the edge, without waiting for it to touch it.
 - **Change:** in play, two sharing a narrow screen: a jet flying towards its edge within a band 1.5 wide inside the edge limit (`VIEW_SOFT`) carries the view with it, keeping itself at the band's inner line: the view moves at the jet's own pace (it no longer catches up from behind, which stopped the jet at the edge every frame). As before, only as far as keeps the other jet inside the far edge, and never past the field's edges; two pulling opposite ways leave it where the middle puts it. Replaces D-815's push at the edge.
 - **Status:** Accepted
+
+## D-818: The menu remembers the last game between runs — 2026-12-06
+- **Decision (director):** remember the last game opened in the main menu between runs.
+- **Change:** starting a game from the menu saves its id as `operator.last_game` in the settings file; on the next run the menu opens with that game selected (the first game if it is unset or no longer exists). Within a run the menu keeps its own selection as before. Games started with `--game` (and dev runs) don't change it.
+- **Status:** Accepted
+
+## D-819: Redline Zero: no jump when the second jet joins the push — 2026-12-06
+- **Decision (director):** with one player already pushing on the edge, when the other starts moving that way the scroll jumped for a moment.
+- **Cause:** the jet held at the edge had no speed, so it stopped counting as pulling (D-817); when the other jet's move let it go, the view was pulled 1.5 at once.
+- **Change:** a jet pulls the view while its player steers towards the edge (`Pilot.steer`), held at it or not; and while a jet carries it the view moves at most 14 u/s (`VIEW_FOLLOW`, a little more than the fastest jet's 11.9), so it never jumps.
+- **Status:** Accepted
+
+## D-820: A Mac tester build — 2026-12-06
+- **Decision (director):** publish a version for modern Macs.
+- **Build:** new export preset "macOS": a universal app (Apple silicon and Intel; macOS 11+ on Apple silicon), `VPin Games.app`, the same content and `single` feature as the Windows build, without `native/` (the LeiaSR extension is Windows-only; `Stereo` checks for its class first). The macOS export template was taken from the official 4.7.2 templates package (only `macos.zip`, as D-268 allows).
+- **Signing:** ad-hoc (Godot's built-in signer), not notarized: there is no Apple Developer account. Testers open it once through System Settings > Privacy & Security > Open Anyway (or remove the quarantine flag); the zip's `README.txt` says how.
+- **Distribution:** `PinGames-mac-tester-<date>.zip` (the app and the README) on a GitHub pre-release, as the PC builds (D-268). Settings and scores: `~/Library/Application Support/PinGames`.
+- **Untested here:** built on Windows; no Mac to run it on.
+- **Status:** Accepted

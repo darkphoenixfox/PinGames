@@ -4221,6 +4221,15 @@ func test_shmup_shared_view() -> void:
 		s.step(dt, true, false)
 	var lim: float = Sim.VIEW_HALF - Sim.VIEW_EDGE
 	check(s.pilots[1].player_x - s.view_x > lim - 0.2, "D-815: the jet against the left edge takes the view left until the other is at the right edge (%.2f)" % (s.pilots[1].player_x - s.view_x))
+	# D-819: then player 2 flies left too (player 1 still holding left): the
+	# view moves on without a jump.
+	var jump := 0.0
+	for i in int(3.0 / dt):
+		var was: float = s.view_x
+		s.set_input(1, true, false, false, false)
+		s.step(dt, true, false)
+		jump = maxf(jump, absf(s.view_x - was))
+	check(jump <= Sim.VIEW_FOLLOW * dt + 0.001 and s.view_x < -1.6, "D-819: the other jet joining the push moves the view smoothly (largest step %.3f, view at %.2f)" % [jump, s.view_x])
 	s.pilots[1].out = true
 	for i in int(6.0 / dt):
 		s.step(dt, false, true)

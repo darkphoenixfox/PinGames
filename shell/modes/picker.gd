@@ -170,7 +170,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 		return
 	match action:
 		&"launch", &"start":
-			shell.start_game(_ids[_index])
+			if shell.start_game(_ids[_index]) and locked_game.is_empty():
+				# D-818: remembered for the next run (only a game started from the menu).
+				Config.set_value("operator", "last_game", _ids[_index])
+				Config.save()
 		&"exit":
 			_show_quit_confirm()
 

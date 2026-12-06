@@ -411,6 +411,7 @@ class Pilot:
 	var home_y := PLAYER_Y       # its line: the second stands and lands astern of the first
 	var in_left := false         # what its player holds (see `step` and `set_input`)
 	var in_right := false
+	var steer := 0.0             # D-819: which way its player steers (-1..1), even when held at an edge
 	var in_bomb := false
 	var in_roll := false
 	var score: int = 0                 # D-785: its own (the sim's `score` is everyone's together)
@@ -1155,6 +1156,7 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 	var dir := clampf((1.0 if right else 0.0) - (1.0 if left else 0.0) + (axis if steer else 0.0), -1.0, 1.0)
 	if not alive:
 		dir = 0.0
+	cur.steer = dir
 	if absf(dir) > 0.01:
 		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED * float(JETS[jet].speed), PLAYER_ACCEL * float(JETS[jet].speed) * dt)
 	else:
@@ -1175,6 +1177,7 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 
 const VIEW_EDGE := 0.7   # D-809: how near the slice's edge a jet may come (its half width and a little)
 const VIEW_SOFT := 1.5   # D-817: the band inside that where a jet carries the view along
+const VIEW_FOLLOW := 14.0   # D-819: u/s: the most the view moves when a jet carries it (the fastest jet: 11.9)
 
 
 func _shared_view() -> bool:
@@ -1214,12 +1217,15 @@ func _move_view(dt: float) -> void:
 				lo = maxf(lo, pl.player_x - lim)
 				hi = minf(hi, pl.player_x + lim)
 				# (only a jet flying towards its edge: one standing in a band doesn't pull)
-				if pl.player_x - view_x < -soft and pl.player_vx < -0.01:
+				if pl.player_x - view_x < -soft and pl.steer < -0.01:
 					pull_l = minf(pull_l, pl.player_x + soft)
-				elif pl.player_x - view_x > soft and pl.player_vx > 0.01:
+				elif pl.player_x - view_x > soft and pl.steer > 0.01:
 					pull_r = maxf(pull_r, pl.player_x - soft)
 		if lo <= hi and (pull_l < INF) != (pull_r > -INF):
-			view_x = clampf(clampf(pull_l if pull_l < INF else pull_r, lo, hi), -room, room)
+			# D-819: at most a little faster than the fastest jet, so it never jumps
+			# (a jet held at the edge, let go when the other one moves, pulled it 1.5 at once).
+			var to := clampf(clampf(pull_l if pull_l < INF else pull_r, lo, hi), -room, room)
+			view_x = move_toward(view_x, to, VIEW_FOLLOW * dt)
 			return
 		if lo <= hi:
 			want = clampf(want, lo, hi)

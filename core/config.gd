@@ -58,6 +58,8 @@ const DEFAULTS := {
 		"scanlines": false,
 		# D-379: the first-run controls setup has been completed.
 		"setup_done": false,
+		# D-818: the game last started from the menu (its id), selected there next run.
+		"last_game": "",
 	},
 	"input": {},  # filled from CabinetInput.DEFAULT_BINDINGS when missing
 }

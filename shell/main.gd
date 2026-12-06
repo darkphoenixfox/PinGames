@@ -22,7 +22,7 @@ const START_MENU_SECONDS := 3.0   # D-561: START held this long in a game opens 
 
 var mode: Node
 var direct_game := ""
-var _picker_index := 0
+var _picker_index := -1   # D-818: -1 = the game last started from the menu
 
 
 func _ready() -> void:
@@ -173,6 +173,8 @@ func goto_picker() -> void:
 	if _pwa_pending:
 		JavaScriptBridge.pwa_update()
 		return
+	if _picker_index < 0:   # D-818: the first time this run
+		_picker_index = maxi(0, Registry.ids().find(str(Config.get_value("operator", "last_game"))))
 	switch_to(Picker.new(direct_game, _picker_index))
 
 
