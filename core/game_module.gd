@@ -36,6 +36,12 @@ func back() -> bool:
 	return false
 
 
+## D-784: is the game showing its own PRESS START screen? Quitting from there
+## leaves the game; quitting from anywhere else goes back to it. Override.
+func at_title() -> bool:
+	return true
+
+
 func add_to_table(node: Node) -> Node:
 	return _own(Screens.table, node)
 

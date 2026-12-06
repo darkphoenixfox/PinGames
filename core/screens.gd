@@ -488,6 +488,16 @@ func dmd_over_px() -> float:
 	return (_single_dmd.position.y + _single_dmd.size.y) * 1920.0 / maxf(1.0, float(get_window().size.y))   # D-729: of a 1920-high TABLE
 
 
+## D-781: the middle of the DMD's height when it lies over the bottom of the
+## play area (single screen), of a 1920-high TABLE; -1 when it does not.
+func dmd_low_mid() -> float:
+	if not is_instance_valid(_single_dmd) or not _single_dmd.visible or _over_half <= 0.0:
+		return -1.0
+	if _single_dmd.position.y <= get_window().size.y * 0.4:
+		return -1.0
+	return (_single_dmd.position.y + _single_dmd.size.y * 0.5) * 1920.0 / maxf(1.0, float(get_window().size.y))
+
+
 ## D-267: the game says how wide its play area is (half width / TABLE width).
 func set_play_half_width(k: float) -> void:
 	if absf(k - play_half_w) > 0.002:

@@ -6538,3 +6538,82 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **The choice:** four corner marks round the chosen jet (yellow; the player's colour for two) and a soft shade over the other. Nothing moves (pillar 6).
 - **Supersedes:** the set and camera of D-769's hangar.
 - **Status:** Accepted
+
+## D-780: Redline Zero: jet select: the deck and the jets as separate pictures — 2026-12-05
+- **Decision (director):** the carrier and the planes in separate files, so that the plane not chosen can be darkened properly; better, drained of colour and darkened a bit.
+- **Change:** `hangar.png` is now the empty deck. Each jet is a picture of its own, laid on the deck where it stood (`hangar_jet_0.png` the Talon, `hangar_jet_1.png` the Lance; `scripts/tools/prepare_hangar.py` cuts them from the director's picture on white, at twice the deck's size, and turns their shadows into dark see-through patches). The jet not chosen is drawn through `hangar_jet.gdshader`: 90 % grey and 30 % darker. The corner marks stay. Supersedes D-779's soft shade.
+- **Status:** Accepted
+
+## D-781: Redline Zero: the HUD panel level with the DMD — 2026-12-05
+- **Decision (director):** align the bombs and shield panel vertically with the DMD.
+- **Change:** on one screen with one player, where the see-through DMD lies over the bottom of the field (D-729), the panel's frame is centred on the DMD's height (`Screens.dmd_low_mid()`) instead of standing in the corner. Elsewhere (cabinet, two players: no DMD there) it stays in its corner.
+- **Status:** Accepted
+
+## D-782: Redline Zero: the HUD panel laid out again, the shield first — 2026-12-05
+- **Decision (director):** the panel's room was not used well (empty beside the gun's level), the spare jets were too small and it was not clear what they were. Lay it out again on the same idea, everything shown clearly, the shield being the main thing.
+- **Change (a proposal):** same frame and size. Top row: the three shield cells, 86 x 50 each (they were 60 x 35), then a jet 60 across with the number in reserve written beside it ("x2"; red at x0) in place of a row of small jets and silhouettes. Bottom row, spread over the whole width: the five bombs (an empty place is the bomb's dark shape with its outline), the gun's five steps, the rolls.
+- **Supersedes:** the arrangement of D-778.
+- **Status:** Accepted
+
+## D-783: Redline Zero: jet select: the director's brighter jets — 2026-12-05
+- **Decision (director):** use the picture of the jets with the exposure raised (the Talon reads as dark blue, not black).
+- **Change:** the jets are now cut from `scripts/tools/ref/hangar_jets_reference.png` (944 x 1115, already see-through round them, no shadows), by their own outlines; D-780's picture on white and its shadow patches are gone. `prepare_hangar.py` is the simpler for it.
+- **Status:** Accepted
+
+## D-784: quitting a game goes to its PRESS START screen — 2026-12-05
+- **Decision (director):** when quitting a game, do not go to the game selection menu: go to the game's own press start screen.
+- **Change (all games):** EXIT in a game in progress (after QUIT GAME? on a single screen, D-260) starts the game's module again at its PRESS START screen, the way a finished game does (D-277, with its credit rule: no credit left, the game menu). EXIT on the PRESS START screen itself still leaves for the game menu, or there would be no way out. A module says where it is with `at_title()`; the game's own menus still step back one at a time first (D-388). EXIT while a game is loading still goes to the game menu (D-247).
+- **Status:** Accepted
+
+## D-785: Redline Zero: two players' scores apart; CONTINUE? — 2026-12-05
+- **Decision (director):** in a two-player game the scores are separate: player 1's top left, player 2's in green top right, both on the game over screen. A continue option with a count from 10.
+- **Scores:** each pilot has a score (`Pilot.score`); the sim's `score` is still everyone's together (it is what gives the shield levels back, D-563). A kill's points go to whoever's shot, missile, wingman or bomb it was, a pick-up's to whoever caught it; each who lands gets the landing's bonus and the bonus for their own bombs. Supersedes D-777's one shared score. The green letters are the red font with red and green changed over in a small shader.
+- **Game over:** for two, PLAYER 1 and PLAYER 2 with their scores, each in its colour. The high score table is offered the better of the two.
+- **Continue (a proposal, for one player too):** when there is a credit (or free play), GAME OVER shows CONTINUE? and counts 10 to 0, one a second; LAUNCH or START goes on with the game where it stopped, for a credit: every player back with a full set of jets, a whole shield and at least the starting bombs. A flipper takes a second off the count. At nothing the game ends as before. The points start again from nothing on a continue, as in the arcades, so that a table score cannot be bought; the best score of the game (before or after) is what goes to the table. With no credit there is no count: PRESS A BUTTON, as before.
+- **Status:** Accepted
+
+## D-786: Redline Zero: jet select: shadows under the jets — 2026-12-05
+- **Decision (director):** drop shadows under the planes on the selection screen.
+- **Change:** each jet's own shape, dark, half see-through and flattened to a third of its height, lies under it on the deck. The shadow is not touched by the grey of the jet not chosen.
+- **Status:** Accepted
+
+## D-787: Redline Zero: ships sink as they blow up — 2026-12-05
+- **Decision (director):** all ships sink while they explode, before they are gone.
+- **Change:** a gunboat or a patrol boat shot down no longer vanishes at once: it stays 2.2 s, heeling over and going down 1.5 under the surface, with small explosions and smoke as it goes, carried down the screen with the water (the bosses' way, D-677, in small). The battleship already did.
+- **Status:** Accepted
+
+## D-788: Redline Zero: two jets part in the take-off loop — 2026-12-05
+- **Decision (director):** with two players, player 1 does the take-off flip moving diagonally left and player 2 right, so that they do not seem to fly into each other.
+- **Change:** through the first part of the loop (from leaving the deck to a little past its top) each jet moves 1.4 aside, the first left, the second right, and they stay there when play begins: 2.8 apart, the second still astern.
+- **Status:** Accepted
+
+## D-789: Redline Zero: roof guns, bomber pairs, the raider's rush in, the citadel, round two, flashing bullets — 2026-12-05
+- **Decision (director):** turrets on the tops of the buildings in stage 7; two bombers coming at once in stage 7 turned towards the middle and flew through each other (check the other pairs); raiders fly in much faster and slow down as they reach their place; the stage 7 boss needs more life; on the second time round, enemy bullets 1.5x as fast and enemies 1.5x the life; enemy bullets' cores flash white and yellow, to be followed on small screens.
+- **Roof guns (a proposal):** a new enemy, `roof`: the AA gun (`turret_aa`, at 0.8 of its size) on a roof. A `roofs` wave puts one on the first row of buildings each side of the boulevard, its side first and the other 3.0 further up the route; five such waves in stage 7 (10.5, 26, 42.5, 57.5, 67 s, and the stretch's mirrored copies). 10 hit points, 600 points, a medal; it fires two balls at a time where its barrels point, which come round as the artillery's do. The sim knows where its building stands on the ground and how high the roof is (`g`, `roof_h`) and shows it where that roof is seen: further out and sliding by faster than the street. The view stands it on the nearest building of that row, at the roof's boulevard edge, and gives the sim that building's place and height (`place_roof`); with none near in the city a building is put up under it; outside the city it stands on the ground.
+- **Bomber pairs (cause):** the first of a pair picked the way both turn, and "the first" was the one on the left. A stage's replayed stretch (D-675) is mirrored, so there the right-hand one came first and turned the way the last pair had, while its partner picked again: half the time they turned towards each other. Stages 4 to 7 all had it. Now the first to come picks, whichever side it is on. Tested: every pair of every stage as played, both ways of turning, never closer than 2.6.
+- **Raider:** it shows up under the bottom edge as before and reaches its place 1.6 s later (`RAIDER_IN`, was about 4 s), at 17 u/s at first (was 3.4 all the way), slowing evenly to a stop. Supersedes D-736's steady 3.4 u/s.
+- **Citadel:** 2100 hit points (was 1400).
+- **Round two:** enemies already had half as many hit points again each time round (bosses too), so that stays. Bullets were 10 % faster each time round; now 1.5x from the second time round (then 10 % more each further time).
+- **Bullets:** the enemy's balls and shells have their white heart turn yellow and back six times a second (`core_flash` in `bullet.gdshader`); the player's and the thrown-back ones are not changed.
+- **Status:** Accepted
+
+## D-790: Redline Zero: the two jets part further in the take-off loop — 2026-12-05
+- **Decision (director):** the two jets still touched in the take-off loop; move them further apart.
+- **Change:** each moves 3.0 aside through the loop (`TAKEOFF_PART`, was 1.4): 6.0 apart, where at the top of the loop, close to the camera, a jet is seen about 4.4 across. They stay that far apart when play begins. Supersedes D-788's 1.4.
+- **Status:** Accepted
+
+## D-791: Redline Zero: with two players, a boss's beams take turns — 2026-12-05
+- **Decision (director):** in two-player mode the boss lasers must not always go for player 1.
+- **Cause:** everything aims at the nearest jet (D-777), and player 2 flies astern of player 1, so the boss nearly always had player 1 nearest.
+- **Change:** each beam is given a jet when it starts charging: the one the last beam did not go for (the first, either at random), skipping a jet that is down or out of the game. While it charges and burns, the boss follows that jet (the bosses whose beams track: the robot, the hovercraft, the citadel); the others' beams go straight down as before. One player alone gets them all. Its other attacks still go for the nearest jet.
+- **Status:** Accepted
+
+## D-792: Redline Zero: after the take-off loop the second jet comes up level with the first — 2026-12-05
+- **Decision (director):** after the take-off flip player 2's jet should be nearer the middle of the screen; it stayed under the HUD.
+- **Change:** on the deck the second jet still stands, takes off and lands 1.3 astern of the first (`TANDEM`, D-777); through the take-off loop it comes up to the first's line (`PLAYER_Y`), and in play that is the line either jet goes back to when not flown up or down, a new jet too. They fly level, 6.0 apart (D-790). For the approach and landing it drops back astern again.
+- **Status:** Accepted
+
+## D-793: Redline Zero: in the hangar only the player choosing moves the pick — 2026-12-05
+- **Decision (director):** with two players, both players' buttons moved and confirmed the jet pick for each other.
+- **Change:** the hangar still takes turns (player 1, then player 2, D-777), but on each turn it ignores the other player's buttons. Player 2's magna buttons now move the pick too. `start`, the cabinet's one shared button, confirms for whoever is choosing.
+- **Status:** Accepted

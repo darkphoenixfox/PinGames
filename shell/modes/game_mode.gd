@@ -583,11 +583,20 @@ func on_action(action: StringName, pressed: bool) -> void:
 		if Screens.current_layout == "single":
 			_open_quit()   # D-260: ask first
 		else:
-			shell.abort_game()
+			_leave()
 		return
 	if _loading():
 		return   # D-259: still behind the loading screen
 	module.on_action(action, pressed)
+
+
+## D-784: quitting a game in progress goes to that game's own PRESS START
+## screen; quitting from that screen leaves the game (to the game menu).
+func _leave() -> void:
+	if module != null and not module.at_title():
+		shell.return_to_game(game_id)
+	else:
+		shell.abort_game()
 
 
 func _loading() -> bool:
@@ -658,7 +667,7 @@ func _quit_action(action: StringName, pressed: bool) -> void:
 			_refresh_quit()
 		&"launch":
 			if _quit_sel == 0:
-				shell.abort_game()
+				_leave()
 			else:
 				_close_quit()
 		&"back", &"exit":

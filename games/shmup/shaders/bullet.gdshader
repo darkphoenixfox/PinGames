@@ -16,6 +16,8 @@ uniform vec3 flash_dark : source_color = vec3(0.03, 0.12, 0.6);   // the dark on
 // D-691: thrown back by a roll: the same bullet with its colours changed
 // over: a coloured heart, white round it (the dark rim stays).
 uniform float invert = 0.0;
+// D-789: the enemy's: the white heart flashes white and yellow, to be followed on a small screen.
+uniform float core_flash = 0.0;
 
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0;
@@ -40,7 +42,11 @@ void fragment() {
 		// D-693: light blue and dark blue in turn (they were red, orange and white).
 		body = fract(TIME * 5.0) < 0.5 ? tint.rgb : flash_dark;
 	}
-	vec3 col = mix(vec3(1.0), body, smoothstep(0.3 * k, 0.55 * k, d));
+	vec3 core = vec3(1.0);
+	if (core_flash > 0.0 && fract(TIME * 6.0) < 0.5) {
+		core = vec3(1.0, 0.88, 0.1);
+	}
+	vec3 col = mix(core, body, smoothstep(0.3 * k, 0.55 * k, d));
 	col = mix(col, tint.rgb * 0.12, smoothstep(0.72, 0.84, d));
 	if (invert > 0.5) {
 		col = mix(body, vec3(1.0), smoothstep(0.3 * k, 0.55 * k, d));

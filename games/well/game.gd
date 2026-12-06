@@ -272,6 +272,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 				_over_go = true
 
 
+func at_title() -> bool:   # D-784
+	return _phase == "attract"
+
+
 func back() -> bool:
 	if _phase == "select":
 		_select_ui.queue_free()

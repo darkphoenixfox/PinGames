@@ -204,6 +204,7 @@ const KINDS := {
 	"patrol": {"hp": 12, "half": Vector2(0.36, 1.0), "score": 800, "ground": true, "medals": 1},
 	"sam": {"hp": 10, "half": Vector2(0.34, 0.62), "score": 700, "ground": true, "medals": 1},
 	"raider": {"hp": 34, "half": Vector2(0.62, 1.3), "score": 1500, "ground": false, "medals": 2},
+	"roof": {"hp": 10, "half": Vector2(0.4, 0.4), "score": 600, "ground": true, "medals": 1},   # D-789: a gun on a roof
 }
 ## D-772: other kinds of the ordinary enemies, in their own colours (the
 ## view's): "hp" and "score" times the plain one's. An ace fighter fires three
@@ -235,7 +236,8 @@ const EXTRA_WAVES := [
 	[[8.5, "aces", 1.0, {}], [11.0, "stingers", 0.0, {}], [19.5, "gunships", 0.0, {}], [24.0, "heavies", 0.0, {}], [28.5, "wall", 0.0, {}],
 		[35.0, "cross", 1.0, {}], [41.5, "aces", -1.0, {}], [46.0, "gunships", 1.5, {}], [52.5, "stingers", -1.0, {}], [57.0, "heavies", -1.0, {}],
 		[66.5, "wall", 0.0, {}], [70.0, "aces", 1.0, {}],
-		[6.0, "sams", -1.2, {}], [16.5, "sams", 1.2, {}], [31.5, "sams", -1.2, {}], [44.0, "sams", 1.2, {}], [61.0, "sams", 0.0, {}]],
+		[6.0, "sams", -1.2, {}], [16.5, "sams", 1.2, {}], [31.5, "sams", -1.2, {}], [44.0, "sams", 1.2, {}], [61.0, "sams", 0.0, {}],
+		[10.5, "roofs", -1.0, {}], [26.0, "roofs", 1.0, {}], [42.5, "roofs", -1.0, {}], [57.5, "roofs", 1.0, {}], [67.0, "roofs", -1.0, {}]],   # D-789
 ]
 const PATROL_SPEED := 1.0          # D-775: u/s a patrol boat makes up the screen against the scroll
 const TANK_SPEED := 0.7            # D-671: u/s a tank drives over the ground, the way it points
@@ -246,11 +248,24 @@ const DRONE_SPEED := 4.44          # u/s; DRONE_TURN rad/s it can turn onto the 
 const DRONE_TURN := 1.9
 const RAIDER_HOLD_Y := -2.6        # where a raider stays, firing back
 const RAIDER_STAY := 9.0           # s there, then it flies on
-const RAIDER_UP := 3.4             # u/s it flies up the screen, coming in and past us
 const RAIDER_FROM_Y := HALF_H + 3.0   # D-736: it comes in high, nose up, just under the bottom edge...
 const RAIDER_START_Y := 4.0        # ... and comes down to its height by here (three quarters down the screen)
-const RAIDER_DIVE := (RAIDER_FROM_Y - RAIDER_START_Y) / RAIDER_UP   # s that takes
+## D-789: it rushes in (17 u/s, five times the old 3.4) and slows all the way
+## to a stop at RAIDER_HOLD_Y: RAIDER_IN s from under the bottom edge (was about 4).
+const RAIDER_IN := 1.6
+## s of that it is high, out of the fight: until the curve passes RAIDER_START_Y
+## (RAIDER_IN * (1 - sqrt((START - HOLD) / (FROM - HOLD)))).
+const RAIDER_DIVE := 0.485
 const RAIDER_GUNS := [Vector2(-0.2, 0.35), Vector2(0.2, 0.35)]   # its turrets, from its middle
+## D-789: AA guns on the roofs of the metropolis. Where on the ground the
+## building stands (`g`), how high its roof is (`roof_h`, the view's units
+## above the ground; the view sets both to a real building's when it is
+## seen), and so where the gun is seen: a roof is nearer the camera than the
+## street, so it is further out from the middle and slides by faster.
+const ROOF_X := 3.8                # across, on the ground: the boulevard side of the first row of buildings
+const ROOF_H := 2.0                # a roof's height until the view says
+const ROOF_STAGGER := 3.0          # the second gun of a wave, this much further up the route
+const GROUND_EYE := 39.0           # the camera's height above the ground (game.gd: CAM_HEIGHT - GROUND_Y)
 ## Stage bosses: kind, hp, half size, ground, the y it holds at, how far it
 ## sways, and its arena (D-552): "sea" bosses are fought over open water,
 ## "land" and "air" ones over the stage's own scenery.
@@ -294,7 +309,8 @@ const BOSSES := [
 	# a gun at each corner ("side": the front two; "rear"). Rings of fire with a gap (13), a curtain of
 	# shells with a gap that walks (16), a double helix from its front guns (17), and the old ones.
 	# D-775: its own model: a long hull with four engine pods; its guns are where the view mounts them.
-	{"kind": "citadel", "hp": 1400, "half": Vector2(2.6, 3.1), "ground": false, "hold_y": -4.3, "sway": 1.4, "arena": "air",
+	# D-789: 2100 hit points (was 1400).
+	{"kind": "citadel", "hp": 2100,"half": Vector2(2.6, 3.1), "ground": false, "hold_y": -4.3, "sway": 1.4, "arena": "air",
 		"gun": Vector2(0.0, 1.0), "reach": 0.92, "barrels": 0.156, "side": Vector2(2.0, 2.0), "side_reach": 0.7,
 		"gun_h": 1.25, "side_h": 1.145,
 		"attacks": [0, 17, 13, 14, 16, 4, 3, 15, 13], "beam_track": true, "spiral_main": true, "rear": Vector2(2.3, -0.3)},   # D-764: its two rear corner guns fire too   # D-751: its laser follows the jet; D-752: its spiral, one stream from the turret as it spins
@@ -395,6 +411,7 @@ class Pilot:
 	var in_right := false
 	var in_bomb := false
 	var in_roll := false
+	var score: int = 0                 # D-785: its own (the sim's `score` is everyone's together)
 	var lives: int = 1                 # one jet (D-563): its shield is what there is to lose
 	var jet: String = "eagle"             # D-769: which of JETS is flown (set before `setup`)
 	var player_x: float = 0.0
@@ -443,6 +460,38 @@ var state := State.TAKEOFF
 var state_t := 0.0
 var events: Array = []
 var score := 0
+var _credit := 0               # D-785: the pilot whose points the next kill is
+var _state_before_over: State = State.PLAY
+
+
+## D-785: points for a pilot (the one in `_credit` if none is named), and on the game's total.
+func _score(n: int, who: int = -1) -> void:
+	score += n
+	pilots[clampi(_credit if who < 0 else who, 0, pilots.size() - 1)].score += n
+
+
+## D-785: after GAME OVER, on with the game where it stopped: every pilot back
+## with a full set of jets, and the points start again from nothing.
+func continue_game() -> void:
+	if state != State.OVER:
+		return
+	score = 0
+	events.clear()
+	for pl in pilots:
+		cur = pl
+		pl.score = 0
+		pl.out = false
+		lives = lives_total
+		alive = true
+		respawn_t = 0.0
+		shield = float(SHIELD_LEVELS)
+		shield_cap = SHIELD_LEVELS
+		safe_t = RESPAWN_SAFE
+		bombs = maxi(bombs, START_BOMBS)
+		events.append(["respawn", pl.index])
+	cur = _lead()
+	bullets.clear()
+	state = _state_before_over
 var lives: int:
 	get: return cur.lives
 	set(v): cur.lives = v
@@ -453,6 +502,7 @@ var scroll := 0.0              # total distance the ground has slid, in screen u
 var speed := 0.0               # u/s it slides at now: the jet's speed over the ground
 var view_x := 0.0              # the middle of the slice of the field on screen
 var _pair_side := 1.0        # D-763: the way a pair of bombers turns
+var _pair_first := true      # D-789: the next bomber of a pair is the first of the two
 var view_half := VIEW_HALF     # D-729: half the slice's width (the view sets the whole field on a wide screen)
 var _speed_target := SCROLL_SPEED
 var time := 0.0
@@ -470,6 +520,7 @@ var player_vx: float:
 const LIFT_TOP := -HALF_H + 1.0      # D-768: as far up the screen as the jet goes: the top edge (D-701: about its middle, PLAYER_Y - 4.5)
 const LIFT_LOW := PLAYER_Y + 1.3   # ... and down: clear of the HUD
 const LIFT_SPEED := 7.5
+const TAKEOFF_PART := 3.0            # D-790 (D-788: 1.4): how far each of two jets moves aside through the take-off loop
 const TANDEM := 1.3                # D-777: how far astern of the first jet the second stands, takes off and lands
 const LIFT_HOME := 5.0             # u/s back to its line, when it is not the player's to fly
 const FIRE_BEHIND := 2.2           # nothing fires from closer below the jet's nose than this
@@ -698,6 +749,8 @@ func setup(p_lives: int, p_difficulty: String = "normal", p_stage: int = 1) -> v
 		vertical = true   # D-777: two fly up and down as well, always
 	stage = maxi(1, p_stage)
 	score = 0
+	for q in pilots:
+		q.score = 0
 	carrier_x = player_x
 	_begin_stage()
 
@@ -797,6 +850,7 @@ func _begin_stage() -> void:
 	state_t = 0.0
 	_stage_t = 0.0
 	_wave_i = 0
+	_pair_first = true
 	_flank_t = FLANK_EVERY
 	stage_kills = 0
 	stage_medals = 0
@@ -861,6 +915,13 @@ func _step(dt: float) -> void:
 		State.TAKEOFF:
 			var k := clampf(state_t / TAKEOFF_TIME, 0.0, 1.0)
 			alt = smoothstep(TAKEOFF_RUN * 0.6, 0.95, k)
+			if pilots.size() > 1:
+				# D-788: two jets part as they loop, the first to the left and the
+				# second to the right, so that their loops do not cross.
+				var was := smoothstep(TAKEOFF_RUN, 0.62, clampf((state_t - dt) / TAKEOFF_TIME, 0.0, 1.0))
+				var part := (smoothstep(TAKEOFF_RUN, 0.62, k) - was) * TAKEOFF_PART
+				for pl in pilots:
+					pl.player_x += part * (-1.0 if pl.index == 0 else 1.0)
 			speed = TAKEOFF_SPEED * smoothstep(0.02, 0.85, k)   # the run; the zone falls away behind
 			if state_t >= TAKEOFF_TIME:
 				_set_state(State.PLAY)
@@ -985,6 +1046,7 @@ func _step(dt: float) -> void:
 					# D-777: out of jets, it is out; the game is over when all are.
 					pl.out = true
 					if pilots.all(func(q): return q.out):
+						_state_before_over = state
 						_set_state(State.OVER)
 						events.append(["game_over"])
 					else:
@@ -1014,7 +1076,20 @@ func _move_lift(dt: float) -> void:
 			player_vy = 0.0
 	elif not vertical or state != State.PLAY or not alive:
 		player_vy = 0.0
-		player_y = move_toward(player_y, cur.home_y, LIFT_HOME * dt)
+		player_y = move_toward(player_y, _line_y(cur), LIFT_HOME * dt)
+
+
+## D-792: the line a jet goes back to when it is not flown up or down. On a
+## deck the second stands astern of the first (`home_y`); through the take-off
+## loop it comes up level with the first, and in play both keep that line
+## (it was under the HUD there).
+func _line_y(pl: Pilot) -> float:
+	match state:
+		State.TAKEOFF:
+			return lerpf(pl.home_y, PLAYER_Y, smoothstep(TAKEOFF_RUN, 0.62, clampf(state_t / TAKEOFF_TIME, 0.0, 1.0)))
+		State.PLAY:
+			return PLAYER_Y
+	return pl.home_y
 
 
 func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> void:
@@ -1139,7 +1214,8 @@ func bomb_elapsed() -> float:
 func _bomb_blast() -> void:
 	_bomb_armed = false
 	events.append(["bomb_blast", bomb_at])
-	score += bullets.size() * 10
+	_credit = cur.index
+	_score(bullets.size() * 10)
 	for b in bullets:
 		events.append(["bullet_pop", b.pos])
 	bullets.clear()
@@ -1246,6 +1322,7 @@ func _move_shots(dt: float) -> void:
 				if e.pos.y < -HALF_H - h.y * 0.5:
 					continue   # not on screen yet
 				events.append(["shot_hit", Vector2(s.pos.x, minf(from.y, e.pos.y + h.y)), e.id])
+				_credit = int(s.get("by", 0))
 				_hurt(e, int(s.dmg))
 				hit = true
 				break
@@ -1305,6 +1382,7 @@ func _move_rockets(dt: float) -> void:
 			if absf(pos.x - float(e.pos.x)) <= h.x + 0.14 and absf(pos.y - float(e.pos.y)) <= h.y + 0.14:
 				events.append(["shot_hit", pos, e.id])
 				events.append(["missile_gone", pos, true])
+				_credit = int(r.get("by", 0))
 				_hurt(e, MISSILE_DAMAGE)
 				hit = true
 				break
@@ -1332,10 +1410,10 @@ func _hurt(e: Dictionary, dmg: int) -> void:
 		return
 	enemies.erase(e)
 	stage_kills += 1
-	score += int(e.score) * (1 + loop())
+	_score(int(e.score) * (1 + loop()))
 	events.append(["enemy_dead", e.id, e.kind, e.pos, e.ground, e.boss])
 	if e.boss:
-		score += BOSS_SCORE * stage
+		_score(BOSS_SCORE * stage)
 		boss = {}
 		for b in bullets:
 			events.append(["bullet_pop", b.pos])
@@ -1510,7 +1588,7 @@ func _collect(p: Dictionary) -> void:
 				bombs += 1
 			else:
 				gain = 2000
-	score += gain
+	_score(gain, cur.index)
 	events.append(["pickup", p.id, p.kind, p.pos, gain, cur.index])
 	_check_score()
 
@@ -1700,8 +1778,13 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			var bx := view_x + clampf(x - view_x, -BOMBER_MID_X, BOMBER_MID_X)
 			var o := {"entering": true, "dive": BOMBER_DIVE, "heading": PI * 0.5, "hold_y": BOMBER_HOLD_Y, "r": BOMBER_TURN_R}
 			if opt.get("pair", false):
-				if x < 0.0:   # (the first of the two: it picks the way they both turn)
+				# (The first of the two to come picks the way they both turn. D-789: by
+				# order, not by side: a stage's replayed stretch is mirrored, so there the
+				# right-hand one comes first, and it turned the old way while its partner
+				# picked anew: half the time the two turned into each other.)
+				if _pair_first:
 					_pair_side = 1.0 if _rng.randf() < 0.5 else -1.0
+				_pair_first = not _pair_first
 				var pp: Array = BOMBER_PAIR[0 if x < 0.0 else 1]
 				bx = view_x - _pair_side * float(pp[0])
 				o.hold_y = float(pp[1])
@@ -1721,6 +1804,11 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			# to its height as it flies on up the screen.
 			_spawn("raider", Vector2(rx, RAIDER_FROM_Y), "raider", {"heading": -PI * 0.5, "fire": 1.0,
 				"entering": true, "dive": RAIDER_DIVE})
+		"roofs":   # D-789: an AA gun on a roof each side of the boulevard, this side's first
+			var sd := -1.0 if x < 0.0 else 1.0
+			for i in 2:
+				var g := Vector2(sd * (1.0 if i == 0 else -1.0) * ROOF_X, top - 1.0 - i * ROOF_STAGGER)
+				_spawn("roof", roof_at(g, ROOF_H), "roof", {"g": g, "roof_h": ROOF_H})
 		"tanks":
 			for i in 3:
 				_spawn("tank", Vector2(clampf(x + (i - 1) * 1.1, -HALF_W + 0.8, HALF_W - 0.8), top - absf(i - 1) * 0.9), "ground", {"x0": x})   # D-671: one x0, so the three steer together
@@ -1757,13 +1845,37 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 			events.append(["boss_warning", str(b.kind)])
 
 
+## D-789: how far up the screen a raider is `t` s after it shows up: fast at
+## first, slowing evenly to a stop at RAIDER_HOLD_Y.
+static func raider_y(t: float) -> float:
+	var u := clampf(t / RAIDER_IN, 0.0, 1.0)
+	return RAIDER_HOLD_Y + (RAIDER_FROM_Y - RAIDER_HOLD_Y) * (1.0 - u) * (1.0 - u)
+
+
+## D-789: where a gun on a roof `h` high over the ground point `g` is seen.
+static func roof_at(g: Vector2, h: float) -> Vector2:
+	return EYE + (g - EYE) / (1.0 - h / GROUND_EYE)
+
+
+## D-789: the view stands a roof gun on a real building: where it stands on
+## the ground and how high its roof is (before it comes on screen).
+func place_roof(id: int, g: Vector2, h: float) -> void:
+	for e in enemies:
+		if int(e.id) == id and e.path == "roof":
+			e.g = g
+			e.roof_h = h
+			e.pos = roof_at(g, h)
+
+
 func _rate() -> float:
 	return float(DIFFICULTIES[difficulty].rate) * (1.0 + 0.25 * loop()) * FIRE_BOOST * float(stage_def().get("rate", 1.0))
 
 
 func _bullet_speed() -> float:
 	# D-721: 5 % faster, and 2 % more for every stage behind the jet.
-	return float(DIFFICULTIES[difficulty].bullet) * (1.0 + 0.1 * loop()) * BULLET_BOOST * BULLET_FASTER * (1.0 + BULLET_PER_STAGE * (stage - 1))
+	# D-789: from the second time round, half as fast again (was 10 % each time round), then 10 % more each time.
+	var round_k := 1.0 if loop() == 0 else 1.5 + 0.1 * (loop() - 1)
+	return float(DIFFICULTIES[difficulty].bullet) * round_k * BULLET_BOOST * BULLET_FASTER * (1.0 + BULLET_PER_STAGE * (stage - 1))
 
 
 ## D-580: an aircraft goes where its nose points. It turns towards `want`
@@ -1794,6 +1906,10 @@ func _move_enemies(dt: float) -> void:
 func _move_enemies_to(dt: float, player: Vector2) -> void:
 	for e in enemies.duplicate():
 		cur = _nearest(e.pos)   # D-777: each goes for the nearest jet
+		if e.boss and int(e.beam) > 0 and pilots.size() > 1:   # D-791: a beam goes for the jet picked for it
+			var bp: Pilot = pilots[int(e.get("beam_pilot", 0)) % pilots.size()]
+			if bp.alive and not bp.out:
+				cur = bp
 		player = Vector2(player_x, player_y)
 		e.t += dt
 		e.flash = maxf(0.0, e.flash - dt)
@@ -1816,7 +1932,7 @@ func _move_enemies_to(dt: float, player: Vector2) -> void:
 				_bomber_turn(e, pos)
 		elif away and e.path == "raider":   # D-736: straight up the screen, coming down as it goes
 			e.dive = float(e.dive) - dt
-			pos.y -= RAIDER_UP * dt
+			pos.y = raider_y(RAIDER_DIVE - float(e.dive))   # D-789: fast, slowing
 			e.heading = -PI * 0.5
 			if float(e.dive) <= 0.0:
 				e.entering = false
@@ -1951,9 +2067,10 @@ func _move_enemies_to(dt: float, player: Vector2) -> void:
 				"raider":
 					# D-650: up from behind, past us, to RAIDER_HOLD_Y; there it sways
 					# and fires back for RAIDER_STAY, then flies on off the top.
-					if int(e.phase) == 0:
-						pos.y -= RAIDER_UP * dt
-						if pos.y <= RAIDER_HOLD_Y:
+					if int(e.phase) == 0:   # D-789: on along its curve, slowing to a stop at its place
+						pos.y = raider_y(RAIDER_DIVE + float(e.t))
+						if float(e.t) >= RAIDER_IN - RAIDER_DIVE:
+							pos.y = RAIDER_HOLD_Y
 							e.phase = 1
 							e.t = 0.0
 					elif int(e.phase) == 1:
@@ -1963,6 +2080,9 @@ func _move_enemies_to(dt: float, player: Vector2) -> void:
 					else:
 						pos.y -= 4.5 * dt
 					e.heading = -PI * 0.5
+				"roof":   # D-789: the building slides by with the ground; the gun on it is seen higher
+					e.g = (e.g as Vector2) + Vector2(0.0, speed * dt)
+					pos = roof_at(e.g, float(e.roof_h))
 				"ground":
 					pos.y += speed * dt
 					if e.kind == "tank":
@@ -1986,11 +2106,12 @@ func _move_enemies_to(dt: float, player: Vector2) -> void:
 		e.pos = pos
 		if e.path != "boss" and not away:
 			var bearing := (player - pos).angle()
-			if e.kind == "artillery":   # D-702: its guns take time to come round
+			if e.kind == "artillery" or e.kind == "roof":   # D-702: its guns take time to come round
 				bearing = float(e.aim) + clampf(wrapf(bearing - float(e.aim), -PI, PI), -GUN_TURN * dt, GUN_TURN * dt)
 			e.aim = bearing
 			_enemy_fire(e, dt, player)
 		if not e.ground and not away and _kick_hit_any(pos, e.half) and not e.boss:   # or into a wingman
+			_credit = cur.index
 			_hurt(e, 3)
 		# Flying into the jet.
 		var passing: bool = e.path == "raider" and int(e.phase) == 0   # D-650: coming up past us: it is not flown into
@@ -2000,11 +2121,12 @@ func _move_enemies_to(dt: float, player: Vector2) -> void:
 					and absf(pos.x - player_x) < float(e.half.x) + PLAYER_BODY.x \
 					and absf(pos.y - player_y) < float(e.half.y) + PLAYER_BODY.y:
 				if not e.boss:
+					_credit = cur.index
 					_hurt(e, 3)
 				_player_hit(DMG_CRASH)
 		# (D-609: a flight from the side starts further out than that.)
 		var gone: bool = (pos.y > HALF_H + float(e.half.y) + 0.6 and e.path != "raider") or (absf(pos.x) > HALF_W + 3.0 and e.t > 3.0) \
-			or (pos.y < -HALF_H - 4.0 and e.t > 3.0) \
+			or (pos.y < -HALF_H - 4.0 and e.t > 3.0 and e.path != "roof") \
 			or (e.path == "bomber" and int(e.phase) == 2 and pos.y < -HALF_H - float(e.half.y) - 0.6) \
 			or (e.path == "raider" and int(e.phase) == 2 and pos.y < -HALF_H - float(e.half.y) - 0.6)
 		if gone and not e.boss and enemies.has(e):
@@ -2103,6 +2225,13 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 			if (player - muzzle).y >= 1.0 and bore.y > 0.2:
 				for a in [-0.11, 0.11]:
 					_bullet(muzzle, Vector2.from_angle(float(e.aim) + a) * SHELL_SPEED, "shell")
+		"roof":   # D-789: its twin barrels, two at a time where they point
+			e.fire = 2.1
+			var bore := Vector2.from_angle(float(e.aim))
+			var muzzle := pos + bore * 0.45
+			if (player - muzzle).y >= 1.0 and bore.y > 0.2:
+				for a in [-0.07, 0.07]:
+					_bullet(muzzle, Vector2.from_angle(float(e.aim) + a) * 4.6, "ball")
 		"patrol":   # D-775: a fan of three from its bow gun
 			e.fire = 1.7
 			var bow := _gun(pos + Vector2(0.0, -0.55), player, 0.3)
@@ -2506,6 +2635,16 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			e.fire = STREAM_GAP
 		4:   # D-609: the beam (D-745: its gun comes round to point down the screen as it charges)
 			e.beam = 1
+			# D-791: with two, the beams take turns: each goes for the jet the last one did not
+			# (the first for either); one flying alone gets them all.
+			if pilots.size() > 1:
+				var pick := (int(e.beam_pilot) + 1) if e.has("beam_pilot") else _rng.randi_range(0, pilots.size() - 1)
+				for i in pilots.size():
+					var pl: Pilot = pilots[(pick + i) % pilots.size()]
+					if pl.alive and not pl.out:
+						pick = pl.index
+						break
+				e["beam_pilot"] = pick % pilots.size()
 			e.beam_t = BEAM_CHARGE / rage
 			events.append(["boss_charge", mouth])
 			return
@@ -2727,7 +2866,9 @@ func _touch_down() -> void:
 	landing = order[maxi(best, 0)]
 	tally = {"landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs_left,
 		"bomb_bonus": bombs_left * BOMB_BONUS, "kills": stage_kills, "medals": stage_medals}
-	score += int(tally.landing_bonus) + int(tally.bomb_bonus)
+	for pl in pilots:   # D-785: the landing's bonus to each who landed (one player: as before), and each one's own bombs
+		if not pl.out:
+			_score(int(tally.landing_bonus) + pl.bombs * BOMB_BONUS, pl.index)
 	alt = 0.0
 	speed = 0.0
 	scroll = zone_s - float(ZONE_LAND[zone].y)

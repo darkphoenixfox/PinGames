@@ -55,6 +55,7 @@ const MODEL_OF := {"player": "hero", "lance": "lance",   # (lance: until its own
 	"tree": "tree_oak", "pine": "pine_tree", "cactus": "cactus_tall",
 	"palm": "palm_tree", "artillery": "turret_aa", "flying_wing": "wing_boss", "heli_boss": "heli_boss",
 	"patrol": "patrol_boat", "sam": "sam_truck",   # D-775
+	"roof": "turret_aa",   # D-789: the AA gun, on a roof
 	"citadel": "citadel",   # D-770, D-775: its own model
 	"rocket": "boss_rocket",   # D-698
 	"fortress": "fortress_boss", "desert_tank": "desert_tank_boss", "mecha_tank": "mecha_base", "hovertank": "hovertank_boss", "rock": "rocks", "bunker": "bunker_post", "hangar": "hangar_shed",
@@ -269,6 +270,21 @@ var _stage_label: Label
 var _charge_sound: AudioStreamPlayer
 var _shown_score := -1
 var _score_label: Label        # D-644
+var _score2_label: Label       # D-785
+var _best := [0, 0]            # D-785: each player's best score of the game (a continue starts the count again)
+var _over_shade: ColorRect
+var _over_count := -1
+var _green_mat: ShaderMaterial
+
+
+## D-785: the red letters in green (player 2's): red and green change places.
+func _green_text() -> ShaderMaterial:
+	if _green_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type canvas_item;\nvoid fragment() {\n\tvec4 c = texture(TEXTURE, UV) * COLOR;\n\tCOLOR = vec4(c.g, c.r, c.g, c.a);\n}\n"
+		_green_mat = ShaderMaterial.new()
+		_green_mat.shader = sh
+	return _green_mat
 var _score_shown := -1
 
 
@@ -463,10 +479,14 @@ func on_action(action: StringName, pressed: bool) -> void:
 				&"launch", &"start", &"p2_launch":
 					_confirm_select()
 		"hangar":
+			# D-793: with two players, only the one choosing moves the hangar's pick
+			# (start, the cabinet's one shared button, counts for either).
+			if _two and action != &"start" and (_hangar_player == 1) != CabinetInput.P2_ACTIONS.has(action):
+				return
 			match action:
-				&"flip_l", &"magna_l", &"p2_flip_l":
+				&"flip_l", &"magna_l", &"p2_flip_l", &"p2_magna_l":
 					_move_hangar(-1)
-				&"flip_r", &"magna_r", &"p2_flip_r":
+				&"flip_r", &"magna_r", &"p2_flip_r", &"p2_magna_r":
 					_move_hangar(1)
 				&"launch", &"start", &"p2_launch":
 					_confirm_hangar()
@@ -494,8 +514,18 @@ func on_action(action: StringName, pressed: bool) -> void:
 				&"back":   # D-559, D-560: Circle (BACK) rolls in play too, on every layout
 					_roll = true
 		"over":
-			if _over_t >= OVER_SKIP_AT:   # D-571: it stays until a button is pressed; any button will do
-				_over_go = true
+			if _over_t >= OVER_SKIP_AT:
+				if not _can_continue:   # D-571: it stays until a button is pressed; any button will do
+					_over_go = true
+				elif action == &"launch" or action == &"start" or action == &"p2_launch":   # D-785
+					_continue()
+				elif action == &"flip_l" or action == &"flip_r" or action == &"p2_flip_l" or action == &"p2_flip_r":
+					_over_t += 1.0   # a second off the count
+					_sfx("move")
+
+
+func at_title() -> bool:   # D-784
+	return _phase == "attract"
 
 
 func back() -> bool:
@@ -661,8 +691,12 @@ func _dev_hooks() -> void:
 	if cli.has("ss-over-at") and _phase_t >= float(str(cli["ss-over-at"])) and not has_meta("dev_over"):
 		set_meta("dev_over", true)
 		sim.god = false
-		sim.safe_t = 0.0
-		sim._player_hit(99.0)
+		for q in sim.pilots:   # every jet's last: the game is over
+			sim.cur = q
+			sim.lives = 1
+			sim.safe_t = 0.0
+			sim._player_hit(99.0)
+		sim.cur = sim.pilots[0]
 		_handle_events()
 
 
@@ -748,6 +782,8 @@ func _handle_events() -> void:
 				_sfx("ss_burner")
 				_ring(_to_world(Vector2(sim.player_x, sim.player_y + 0.7), 0.1), 3.2, 0.45, Color(1.0, 0.7, 0.3))
 			"enemy_spawn":
+				if str(e[2]) == "roof":
+					_seat_roof_gun(e[1])
 				_spawn_enemy_node(e[1], e[2])
 				_dive_sound(e[1])
 			"enemy_gone":
@@ -954,6 +990,8 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 	if DmdAnims.KILL_SPRITE.has(kind) and not boss:   # D-653
 		_scene("kill", [kind, ScoreTable.format_score(int(Sim.KINDS[kind].score))])
 	var y := GROUND_Y + 0.4 if ground else 0.3
+	if kind == "roof" and _enemy_nodes.has(id):   # D-789: up on its roof
+		y = float(_enemy_nodes[id].y) + 0.4
 	var big := boss or kind == "bomber" or kind == "gunboat"
 	# D-553: what Turbo Run's crashes throw out: sparks, pieces of it, smoke.
 	var colours: Array = _enemy_nodes[id].colours if _enemy_nodes.has(id) else []
@@ -991,11 +1029,20 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 		_wreck_fall(hulk, nose * (1.3 if tail_first else 0.7) + Vector3(0.0, 0.0, sim.speed * (0.0 if tail_first else 0.25)), true, colours, false, tail_first)
 		_set_ablaze(hulk, ABLAZE_OF[kind], 1.2 if tail_first else 1.0, -1.0 if tail_first else 1.0)   # D-750: burning as the hero's does
 	# D-594: what is destroyed on land leaves a burnt-out crater, smoking, with cinders.
-	if ground and not boss and not WAKE_OF.has(kind):
+	if ground and not boss and not WAKE_OF.has(kind) and kind != "roof":
 		var gd := _scroll_w - at.z
 		var terr: String = _terr_b if gd >= _edge_d else _terr_a
 		if terr != "ocean" and not (terr == "jungle" and _in_river(at.x, gd)):
 			_scorch(at, 0.75, 7.0, true)
+	# D-787: nor does a ship: a gunboat or a patrol boat sinks while it blows up.
+	if not boss and WAKE_OF.has(kind) and _enemy_nodes.has(id):
+		var ship: Dictionary = _enemy_nodes[id]
+		_enemy_nodes.erase(id)
+		for c in ship.meshes:
+			(c as MeshInstance3D).material_overlay = null
+		_sinking.append({"node": ship.root, "t": 0.0, "y0": (ship.root as Node3D).position.y, "ground": true, "small": true,
+			"from": (ship.root as Node3D).position, "pos": pos, "scroll": _scroll_w,
+			"list": randf_range(0.3, 0.5) * (1.0 if randf() < 0.5 else -1.0)})
 	# D-677: a boss does not vanish: it goes down while it blows up.
 	if boss and _enemy_nodes.has(id):
 		var rec: Dictionary = _enemy_nodes[id]
@@ -1026,6 +1073,8 @@ func _on_enemy_dead(id: int, kind: String, pos: Vector2, ground: bool, boss: boo
 ## there, leaving the bomb's crater (or its wave, on water).
 const SINK_TIME := 3.0
 const SINK_DEPTH := 3.4       # a ground boss: under the surface by the end
+const SHIP_SINK_TIME := 2.2   # D-787: a gunboat or a patrol boat
+const SHIP_SINK_DEPTH := 1.5
 const CRASH_FALL := 2.2       # D-686: s one in the air takes to come down
 var _sinking: Array = []
 
@@ -1040,18 +1089,22 @@ func _animate_sinking(delta: float) -> void:
 		if not is_instance_valid(n):
 			continue
 		sk.t = float(sk.t) + delta
-		var k := clampf(float(sk.t) / (SINK_TIME if sk.ground else CRASH_FALL), 0.0, 1.0)
+		var small: bool = sk.get("small", false)   # D-787: a boat, not a boss
+		var k := clampf(float(sk.t) / ((SHIP_SINK_TIME if small else SINK_TIME) if sk.ground else CRASH_FALL), 0.0, 1.0)
 		var down := k * k
 		# D-726: destroyed, it no longer drives: the ground carries it down the screen.
 		var gone := Vector3(0.0, 0.0, _scroll_w - float(sk.scroll))
 		if sk.ground:
-			n.position.y = float(sk.y0) - down * SINK_DEPTH
+			n.position.y = float(sk.y0) - down * (SHIP_SINK_DEPTH if small else SINK_DEPTH)
 			n.position.z = (sk.from as Vector3).z + gone.z
 		else:   # D-686: one in the air comes down onto the ground under it
 			n.position = (sk.from as Vector3).lerp(_to_world(sk.pos, GROUND_Y + 0.4) + gone, down)
 		n.rotation.z = float(sk.list) * down * (1.0 if sk.ground else 2.2)
 		n.rotation.x = (0.12 if sk.ground else -0.5) * down
-		for i in _hit_fx.owed("sink%d" % n.get_instance_id(), 16.0, delta):
+		if small:   # its explosions, one after the other, as it goes
+			for i in _hit_fx.owed("sinkx%d" % n.get_instance_id(), 3.5, delta):
+				_explode(n.global_position + Vector3(randf_range(-0.3, 0.3), 0.5, randf_range(-0.9, 0.9)), randf_range(0.9, 1.6), randf_range(0.4, 0.7))
+		for i in _hit_fx.owed("sink%d" % n.get_instance_id(), 6.0 if small else 16.0, delta):
 			var shade := randf_range(0.1, 0.25)
 			_hit_fx.puff(n.global_position + Vector3(randf_range(-1.4, 1.4), 0.6, randf_range(-2.0, 2.0)), Vector3(randf_range(-0.3, 0.3), 0.9, 0.0),
 				Color(shade, shade, shade, 0.5), randf_range(0.3, 0.45), Vector2(1.0, 3.0), randf_range(1.0, 1.6), 0.4, 0.8)
@@ -1397,6 +1450,9 @@ func _build_world() -> void:
 	# D-611: shells are the fireball too, a quarter bigger, flashing red, orange and white.
 	_mm_shells = _multimesh(Vector2(0.3, 0.42) * 1.25, BULLET_BLUE, 1.0, 4, 2)
 	(_mm_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)
+	# D-789: the enemy's hearts flash white and yellow, to be followed on a small screen.
+	for mm in [_mm_balls, _mm_shells]:
+		((mm as MultiMesh).mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("core_flash", 1.0)
 	_mm_rockets = _multimesh(Vector2(0.2, 0.62), Color(0.8, 0.9, 1.0), 0.0, 2)
 	# D-717: the jet's homing missiles are the director's rocket (the desert tank's), in white.
 	var rocket := _model("rocket")
@@ -2210,9 +2266,13 @@ func _animate_enemies(delta: float) -> void:
 		var n: Node3D = rec.root
 		var ground: bool = e.ground
 		var y := GROUND_Y + 0.03 if ground else (-0.5 if e.kind == "bomber" else 0.0)
+		if e.kind == "roof":   # D-789: on its building's roof
+			y = GROUND_Y + float(e.roof_h) + 0.02
 		rec.y = y
 		rec.sparked = maxf(0.0, float(rec.sparked) - delta)
 		var size := (CAM_HEIGHT - y) / CAM_HEIGHT
+		if e.kind == "roof":
+			size *= ROOF_GUN_SIZE
 		if e.kind == "fighter":   # D-627
 			size *= PLANE_SIZE
 		elif e.kind == "bomber":
@@ -3265,9 +3325,9 @@ func _metro_car(x: float, d: float, yaw: float) -> void:
 	_props.add_child(n)
 
 
-func _metro_building(x: float, d: float, w: float, l: float) -> void:
+func _metro_building(x: float, d: float, w: float, l: float, height: float = -1.0) -> Node3D:
 	if _on_zone(x, d) or _on_zone(x - w * 0.5, d - l * 0.5) or _on_zone(x + w * 0.5, d + l * 0.5):
-		return
+		return null
 	if _metro_wall_mat == null:
 		_metro_wall_mat = ShaderMaterial.new()
 		_metro_wall_mat.shader = METRO_WALL_SHADER
@@ -3280,6 +3340,8 @@ func _metro_building(x: float, d: float, w: float, l: float) -> void:
 	var h := _prop_rng.randf_range(METRO_HEIGHT.x, METRO_HEIGHT.y)
 	if _prop_rng.randf() < 0.12:
 		h *= 1.35   # a tower now and then
+	if height > 0.0:
+		h = height
 	var n := Node3D.new()
 	var body := MeshInstance3D.new()
 	var box := BoxMesh.new()
@@ -3302,8 +3364,60 @@ func _metro_building(x: float, d: float, w: float, l: float) -> void:
 	roof.position.y = h + 0.01
 	n.add_child(roof)
 	n.set_meta("prop", "building")
+	n.set_meta("lot", Rect2(x - w * 0.5, d - l * 0.5, w, l))   # D-789: across and along the route
+	n.set_meta("h", h)
 	n.position = Vector3(x, GROUND_Y, -d)
 	_props.add_child(n)
+	return n
+
+
+## D-789: a gun on a roof (the sim's "roof") is stood on the nearest building
+## of the first row on its side, on the boulevard side of its roof. With none
+## near (a cross street, the edge of the city), a building is put up under it.
+const ROOF_GUN_SIZE := 0.8
+const ROOF_GUN_IN := 0.8        # from the roof's edge on the boulevard side
+const ROOF_SNAP := Vector2(4.0, 2.0)   # how far further up / back down the route it may move (field units)
+
+
+func _seat_roof_gun(id: int) -> void:
+	var e: Dictionary = {}
+	for en in sim.enemies:
+		if int(en.id) == id:
+			e = en
+	if e.is_empty():
+		return
+	var g: Vector2 = e.g
+	var side := signf(g.x)
+	var gz := CAM_Z + (g.y - CAM_Z) * KG   # its ground point, in the world
+	var gd := _props.position.z - gz      # ... along the route
+	var best: Node3D = null
+	var best_d := INF
+	for c in _props.get_children():
+		if not (c as Node).has_meta("lot") or (c as Node).is_queued_for_deletion():
+			continue
+		var lot: Rect2 = c.get_meta("lot")
+		var cx := lot.get_center().x
+		if signf(cx) != side or absf(cx) > float(METRO_COLS[0][1]) + 0.5:
+			continue
+		var dd := lot.get_center().y - gd   # + further up the route
+		if dd > ROOF_SNAP.x * KG or -dd > ROOF_SNAP.y * KG:
+			continue
+		if absf(dd) < best_d:
+			best_d = absf(dd)
+			best = c
+	if best == null:
+		var terr: String = _terr_b if gd >= _edge_d else _terr_a
+		var w := float(METRO_COLS[0][1]) - float(METRO_COLS[0][0])
+		if terr == "metro" and absf(gd - _edge_d) > METRO_BLOCK:
+			best = _metro_building(side * (float(METRO_COLS[0][0]) + w * 0.5), gd, w, 3.2)
+		if best == null:   # (outside the city, or on a landing zone: on the ground)
+			sim.place_roof(id, g, 0.0)
+			return
+	var at: Rect2 = best.get_meta("lot")
+	var near_edge := at.position.x + at.size.x if side < 0.0 else at.position.x   # the roof's boulevard side
+	var wx := near_edge + side * ROOF_GUN_IN
+	var wz := _props.position.z - at.get_center().y
+	sim.place_roof(id, Vector2(wx / KG, CAM_Z + (wz - CAM_Z) / KG), float(best.get_meta("h")))
 
 
 ## Where across the route a land prop stands. The middle is where tanks, guns
@@ -4067,6 +4181,7 @@ class Hud extends Control:
 	var player_x := 0.0
 	var player_on := true
 	var player_y := 4.8   # D-701
+	var dmd_mid := -1.0         # D-781: the middle of the DMD's height when it lies at the bottom, or -1
 	var two := false            # D-777: two players: `pl` has what each one's panel shows
 	var pl: Array = []
 	const RADAR := Rect2(30.0, 112.0, 210.0, 210.0)
@@ -4082,6 +4197,7 @@ class Hud extends Control:
 	var _gun_off: Texture2D
 	var _bomb_on: Texture2D
 	var _bomb_off: Texture2D
+	var _font: Font
 	var _life_icon: Texture2D                  # D-629: the director's toy jet, three-quarter view
 	var _roll_icon: Texture2D                  # D-644: the director's hurricane
 
@@ -4104,6 +4220,7 @@ class Hud extends Control:
 		_bomb_on = load(dir + "bomb_on.png")
 		_bomb_off = load(dir + "bomb_off.png")
 		_life_icon = load(dir + "life_icon.png")
+		_font = load("res://assets/fonts/pinpixel.ttf")
 		_roll_icon = load(dir + "roll_icon.png")
 
 	## D-618: a bar like Turbo Run's damage bar (D-492): see-through, a metal
@@ -4155,6 +4272,8 @@ class Hud extends Control:
 		var z := 1.3 if two else (1.0 if fw > 1090.0 else 1.5)
 		# (The frame reaches 14 beyond the panel at the sides, 31 above it and 26 below.)
 		var corner := Vector2(8.0 + 14.0 * z if i == 0 else fw - 8.0 - (PANEL.x + 14.0) * z, h - 4.0 - (PANEL.y + 26.0) * z)
+		if dmd_mid >= 0.0 and not two:   # D-781: level with the DMD beside it (the frame's middle is 2.5 above the panel's)
+			corner.y = dmd_mid - (PANEL.y * 0.5 - 2.5) * z
 		var base := Vector2(size.x * 0.5 - field_w * 0.5, 0.0) + corner * k
 		var dim := 0.35 if d.out else 1.0
 		var lit := Color(1, 1, 1, dim)
@@ -4174,38 +4293,46 @@ class Hud extends Control:
 		# The shield: a cell for each level, as full as it is; red when nearly out,
 		# its frame dark red when the level is lost.
 		var low: bool = float(d.shield) < Sim.SHIELD_LOW
-		var cell := Vector2(60.0, 34.75)
+		# D-782: the top row is the shield's, big, with the jets in reserve as a
+		# jet and a number beside it; the bottom row the bombs, the gun and the rolls.
+		var cell := Vector2(86.0, 50.0)
 		var tex := _cell_low if low else _cell_full
 		for sl in Sim.SHIELD_LEVELS:
-			var at := Vector2(25.5 + sl * 64.5, 9.0)
+			var at := Vector2(16.0 + sl * 90.0, 3.0)
 			draw_texture_rect(_cell_empty, Rect2(at, cell), false, Color(0.75, 0.2, 0.2, dim) if sl >= int(d.cap) else lit)
 			var fill := clampf(float(d.shield) - sl, 0.0, 1.0)
 			if fill > 0.0:
 				var u := 1.0 if fill >= 1.0 else 0.07 + fill * 0.86   # the glass is 7 % in from each end
 				draw_texture_rect_region(tex, Rect2(at, Vector2(cell.x * u, cell.y)),
 					Rect2(Vector2.ZERO, Vector2(tex.get_width() * u, tex.get_height())), lit)
+		# The jets in reserve: the jet, and how many.
+		draw_texture_rect(_life_icon, Rect2(292.0, -2.0, 60.0, 60.0), false, lit)
+		var count := "x%d" % int(d.spare)
+		draw_string_outline(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 6, Color(0, 0, 0, 0.8 * dim))
+		draw_string(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 1, 1, dim) if int(d.spare) > 0 else Color(1.0, 0.3, 0.25, dim))
+		for bi in max_bombs:
+			var br := Rect2(18.0 + bi * 25.0, 60.0, 19.8, 40.0)
+			if bi < int(d.bombs):
+				draw_texture_rect(_bomb_on, br, false, lit)
+			else:   # an empty place: the bomb's dark shape under its outline
+				draw_texture_rect(_bomb_on, br, false, Color(0.0, 0.0, 0.04, 0.45 * dim))
+				draw_texture_rect(_bomb_off, br, false, lit)
 		# The gun's level: steps, in flames up to it.
 		for wl in Sim.MAX_WEAPON:
-			var tall := 14.5 + wl * 4.4
-			var x := 235.0 + wl * 19.25
-			draw_texture_rect(_gun_off, Rect2(x, 44.0 - tall, 15.0, tall), false, lit)
+			var tall := 16.0 + wl * 6.0
+			var x := 160.0 + wl * 22.0
+			draw_texture_rect(_gun_off, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
 			if wl < int(d.weapon):
 				if wl == Sim.MAX_WEAPON - 1:   # D-594: the top level's time, running down
 					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
-				draw_texture_rect(_gun_on, Rect2(x, 44.0 - tall, 15.0, tall), false, lit)
-		for bi in max_bombs:
-			draw_texture_rect(_bomb_on if bi < int(d.bombs) else _bomb_off, Rect2(32.0 + bi * 29.0, 50.0, 22.0, 44.5), false, lit)
+				draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
 		# The rolls: the hurricane for each in hand, a dark dot for each that is not.
 		for ri in int(d.roll_max):
-			var c := Vector2(201.0 + ri * 29.0, 74.0)
+			var c := Vector2(308.0 + ri * 42.0, 80.0)
 			if ri < int(d.rolls):
-				draw_texture_rect(_roll_icon, Rect2(c - Vector2(16, 16), Vector2(32, 32)), false, lit)
+				draw_texture_rect(_roll_icon, Rect2(c - Vector2(19, 19), Vector2(38, 38)), false, lit)
 			else:
-				draw_circle(c, 10.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
-		# The spare jets: black where one is gone.
-		for ji in Sim.LIVES_MAX - 1:
-			draw_texture_rect(_life_icon, Rect2(312.0 + ji * 25.0, 54.0, 38.0, 38.0), false,
-				lit if ji < int(d.spare) else Color(0, 0, 0, 0.8 * dim))
+				draw_circle(c, 12.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
 		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
 
 
@@ -4269,6 +4396,13 @@ func _build_hud() -> void:
 	_score_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_score_label.modulate.a = 0.0
 	_ui.add_child(_score_label)
+	_score2_label = UI.styled_label("0", MSG_FONT, 2, HORIZONTAL_ALIGNMENT_RIGHT, true)   # D-785: player 2's, green
+	_score2_label.size = Vector2(700, 70)
+	_score2_label.position = Vector2(1080 - 20 - 700, 100)
+	_score2_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_score2_label.modulate.a = 0.0
+	_score2_label.material = _green_text()
+	_ui.add_child(_score2_label)
 
 
 func _say(text: String, sub: String = "", seconds: float = 2.0, blink: bool = false) -> void:
@@ -4294,9 +4428,14 @@ func _refresh_status(delta: float) -> void:
 	_hud.rolls = sim.rolls if sim.alive else 0
 	_hud.roll_max = sim.roll_max()
 	_score_label.modulate.a = 1.0 if _phase == "play" else 0.0
-	if _score_shown != sim.score:
+	var two_scores := _two and sim.pilots.size() > 1
+	_score2_label.modulate.a = _score_label.modulate.a if two_scores else 0.0
+	_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if two_scores else HORIZONTAL_ALIGNMENT_RIGHT
+	if _score_shown != sim.score or two_scores:
 		_score_shown = sim.score
-		_score_label.text = ScoreTable.format_score(sim.score)
+		_score_label.text = ScoreTable.format_score(sim.pilots[0].score if two_scores else sim.score)
+		if two_scores:
+			_score2_label.text = ScoreTable.format_score(sim.pilots[1].score)
 	_hud.shield = sim.shield
 	_hud.shield_cap = sim.shield_cap
 	_hud.two = _two and sim.pilots.size() > 1
@@ -4307,6 +4446,7 @@ func _refresh_status(delta: float) -> void:
 			"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
 	_hud.boss = float(sim.boss.hp) / float(sim.boss.max_hp) if not sim.boss.is_empty() else -1.0
+	_hud.dmd_mid = Screens.dmd_low_mid()
 	_hud.view_x = sim.view_x
 	_hud.player_x = sim.player_x
 	_hud.player_on = sim.alive
@@ -4316,7 +4456,9 @@ func _refresh_status(delta: float) -> void:
 		_hud.top = over
 		_score_label.position.y = 100.0 + over
 	_fit_hangar()
-	_score_label.position.x = 360.0 + (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5   # D-729: at the field's right edge
+	var edge := (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5
+	_score2_label.position = Vector2(360.0 + edge, _score_label.position.y)
+	_score_label.position.x = (20.0 - edge) if two_scores else 360.0 + edge   # D-729: at the field's right edge; D-785: player 1's at its left for two
 	if is_instance_valid(_ticker):
 		_ticker.position.y = 2.0 + over
 	_hud.player_y = sim.player_y
@@ -4584,6 +4726,7 @@ var _world_env: WorldEnvironment
 
 ## A new game with that jet, from the stage chosen.
 func _launch_game(kind: String) -> void:
+	_best = [0, 0]
 	_use(0)
 	sim = Sim.new()
 	sim.jet = kind if Sim.JETS.has(kind) else "eagle"
@@ -4601,16 +4744,18 @@ func _launch_game(kind: String) -> void:
 
 
 # --- the hangar: choosing a jet (D-769) ------------------------------------------------
-## D-779: the director's picture of the carrier's deck, the two jets parked on
-## it (the Eagle on the left, the Lance on the right). It fills the field; the
-## chosen jet is framed and the other one is in shade.
+## D-779, D-780: the director's picture of the carrier's deck, and a picture
+## of each jet standing on it (the Talon on the left, the Lance on the right).
+## It fills the field; the chosen jet is framed, the other one is grey and dark.
 const HANGAR_ART := "res://assets/textures/shmup/hangar.png"
 const HANGAR_ART_SIZE := Vector2(944, 1115)
 const HANGAR_ART_K := 1920.0 / 1115.0      # the picture as high as the TABLE (1080 x 1920 units)
-const HANGAR_JET_BOX := [Rect2(186, 458, 262, 152), Rect2(496, 508, 258, 116)]   # each jet, in the picture's pixels
+const HANGAR_JET_BOX := [Rect2(190, 469, 244, 142), Rect2(507, 521, 242, 106)]   # each jet's picture, in the deck's pixels
+const HANGAR_SHADOW := [Vector2(0.6, 0.44), Vector2(0.5, 0.54)]   # D-786: each jet's shadow: where it starts down the jet's picture, and how high it is (of the picture's height)
+const HANGAR_JET_SHADER := "res://games/shmup/shaders/hangar_jet.gdshader"
 var _hangar_clip: Control          # the field's slice: the picture shows inside it only
 var _hangar_marks: Control
-var _hangar_shade: TextureRect
+var _hangar_jets: Array = []      # each jet's picture's material
 var _hangar_ui: Control
 var _hangar_index := 0
 var _hangar_name: Label
@@ -4668,22 +4813,30 @@ func _enter_hangar() -> void:
 	_hangar_clip.add_child(art)
 	_hangar_ui.add_child(_hangar_clip)
 	_fit_hangar()
-	# The jet not chosen stands in shade: a soft dark patch over it.
-	var grad := Gradient.new()
-	grad.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
-	grad.colors = PackedColorArray([Color(0.0, 0.01, 0.05, 0.82), Color(0.0, 0.01, 0.05, 0.74), Color(0.0, 0.01, 0.05, 0.0)])
-	var blot := GradientTexture2D.new()
-	blot.gradient = grad
-	blot.fill = GradientTexture2D.FILL_RADIAL
-	blot.fill_from = Vector2(0.5, 0.5)
-	blot.fill_to = Vector2(1.0, 0.5)
-	blot.width = 128
-	blot.height = 128
-	_hangar_shade = TextureRect.new()
-	_hangar_shade.texture = blot
-	_hangar_shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_hangar_shade.stretch_mode = TextureRect.STRETCH_SCALE
-	_hangar_ui.add_child(_hangar_shade)
+	_hangar_jets.clear()
+	for i in HANGAR_JET_BOX.size():
+		var jet := TextureRect.new()
+		jet.texture = load("res://assets/textures/shmup/hangar_jet_%d.png" % i)
+		jet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		jet.stretch_mode = TextureRect.STRETCH_SCALE
+		jet.position = (HANGAR_JET_BOX[i] as Rect2).position * HANGAR_ART_K
+		jet.size = (HANGAR_JET_BOX[i] as Rect2).size * HANGAR_ART_K
+		# D-786: its shadow on the deck: its own shape, dark and flattened, under it.
+		var shadow := TextureRect.new()
+		shadow.texture = jet.texture
+		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		shadow.stretch_mode = TextureRect.STRETCH_SCALE
+		shadow.modulate = Color(0.0, 0.01, 0.06, 0.62)
+		# (From the line of its back wheels down to just past its nose wheel, so that every wheel stands on it.)
+		var lie: Vector2 = HANGAR_SHADOW[i]
+		shadow.size = Vector2(jet.size.x * 1.03, jet.size.y * lie.y)
+		shadow.position = jet.position + Vector2(jet.size.x * 0.02, jet.size.y * lie.x)
+		art.add_child(shadow)
+		var mat := ShaderMaterial.new()
+		mat.shader = load(HANGAR_JET_SHADER)
+		jet.material = mat
+		art.add_child(jet)
+		_hangar_jets.append(mat)
 	_hangar_marks = Control.new()
 	_hangar_marks.draw.connect(_draw_hangar_marks)
 	_hangar_ui.add_child(_hangar_marks)
@@ -4738,9 +4891,8 @@ func _enter_hangar() -> void:
 func _refresh_hangar() -> void:
 	var kind: String = Sim.JET_ORDER[_hangar_index]
 	# The choice shows by brightness and a frame only: nothing moves (pillar 6).
-	var other := _hangar_box(1 - _hangar_index).grow_individual(70.0, 60.0, 70.0, 60.0)
-	_hangar_shade.position = other.position
-	_hangar_shade.size = other.size
+	for i in _hangar_jets.size():
+		(_hangar_jets[i] as ShaderMaterial).set_shader_parameter("shade", 0.0 if i == _hangar_index else 1.0)
 	_hangar_marks.queue_redraw()
 	_hangar_name.text = tr(JET_NAMES[kind])
 	_hangar_who.text = tr("SS_PLAYER_%d" % (_hangar_player + 1)) if _two else ""
@@ -4888,13 +5040,27 @@ func _begin_play() -> void:
 
 
 var _over_go := false
-var _over_prompt: Control
+var _over_prompt: Label
+var _over_hint: Label
+const CONTINUE_FROM := 10
+
+
+var _can_continue := false
+
+
+func _final_scores() -> Array:
+	var out: Array = []
+	for i in sim.pilots.size():
+		out.append(maxi(int(_best[i]), int(sim.pilots[i].score)))
+	return out
 
 
 func _begin_over() -> void:
 	_over_go = false
 	_phase = "over"
 	_over_t = 0.0
+	_over_count = -1
+	_can_continue = Credits.can_start()   # D-785
 	_stop_charge()
 	_song = -1
 	Audio.play_music(MUSIC_OVER, 0.6, true, false)   # D-570 (it plays on after the game leaves)
@@ -4906,29 +5072,75 @@ func _over(delta: float) -> void:
 	var before := _over_t
 	_over_t += delta
 	if before < OVER_TEXT_AT and _over_t >= OVER_TEXT_AT:
-		var shade := UI.fill(Color(0, 0, 0, 0))
-		_ui.add_child(shade)
-		shade.create_tween().tween_property(shade, "color:a", 0.6, 0.6)
+		_over_shade = UI.fill(Color(0, 0, 0, 0))
+		_ui.add_child(_over_shade)
+		_over_shade.create_tween().tween_property(_over_shade, "color:a", 0.6, 0.6)
 		_over_ui = UI.vstack(50)
 		_over_ui.add_child(UI.styled_label(tr("SS_GAME_OVER"), MSG_FONT, 4))
 		_over_ui.add_child(UI.spacer(30))
-		_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), MSG_FONT, 2))
-		_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), MSG_FONT, 3))
+		if _two and sim.pilots.size() > 1:   # D-785: each player's score, in their colour
+			for i in sim.pilots.size():
+				var who := UI.styled_label(tr("SS_PLAYER_%d" % (i + 1)), MSG_FONT, 2)
+				var pts := UI.styled_label(ScoreTable.format_score(int(sim.pilots[i].score)), MSG_FONT, 3)
+				if i == 1:
+					who.material = _green_text()
+					pts.material = _green_text()
+				_over_ui.add_child(who)
+				_over_ui.add_child(pts)
+		else:
+			_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), MSG_FONT, 2))
+			_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), MSG_FONT, 3))
 		_over_ui.add_child(UI.spacer(60))
 		_over_prompt = UI.styled_label(tr("SS_PRESS_BUTTON"), MSG_FONT, 2)
 		_over_prompt.modulate.a = 0.0
 		_over_ui.add_child(_over_prompt)
+		if _can_continue:
+			_over_hint = UI.label(tr("SS_CONTINUE_HINT"), 36, UI.CYAN)
+			_over_hint.modulate.a = 0.0
+			_over_ui.add_child(_over_hint)
 		_over_ui.modulate.a = 0.0
 		_ui.add_child(_over_ui)
 		_over_ui.create_tween().tween_property(_over_ui, "modulate:a", 1.0, 0.5)
 		Dmd.show_text(tr("DMD_GAME_OVER"), ScoreTable.format_score(sim.score), Dmd.RED, Dmd.YELLOW)
-	if is_instance_valid(_over_prompt):
+	if _can_continue and _over_t >= OVER_SKIP_AT:
+		# D-785: CONTINUE? and a count from 10; at nothing the game is over.
+		var n := CONTINUE_FROM - int(floor(_over_t - OVER_SKIP_AT))
+		if n < 0:
+			_over_go = true
+		elif n != _over_count:
+			_over_count = n
+			if is_instance_valid(_over_prompt):
+				_over_prompt.text = tr("SS_CONTINUE") % n
+				_over_prompt.modulate.a = 1.0
+			if is_instance_valid(_over_hint):
+				_over_hint.modulate.a = 1.0
+			Dmd.show_text(tr("SS_CONTINUE") % n, tr("SS_CONTINUE_HINT"), Dmd.YELLOW, Dmd.WHITE)
+			if n < CONTINUE_FROM:
+				_sfx("move")
+	elif is_instance_valid(_over_prompt):
 		_over_prompt.modulate.a = (1.0 if fmod(_over_t, 0.9) < 0.55 else 0.0) if _over_t >= OVER_SKIP_AT else 0.0
 	if _over_go:
 		_over_go = false
 		_over_t = -1.0
 		_phase = "done"
-		finished.emit([sim.score])
+		finished.emit(_final_scores())
+
+
+## D-785: on with the game where it stopped, for a credit: everyone back with
+## a full set of jets, the points from nothing (the best so far is kept for the table).
+func _continue() -> void:
+	if _phase != "over" or not Credits.try_start():
+		return
+	_best = _final_scores() + [0, 0]
+	sim.continue_game()
+	if is_instance_valid(_over_shade):
+		_over_shade.queue_free()
+	if is_instance_valid(_over_ui):
+		_over_ui.queue_free()
+	_phase = "play"
+	_sfx("ss_confirm")
+	_play_song(_last_song)
+	_handle_events()
 
 
 func _exit_tree() -> void:

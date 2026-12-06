@@ -977,6 +977,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 
 ## D-388: EXIT / BACK in the menus steps back one menu (true = done). From
 ## the first menu it returns to the title; from the title EXIT leaves.
+func at_title() -> bool:   # D-784
+	return _phase == "attract"
+
+
 func back() -> bool:
 	match _phase:
 		"players":   # D-476: back to the graphics

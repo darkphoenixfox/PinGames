@@ -34,6 +34,8 @@ func _initialize() -> void:
 	test_racer_police_backup()
 	test_racer_roadblock()
 	test_shmup_sim()
+	test_shmup_d789()
+	test_shmup_beam_turns()
 	test_shmup_field()
 	test_shmup_two()
 	test_shmup_bomb_wipe()
@@ -4137,6 +4139,144 @@ func test_shmup_sim() -> void:
 
 ## Redline Zero (D-551 to D-554): the wide field and its panning view, landing
 ## zones that stay put, stage speeds and homing missiles.
+## D-791: with two players a boss's tracking beams take turns between the jets.
+func test_shmup_beam_turns() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var s = Sim.new()
+	s.set_players(2)
+	s.setup(3, "normal", 7)
+	s.god = true
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	s._wave_i = 9999
+	s._flank_t = 1.0e9
+	s.enemies.clear()
+	s.pilots[0].player_x = -3.0
+	s.pilots[1].player_x = 3.0
+	s._wave("boss", 0.0, {})
+	s.boss.attacks = [4]
+	var aims: Array = []
+	var was_beam := 0
+	for i in int(40.0 / dt):
+		s.pilots[0].player_x = -3.0
+		s.pilots[1].player_x = 3.0
+		s.step(dt, false, false)
+		s.shots.clear()
+		s.bullets.clear()
+		if s.boss.is_empty():
+			break
+		s.boss.hp = int(s.boss.max_hp)
+		if int(s.boss.beam) == 2 and was_beam == 1:
+			aims.append(signf(float(s.boss.get("beam_at", Vector2.ZERO).x)))
+		was_beam = int(s.boss.beam)
+	var alternates := aims.size() >= 3
+	for i in range(1, aims.size()):
+		alternates = alternates and aims[i] != aims[i - 1]
+	check(alternates, "D-791: two players: the boss's beams take turns, one jet then the other (%s)" % [aims])
+
+
+## D-789: bomber pairs as played, the raider's rush in, roof guns, round two.
+func test_shmup_d789() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	# D-789: every pair of every stage as played (the replayed stretch is mirrored: there
+	# the right-hand one comes first), with each way of turning: same way, never close.
+	var pairs_ok := true
+	var pairs_seen := 0
+	var worst_gap := 99.0
+	for si in Sim.STAGES.size():
+		var ps = Sim.new()
+		ps.setup(3, "normal", si + 1)
+		var script: Array = ps.stage_waves()
+		for wi in script.size() - 1:
+			var bw0: Array = script[wi]
+			var bw1: Array = script[wi + 1]
+			if str(bw0[1]) != "bomber" or str(bw1[1]) != "bomber" or not is_equal_approx(float(bw0[0]), float(bw1[0])):
+				continue
+			for rs in 4:
+				var pq = Sim.new()
+				pq.setup(3, "normal", si + 1)
+				for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+					pq.step(dt, false, false)
+				pq._wave_i = 9999
+				pq._flank_t = 9999.0
+				pq.god = true
+				pq.enemies.clear()
+				pq._rng.seed = 1000 + rs
+				pq._pair_side = 1.0 if rs % 2 == 0 else -1.0   # (what the last pair left)
+				pq._wave("bomber", float(bw0[2]), bw0[3])
+				pq._wave("bomber", float(bw1[2]), bw1[3])
+				var two: Array = pq.enemies.duplicate()
+				var gap := 99.0
+				for i in int(9.0 / dt):
+					pq.step(dt, false, false)
+					pq.shots.clear()
+					if pq.enemies.has(two[0]) and pq.enemies.has(two[1]) and not two[0].entering and not two[1].entering:
+						gap = minf(gap, (two[0].pos as Vector2).distance_to(two[1].pos))
+				pairs_seen += 1
+				worst_gap = minf(worst_gap, gap)
+				pairs_ok = pairs_ok and float(two[0].side) == float(two[1].side) and gap > 2.0
+	check(pairs_ok and pairs_seen >= 8 * 4, "D-789: every stage's bomber pairs, replayed ones too, turn the same way and keep apart (%d runs, closest %.1f)" % [pairs_seen, worst_gap])
+	# D-789: a raider rushes in from under the bottom edge and slows to a stop at its place.
+	var rz = Sim.new()
+	rz.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		rz.step(dt, false, false)
+	rz._wave_i = 9999
+	rz._flank_t = 9999.0
+	rz.god = true
+	rz.enemies.clear()
+	rz._wave("raider", 2.5, {})
+	var rr: Dictionary = rz.enemies[0]
+	var ry: Array = [float(rr.pos.y)]
+	for i in int(2.0 / dt):
+		rz.step(dt, false, false)
+		rz.shots.clear()
+		ry.append(float(rr.pos.y))
+	var v_in: float = (ry[0] - ry[6]) / (6.0 * dt)
+	var v_late: float = (ry[int(1.4 / dt)] - ry[int(1.4 / dt) + 6]) / (6.0 * dt)
+	check(v_in > 12.0 and v_late < 2.0 and int(rr.phase) == 1 and absf(float(rr.pos.y) - Sim.RAIDER_HOLD_Y) < 0.01
+		and absf(Sim.raider_y(Sim.RAIDER_DIVE) - Sim.RAIDER_START_Y) < 0.05,
+		"D-789: a raider comes in fast (%.1f u/s), slows (%.1f), and holds at its place by %.1f s" % [v_in, v_late, Sim.RAIDER_IN])
+	# D-789: guns on the roofs of the metropolis: they slide by faster than the street and fire.
+	var has_roofs := false
+	for xw in Sim.EXTRA_WAVES[6]:
+		has_roofs = has_roofs or str(xw[1]) == "roofs"
+	var rf = Sim.new()
+	rf.setup(3, "normal", 7)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		rf.step(dt, false, false)
+	rf._wave_i = 9999
+	rf._flank_t = 9999.0
+	rf.god = true
+	rf.enemies.clear()
+	rf._wave("roofs", -1.0, {})
+	var guns: Array = rf.enemies.duplicate()
+	var g0 := float(guns[0].pos.y)
+	var gg0 := float(guns[0].g.y)
+	var roof_fired := 0
+	for i in int(3.0 / dt):
+		rf.step(dt, false, false)
+		rf.shots.clear()
+		roof_fired += rf.bullets.size()
+		rf.bullets.clear()
+	check(has_roofs and guns.size() == 2 and float(guns[0].pos.x) < 0.0 and float(guns[1].pos.x) > 0.0
+		and float(guns[0].pos.y) - g0 > (float(guns[0].g.y) - gg0) * 1.03 and roof_fired > 0,
+		"D-789: the metropolis has guns on its roofs, seen sliding faster than the street, firing (%d)" % roof_fired)
+	# D-789: the second time round: bullets half as fast again, enemies half as tough again; the citadel 2100.
+	var l1 = Sim.new()
+	l1.setup(3, "normal", 1)
+	var l2 = Sim.new()
+	l2.setup(3, "normal", 1 + Sim.STAGES.size())
+	var b1: float = l1._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * 0.0)
+	var b2: float = l2._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * Sim.STAGES.size())
+	var h1: int = l1._spawn("bomber", Vector2.ZERO, "down").hp
+	var h2: int = l2._spawn("bomber", Vector2.ZERO, "down").hp
+	check(absf(b2 / b1 - 1.5) < 0.001 and int(Sim.BOSSES[6].hp) == 2100 and absf(float(h2) / float(h1) - 1.5) < 0.02,
+		"D-789: round two: bullets x%.2f, hit points %d -> %d, the citadel %d" % [b2 / b1, h1, h2, int(Sim.BOSSES[6].hp)])
+
+
 func test_shmup_field() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
 	var dt := 1.0 / 60.0
@@ -4273,6 +4413,12 @@ func test_shmup_two() -> void:
 		"the second jet stands astern of the first")
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
 		s.step(dt, false, false)
+	check(p2.player_x - p1.player_x > Sim.TAKEOFF_PART * 1.8, "two jets part through the take-off loop: the first left, the second right")
+	check(absf(p2.player_y - Sim.PLAYER_Y) < 0.01 and absf(p1.player_y - Sim.PLAYER_Y) < 0.01,
+		"D-792: after the take-off loop the second jet is level with the first, clear of the HUD (%.2f)" % p2.player_y)
+	var mid_x: float = (p1.player_x + p2.player_x) * 0.5
+	p1.player_x = mid_x
+	p2.player_x = mid_x
 	s._wave_i = 9999
 	s._flank_t = 1.0e9
 	for i in 30:
@@ -4331,6 +4477,20 @@ func test_shmup_two() -> void:
 	for i in int(Sim.RESPAWN_DELAY / dt) + 3:
 		s.step(dt, false, false)
 	check(s.state == Sim.State.OVER, "the game is over when both are out")
+	# D-785: a continue: both back with a full set of jets, the points from nothing, the game on.
+	p1.score = 500
+	s.continue_game()
+	check(s.state == Sim.State.PLAY and not p1.out and not p2.out and p1.alive and p2.alive
+		and p1.lives == Sim.LIVES and p2.lives == Sim.LIVES and p1.score == 0 and s.score == 0,
+		"a continue: both back with all their jets, the points from nothing")
+	# D-785: each player's points are their own: a kill counts for whoever's shot it was.
+	s.enemies.clear()
+	s.shots.clear()
+	var e: Dictionary = s._spawn("fighter", Vector2(p2.player_x, -2.0), "down")
+	e.entering = false
+	s.shots.append({"id": s._id(), "pos": Vector2(e.pos.x, e.pos.y + 0.1), "vel": Vector2(0.0, -Sim.SHOT_SPEED), "dmg": 99, "by": 1})
+	s.step(dt, false, false)
+	check(p2.score > 0 and p1.score == 0 and s.score == p1.score + p2.score, "a kill's points go to the player whose shot it was")
 	# One player: nothing of it.
 	var one = Sim.new()
 	one.setup(3)
