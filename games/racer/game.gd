@@ -982,6 +982,8 @@ func on_action(action: StringName, pressed: bool) -> void:
 		_dmd.flash(tr("RC_MANUAL"), 1.2, Dmd.CYAN)
 	if action == &"magna_r" and _phase == "race":
 		sim.shift_request = true
+	if action == &"launch" and _phase == "race" and _touch_play() and not sim.manual:
+		sim.touch_shift = true   # D-840: A shifts on the touch pad
 	if action == &"launch" and _phase == "race" and _pedal(_role):   # D-794: Cross shifts
 		if not sim.manual:
 			sim.manual = true
@@ -6652,8 +6654,9 @@ func _tut_steps() -> Array:
 	var steps := []
 	steps.append({"text": ["TUT_RC_REV", "TUT_RC_REV_2"], "inputs": ["gas" if pedal else "steer"], "time": 3.4,
 		"tick": _tut_rev_tick})
-	steps.append({"text": ["TUT_RC_SHIFT_BOTH" if _tut_kind == "two" else "TUT_RC_SHIFT", "TUT_RC_SHIFT_2"],
-		"inputs": [["flip_l", "flip_r"]] if _tut_kind == "two" else [_tut_shift_token()], "time": 3.6,
+	var both := _tut_kind == "two" and _tut_dev != "touch"   # D-840: on touch A shifts
+	steps.append({"text": ["TUT_RC_SHIFT_BOTH" if both else "TUT_RC_SHIFT", "TUT_RC_SHIFT_2"],
+		"inputs": [["flip_l", "flip_r"]] if both else [_tut_shift_token()], "time": 3.6,
 		"tick": _tut_shift_tick})
 	if pedal:
 		steps.append({"text": "TUT_RC_GAS", "inputs": ["gas"], "time": 2.6, "tick": _tut_gas_tick})
@@ -6677,7 +6680,7 @@ func _tut_steps() -> Array:
 
 
 func _tut_shift_token() -> String:
-	return "launch" if _tut_kind == "pedal" else "magna_r"
+	return "launch" if _tut_kind == "pedal" or _tut_dev == "touch" else "magna_r"
 
 
 ## Dev (--tut-step=N): plays the steps before N out at once, at 30 steps a second.
@@ -6712,7 +6715,10 @@ func _tut_input() -> Array:
 	sim.steer_axis = 0.0
 	sim.gas_axis = _tut_gas if pedal else -1.0
 	if _tut_shift:
-		sim.shift_request = true
+		if sim.manual:
+			sim.shift_request = true
+		else:
+			sim.touch_shift = true   # D-840: the touch pad's A
 		_tut_shift = false
 	_pad_brake = false
 	sim.pickups.clear()   # no nitro in the demo
@@ -6797,7 +6803,7 @@ func _tut_shift_tick(_t: float, delta: float) -> void:
 	if _tut_kind == "pedal":
 		_tut_gas = 1.0
 	_tut_steer()
-	if _tut_kind == "two":
+	if _tut_kind == "two" and _tut_dev != "touch":
 		var both := sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_BOTH_RPM
 		if both:
 			_tut_l = true
@@ -6814,7 +6820,7 @@ func _tut_shift_tick(_t: float, delta: float) -> void:
 
 ## 3: accelerating (the accelerator held; or the automatic throttle).
 func _tut_gas_tick(_t: float, _delta: float) -> void:
-	if sim.gear == Sim.Gear.LOW and _tut_kind != "two":
+	if sim.gear == Sim.Gear.LOW and (_tut_kind != "two" or _tut_dev == "touch"):
 		_tut_shift = true   # (in case the shift step missed it)
 	_tut_gas = 1.0
 	_tut_steer()

@@ -31,6 +31,13 @@ static func is_pad(dev: String = "") -> bool:
 	return (device() if dev.is_empty() else dev).begins_with("pad")
 
 
+## D-840: the player has a stick with up and down: a gamepad, or the touch
+## overlay's virtual one.
+static func has_stick(dev: String = "") -> bool:
+	var d := device() if dev.is_empty() else dev
+	return d.begins_with("pad") or d == "touch"
+
+
 static func is_playstation(joy_name: String) -> bool:
 	var n := joy_name.to_lower()
 	for w in ["ps3", "ps4", "ps5", "dualsense", "dualshock", "playstation", "sony", "wireless controller"]:
@@ -123,22 +130,33 @@ static func _cab_spec(token: String) -> Dictionary:
 	return {"kind": "pill", "text": token.to_upper()}
 
 
+## D-840: the touch overlay is a virtual gamepad: its stick, A, B, START and BACK.
 static func _touch_spec(token: String) -> Dictionary:
 	match token:
 		"flip_l":
-			return {"kind": "touch", "text": tr_static("TOUCH_LEFT"), "dir": "left"}
+			return {"kind": "tstick", "dir": "left"}
 		"flip_r":
-			return {"kind": "touch", "text": tr_static("TOUCH_RIGHT"), "dir": "right"}
+			return {"kind": "tstick", "dir": "right"}
 		"steer":
-			return {"kind": "touch", "text": tr_static("PROMPT_TOUCH_SIDES"), "dir": "lr"}
+			return {"kind": "tstick", "dir": "lr"}
+		"up":
+			return {"kind": "tstick", "dir": "up"}
+		"down":
+			return {"kind": "tstick", "dir": "down"}
+		"move4":
+			return {"kind": "tstick", "dir": "all"}
 		"launch":
-			return {"kind": "touch", "text": tr_static("TOUCH_LAUNCH")}
+			return {"kind": "tbtn", "text": tr_static("TOUCH_A"), "color": Color(0.3, 0.88, 0.55)}
+		"back":
+			return {"kind": "tbtn", "text": tr_static("TOUCH_B"), "color": Color(1.0, 0.38, 0.38)}
+		"exit":
+			return {"kind": "pill", "text": tr_static("TOUCH_BACK")}
 		"magna_l":
 			return {"kind": "touch", "text": tr_static("TOUCH_MAGNA_L")}
 		"magna_r":
 			return {"kind": "touch", "text": tr_static("TOUCH_MAGNA_R")}
 		"start":
-			return {"kind": "touch", "text": tr_static("TOUCH_START")}
+			return {"kind": "pill", "text": tr_static("TOUCH_START")}
 	return _key_spec(token)
 
 

@@ -57,6 +57,10 @@ func _measure() -> Vector2:
 			return Vector2(maxf(w, _text_w(t, _font_px()) + 8.0), h + _font_px() * 1.4)
 		"touch":
 			return Vector2(maxf(h * 1.6, _text_w(t, _font_px()) + h * 0.6), h)
+		"tstick":   # D-840
+			return Vector2(h * 1.15, h * 1.15)
+		"tbtn":
+			return Vector2(h, h)
 	return Vector2(h, h)
 
 
@@ -95,6 +99,10 @@ func _draw() -> void:
 			_round(r, h * 0.2, Color(0.25, 0.55, 1.0, 0.25 + 0.35 * _glow))
 			_round_line(r, h * 0.2, Color(0.4, 0.7, 1.0, 0.9))
 			_text(str(spec.get("text", "")), r.get_center(), Color.WHITE)
+		"tstick":
+			_tstick(s, str(spec.get("dir", "")))
+		"tbtn":
+			_tbtn(s)
 		_:
 			pass
 
@@ -208,6 +216,44 @@ func _text(t: String, c: Vector2, col: Color, px: int = -1) -> void:
 	var f := DotText.font(px)
 	var sz := f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, px)
 	draw_string(f, Vector2(c.x - sz.x * 0.5, c.y - sz.y * 0.5 + f.get_ascent(px)), t, HORIZONTAL_ALIGNMENT_LEFT, -1, px, col)
+
+
+## D-840: the touch overlay's stick: a glass ring, its knob pushed the way
+## shown (both ways for "lr", all four for "all": a ghost knob each way).
+func _tstick(s: Vector2, dir: String) -> void:
+	var c := s * 0.5
+	var r := minf(s.x, s.y) * 0.48
+	var blue := Color(0.35, 0.65, 1.0)
+	draw_circle(c, r, Color(0.04, 0.06, 0.1, 0.55), true, -1.0, true)
+	draw_arc(c, r - 1.5, 0.0, TAU, 64, Color(1, 1, 1, 0.55), 3.0, true)
+	var dirs := {"left": [Vector2.LEFT], "right": [Vector2.RIGHT], "up": [Vector2.UP], "down": [Vector2.DOWN],
+		"lr": [Vector2.LEFT, Vector2.RIGHT], "all": [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]}
+	var ds: Array = dirs.get(dir, [])
+	for d in ds:   # the arrowheads the way to push
+		var p := c + (d as Vector2) * r * 0.78
+		var k := r * 0.13
+		var side := Vector2(-d.y, d.x)
+		draw_colored_polygon(PackedVector2Array([p + d * k, p - d * k * 0.6 + side * k * 1.1, p - d * k * 0.6 - side * k * 1.1]),
+			Color(1, 1, 1, 0.85))
+	var kr := r * 0.46
+	var push := r * 0.32 * _glow
+	if ds.size() == 1:
+		c += (ds[0] as Vector2) * push
+	var lit := Color(0.85, 0.88, 0.95).lerp(blue, _glow)
+	draw_circle(c, kr, Color(lit, 0.85), true, -1.0, true)
+	draw_arc(c, kr - 1.0, 0.0, TAU, 40, Color(1, 1, 1, 0.9), 2.0, true)
+
+
+## D-840: a touch A / B button: a glass disc with its letter, in its colour.
+func _tbtn(s: Vector2) -> void:
+	var c := s * 0.5
+	var r := minf(s.x, s.y) * 0.48 * (1.0 - 0.06 * _glow)
+	var col: Color = spec.get("color", Color.WHITE)
+	if _glow > 0.01:
+		draw_circle(c, r * 1.18, Color(col, 0.25 * _glow), true, -1.0, true)
+	draw_circle(c, r, Color(0.04, 0.06, 0.1, 0.6).lerp(Color(col, 0.75), _glow), true, -1.0, true)
+	draw_arc(c, r - 1.5, 0.0, TAU, 48, Color(col.lerp(Color.WHITE, 0.5), 0.95), 3.0, true)
+	_text(str(spec.get("text", "")), c, col.lerp(Color.WHITE, 0.55 + 0.45 * _glow), maxi(12, roundi(h * 0.5 / 12.0) * 12))
 
 
 func _round(r: Rect2, rad: float, col: Color) -> void:

@@ -252,10 +252,15 @@ func held_time(action: StringName) -> float:
 ## deadzone (-1 left .. 1 right, rescaled past the deadzone); triggers 0..1.
 const STICK_DEAD := 0.18
 const TRIGGER_DEAD := 0.06
+## D-840: the touch overlay's stick (-1..1 each way, its dead zone already
+## taken out). It counts as player 1's stick.
+var touch_stick := Vector2.ZERO
 
 
 func steer_axis(player: int = -1) -> float:
 	var best := 0.0
+	if player <= 0 and absf(touch_stick.x) > 0.0:   # D-840
+		return touch_stick.x
 	for dev in _pads_of(player):
 		var v := Input.get_joy_axis(dev, JOY_AXIS_LEFT_X)
 		if absf(v) > absf(best):
@@ -280,6 +285,8 @@ func pad_side(action: StringName) -> bool:
 ## no game needs it (D-007), and it is not one of the actions.
 func lift_axis(player: int = -1) -> float:
 	var best := 0.0
+	if player <= 0 and absf(touch_stick.y) > 0.0:   # D-840
+		return touch_stick.y
 	for dev in _pads_of(player):
 		var v := Input.get_joy_axis(dev, JOY_AXIS_LEFT_Y)
 		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP):

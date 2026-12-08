@@ -17,6 +17,7 @@ extends Node
 const UI = preload("res://core/ui/ui.gd")
 const Face = preload("res://core/ui/touch_button.gd")
 const Zones = preload("res://core/ui/touch_zones.gd")
+const Pad = preload("res://core/ui/touch_pad.gd")
 
 ## D-279: each button's icon in the overlay (a game can swap them, set_labels).
 const ICONS := {
@@ -81,13 +82,19 @@ var overlay := false:
 		if v and la.get_parent() == right:
 			right.remove_child(la)
 			launch_button = la
-		if v and zones == null:
-			zones = Zones.new()
+		# D-840: over the game it is now a virtual gamepad (`pad`): a sliding
+		# stick, A and B, BACK and START. Screens adds the pad instead of the
+		# flipper areas, the floating EXIT and LAUNCH and the columns.
+		if v and pad == null:
+			pad = Pad.new()
+			pad.changed.connect(_pad_action)
 ## D-281 / D-282: the overlay's EXIT and LAUNCH buttons and its flipper areas,
 ## for Screens to add to the page (null in the side-column layout).
 var exit_button: Control
 var launch_button: Control
 var zones: Control
+var pad: Control   # D-840: the virtual gamepad of the overlay
+var _pad_down := {}   # action -> true: held by the pad
 var _left_blank: Control
 const OVERLAY_HIDDEN := [&"start", &"flip_l", &"flip_r", &"magna_l", &"magna_r"]
 const EXIT_SIZE := 0.62   # the floating EXIT's diameter, as a share of LAUNCH's
@@ -97,8 +104,10 @@ static var _hint_shown := false   # once per run on the menu; then at each game'
 ## D-282: marks the flipper areas for a few seconds (GameMode calls it through
 ## the "touch_controls" group when a game starts).
 func show_hint() -> void:
-	if overlay and is_instance_valid(zones) and left.visible:
-		zones.show_hint()
+	if not is_inside_tree() or not is_instance_valid(left):
+		return   # (deferred, and the page was rebuilt meanwhile)
+	if overlay and is_instance_valid(pad) and left.visible:
+		pad.show_hint()
 var _buttons := {}        # action -> Panel
 var _labels := {}         # action -> Label
 var _faces := {}          # action -> Face (the overlay's look, D-279)
@@ -205,7 +214,7 @@ func set_labels(labels: Dictionary, icons: Dictionary = {}) -> void:
 func set_shown(on: bool) -> void:
 	left.visible = on
 	right.visible = on
-	for n in [exit_button, launch_button, zones]:
+	for n in [exit_button, launch_button, zones, pad]:
 		if is_instance_valid(n):
 			(n as Control).visible = on
 	toggle.text = tr("TOUCH_HIDE") if on else tr("TOUCH_SHOW")
@@ -305,6 +314,8 @@ var _edge_space := {}  # column -> the spacer under its lowest button
 
 
 func _style(action: StringName, down: bool) -> void:
+	if not _buttons.has(action):
+		return   # D-840: an action only the pad has (up, down, back)
 	if overlay:   # D-279: the face draws the button; the panel only takes touches
 		if is_instance_valid(zones) and (action == &"flip_l" or action == &"flip_r"):
 			zones.set_held(0 if action == &"flip_l" else 1, down)
@@ -322,6 +333,10 @@ func _style(action: StringName, down: bool) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if is_instance_valid(pad):   # D-840
+		if left.visible and pad.is_visible_in_tree() and pad.handle(event):
+			get_viewport().set_input_as_handled()
+		return
 	if not left.is_visible_in_tree():
 		return   # hidden: no buttons and no flipper pads
 	if event is InputEventScreenTouch:
@@ -391,7 +406,24 @@ func _process(_delta: float) -> void:
 			Input.action_release(action)
 
 
+## D-840: the pad presses or lets go of an action.
+func _pad_action(action: StringName, on: bool) -> void:
+	if on:
+		_pad_down[action] = true
+		_late_release.erase(action)
+		Input.action_press(action)
+		_down_frame[action] = Engine.get_process_frames()
+	elif _pad_down.has(action):
+		_pad_down.erase(action)
+		_release(action)
+
+
 func _release_all() -> void:
+	if is_instance_valid(pad):
+		pad.reset()
+	for action in _pad_down:
+		Input.action_release(action)
+	_pad_down.clear()
 	for action in _fingers.values():
 		Input.action_release(action)
 		_style(action, false)
@@ -403,6 +435,6 @@ func _release_all() -> void:
 
 func _exit_tree() -> void:
 	_release_all()
-	for n in [left, right, toggle, exit_button, launch_button, zones]:
+	for n in [left, right, toggle, exit_button, launch_button, zones, pad]:
 		if is_instance_valid(n) and n.get_parent() == null:
 			n.free()

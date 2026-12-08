@@ -5352,12 +5352,12 @@ var _tut_moves: Array = []
 
 
 func _tut_steps() -> Array:
-	var pad := Controls.is_pad(_tut_dev)
+	var pad := Controls.has_stick(_tut_dev)   # D-840: the touch stick moves all four ways too
 	var cab := _tut_dev == "cabinet"
 	_tut_move = "move4" if pad else "steer"
 	_tut_roll_tok = "start" if cab else "launch"   # D-558 on a cabinet; D-794 on one screen
 	# D-560 (cabinet: LAUNCH), D-794 (one screen: Circle / ESC), D-546 (R1 / CTRL too).
-	_tut_bomb_toks = ["launch"] if cab else (["magna_l"] if _tut_dev == "touch" else ["back", "magna_r"])
+	_tut_bomb_toks = ["launch"] if cab else (["back"] if _tut_dev == "touch" else ["back", "magna_r"])   # D-840: B
 	var home := TUT_JET_Y
 	_tut_moves = [[0.5, -2.6, home], [1.9, 2.6, home], [3.4, 0.0, home]]
 	if pad:

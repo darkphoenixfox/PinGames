@@ -1281,8 +1281,8 @@ func _begin_tutorial() -> void:
 	_tut.steps = [
 		{"text": ["TUT_NM_MOVE_1", "TUT_NM_MOVE_2"], "inputs": ["steer"], "time": 6.0,
 			"enter": func(): _tut_stage(0), "tick": _tut_tick},
-		{"text": ["TUT_NM_FLIP_UP", "TUT_NM_FLIP_2"] if Controls.is_pad() else ["TUT_NM_FLIP_1", "TUT_NM_FLIP_2"],   # D-833
-			"inputs": ["up"] if Controls.is_pad() else [["flip_l", "flip_r"]], "time": 5.0,
+		{"text": ["TUT_NM_FLIP_UP", "TUT_NM_FLIP_2"] if Controls.has_stick() else ["TUT_NM_FLIP_1", "TUT_NM_FLIP_2"],   # D-833, D-840
+			"inputs": ["up"] if Controls.has_stick() else [["flip_l", "flip_r"]], "time": 5.0,
 			"enter": func(): _tut_stage(1), "tick": _tut_tick, "y": 0.5},   # (it flips to the top: the words keep clear)
 		{"text": ["TUT_NM_RIM_1", "TUT_NM_RIM_2"], "inputs": [], "time": 6.0,
 			"enter": func(): _tut_stage(2), "tick": _tut_tick},

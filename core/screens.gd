@@ -736,21 +736,8 @@ func _single_layout() -> void:
 		_touch.table_view = t
 		_touch.overlay = true
 		_single_page.add_child(_touch)
-		var bar := HBoxContainer.new()
-		bar.name = "TouchBar"
-		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(_touch.left)
-		var gap := Control.new()
-		gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bar.add_child(gap)
-		bar.add_child(_touch.right)
-		_single_page.add_child(bar)
-		_single_bar = bar
-		_single_page.add_child(_touch.zones)           # D-282: the flipper areas, under the buttons
+		_single_page.add_child(_touch.pad)   # D-840: the virtual gamepad
 		_single_page.add_child(_touch.toggle)
-		_single_page.add_child(_touch.exit_button)     # D-281: EXIT, top left
-		_single_page.add_child(_touch.launch_button)   # D-282: LAUNCH, right edge
 	_place_single(win)
 
 
@@ -901,6 +888,8 @@ func _place_single(win: Vector2) -> void:
 	var bg_shown := is_instance_valid(_single_bgv) and _single_bgv.visible
 	backglass.render_target_update_mode = SubViewport.UPDATE_ALWAYS if bg_shown else SubViewport.UPDATE_DISABLED
 	var bar := _single_bar
+	if is_instance_valid(_touch) and _touch.overlay:
+		_touch.fit(win)   # D-840: the pad fills the page and lays itself out
 	if is_instance_valid(bar) and is_instance_valid(_touch):
 		_touch.fit(win)
 		var bh := win.y * (0.42 if win.y > win.x else 0.6)

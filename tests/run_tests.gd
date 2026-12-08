@@ -18,6 +18,7 @@ func _initialize() -> void:
 	test_cli()
 	test_config_coerce()
 	test_bindings()
+	test_touch_pad()
 	test_score_table()
 	test_synth()
 	test_dot_font()
@@ -129,6 +130,58 @@ func test_bindings() -> void:
 	weak.axis = 4
 	weak.axis_value = 0.2
 	check(Bindings.from_event(weak) == "", "small axis movement ignored")
+
+
+## D-840: the touch overlay's virtual gamepad: the sliding stick and the buttons.
+func test_touch_pad() -> void:
+	var ci := root.get_node_or_null("CabinetInput")
+	if ci == null:
+		return
+	var pad: Control = load("res://core/ui/touch_pad.gd").new()
+	pad.size = Vector2(1170, 540)
+	pad._place()
+	var got := {}
+	pad.changed.connect(func(a, on): got[a] = on)
+	var touch := func(i: int, p: Vector2, down: bool):
+		var t := InputEventScreenTouch.new()
+		t.index = i
+		t.position = p
+		t.pressed = down
+		pad.handle(t)
+	var drag := func(i: int, p: Vector2):
+		var d := InputEventScreenDrag.new()
+		d.index = i
+		d.position = p
+		pad.handle(d)
+	var r: float = pad._r
+	var at := Vector2(200, 400)
+	touch.call(0, at, true)
+	check(ci.touch_stick == Vector2.ZERO, "touch pad: the stick starts under the finger, centred")
+	drag.call(0, at + Vector2(r * 0.5, 0))
+	check(ci.touch_stick.x > 0.3 and ci.touch_stick.x < 0.6 and absf(ci.touch_stick.y) < 0.01, "touch pad: half a throw is part of the axis")
+	check(got.get(&"flip_r", false) == false, "touch pad: under half way no RIGHT")
+	drag.call(0, at + Vector2(r * 3.0, -r * 0.2))
+	check(ci.touch_stick.x > 0.95 and got.get(&"flip_r", false), "touch pad: a full push is RIGHT")
+	check(ci.steer_axis() > 0.95, "touch pad: the stick steers like a pad's")
+	check(pad._base.x > at.x + r, "touch pad: sliding past the rim drags the base along")
+	drag.call(0, pad._base + Vector2(0, -r))
+	check(got.get(&"up", false) and not got.get(&"flip_r", true) and ci.lift_axis() < -0.95, "touch pad: up, and RIGHT let go")
+	touch.call(0, Vector2.ZERO, false)
+	check(ci.touch_stick == Vector2.ZERO and not got.get(&"up", true), "touch pad: let go, everything is released")
+	touch.call(1, pad._btn[&"launch"].c, true)
+	check(got.get(&"launch", false), "touch pad: A is LAUNCH")
+	drag.call(1, pad._btn[&"back"].c)
+	check(not got.get(&"launch", true) and got.get(&"back", false), "touch pad: sliding from A to B")
+	touch.call(1, Vector2.ZERO, false)
+	touch.call(2, (pad._btn[&"exit"].rect as Rect2).get_center(), true)
+	touch.call(3, (pad._btn[&"start"].rect as Rect2).get_center(), true)
+	check(got.get(&"exit", false) and got.get(&"start", false) and not got.get(&"back", true), "touch pad: BACK is EXIT, START is START")
+	pad.reset()
+	check(not got.get(&"exit", true) and not got.get(&"start", true), "touch pad: reset lets go")
+	var e: Rect2 = pad._btn[&"exit"].rect
+	var st: Rect2 = pad._btn[&"start"].rect
+	check(e.end.x < 585.0 and st.position.x > 585.0 and not e.intersects(st), "touch pad: BACK and START either side of the middle")
+	pad.free()
 
 
 func test_score_table() -> void:
