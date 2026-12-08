@@ -15,14 +15,22 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 GODOT="${GODOT_BIN:-/c/Users/Phoenixfox/Dev/Godot/Godot_v4.7.2-stable_win64_console.exe}"
 OVERRIDE="$ROOT/override.cfg"
-# Always starts off the desktop, so nothing ever flashes on the main monitor.
+# D-859: the windows start on the monitor that is not the main one (its top
+# left corner, in Windows' scaled pixels), so nothing flashes on the main one.
+# Godot clamps a place off the desktop onto the main monitor's top left, so
+# -32000 (D-355) is kept only where there is no other monitor.
+START="-32000, -32000"
+if [ "${PINGAMES_DEV_HIDDEN:-0}" != "1" ] && command -v powershell.exe >/dev/null 2>&1; then
+	OTHER="$(powershell.exe -NoProfile -Command "Add-Type -AssemblyName System.Windows.Forms; \$s = [System.Windows.Forms.Screen]::AllScreens | Where-Object { -not \$_.Primary } | Select-Object -First 1; if (\$s) { '{0}, {1}' -f (\$s.WorkingArea.X + 20), (\$s.WorkingArea.Y + 40) }" 2>/dev/null | tr -d '\r')"
+	[ -n "$OTHER" ] && START="$OTHER"
+fi
 printf '; written by scripts/dev_run.sh for one test run (D-759)
 [display]
 
 window/size/no_focus=true
 window/size/initial_position_type=0
-window/size/initial_position=Vector2i(-32000, -32000)
-' > "$OVERRIDE"
+window/size/initial_position=Vector2i(%s)
+' "$START" > "$OVERRIDE"
 MON="${PINGAMES_DEV_MONITOR:-other}"
 if [ "${PINGAMES_DEV_HIDDEN:-0}" = "1" ]; then
 	OFF="--dev-offscreen"

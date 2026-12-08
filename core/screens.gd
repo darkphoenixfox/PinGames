@@ -83,12 +83,30 @@ func setup(layout_name: String) -> void:
 				push_warning("Screens: unknown layout '%s', using windowed" % layout_name)
 				current_layout = "windowed"
 			_setup_windowed()
+	if Config.cli.has("dev-screen") or Config.cli.has("dev-offscreen"):
+		_dev_place.call_deferred()
+	print("Screens: layout '%s' ready" % current_layout)
+
+
+## D-859: dev runs place their windows now, and again a few frames on: the
+## main window is only shown after the first frame, and Windows ignored a move
+## made before that (it stayed on the main monitor's top left corner).
+func _dev_place() -> void:
+	_dev_place_once()
+	for i in 3:
+		await get_tree().process_frame
+	for w in _all_windows():
+		var at := w.position
+		w.position = at + Vector2i(1, 0)   # (a new value, so the move is really made)
+		w.position = at
+
+
+func _dev_place_once() -> void:
 	if Config.cli.has("dev-screen"):
 		var want := str(Config.cli["dev-screen"])
-		_move_to_screen.call_deferred(int(want) if want.is_valid_int() else -1)
-	elif Config.cli.has("dev-offscreen"):
-		_move_offscreen.call_deferred()
-	print("Screens: layout '%s' ready" % current_layout)
+		_move_to_screen(int(want) if want.is_valid_int() else -1)
+	else:
+		_move_offscreen()
 
 
 ## Dev test runs (D-355): every window goes far off the desktop, so a test never
@@ -116,12 +134,32 @@ func _move_to_screen(n: int) -> void:
 	for w in _all_windows():
 		# (The windows start off the desktop, so their place is taken from the
 		# main monitor's corner.)
-		var from := DisplayServer.screen_get_position(main)
+		var from := DisplayServer.screen_get_position(_layout_monitor())   # (D-859: where it was laid out)
 		var at := area.position + Vector2i(posmod(w.position.x - from.x, 4000), posmod(w.position.y - from.y, 4000))
 		# Its title bar stays on that monitor, whatever its size.
 		at.x = clampi(at.x, area.position.x, maxi(area.position.x, area.end.x - 200))
 		at.y = clampi(at.y, area.position.y + 30, maxi(area.position.y + 30, area.end.y - 100))
 		w.position = at
+
+
+## The monitor the windows are laid out on: the setting's, or (D-859) in a
+## dev run the one --dev-screen names (other: the first that isn't the main
+## one), so they are never laid out on the main monitor first.
+func _layout_monitor() -> int:
+	var mon := _clamp_monitor(int(Config.get_value("display", "windowed_monitor")))
+	if not Config.cli.has("dev-screen"):
+		return mon
+	var main := DisplayServer.get_primary_screen()
+	var want := str(Config.cli["dev-screen"])
+	var n := int(want) if want.is_valid_int() else -1
+	if n < 0:
+		for i in DisplayServer.get_screen_count():
+			if i != main:
+				n = i
+				break
+	if n < 0 or n >= DisplayServer.get_screen_count() or n == main:
+		return mon
+	return n
 
 
 func _all_windows() -> Array[Window]:
@@ -137,7 +175,7 @@ func _all_windows() -> Array[Window]:
 
 # --- windowed: 3 separate windows side by side on one monitor -----------------
 func _setup_windowed() -> void:
-	var mon := _clamp_monitor(int(Config.get_value("display", "windowed_monitor")))
+	var mon := _layout_monitor()
 	var area := DisplayServer.screen_get_usable_rect(mon)
 	var h := area.size.y - TITLE_BAR - 8
 	# TABLE: portrait 9:16 at full height.
@@ -282,7 +320,7 @@ func _setup_web() -> void:
 	var root := get_window()
 	if not OS.has_feature("web") and not OS.has_feature("android"):   # desktop preview (--web-preview)
 		root.mode = Window.MODE_WINDOWED
-		var mon := _clamp_monitor(int(Config.get_value("display", "windowed_monitor")))
+		var mon := _layout_monitor()
 		var area := DisplayServer.screen_get_usable_rect(mon)
 		var want := Vector2i(1280, 720)
 		if Config.cli.has("web-portrait"):
@@ -402,6 +440,7 @@ var _single_portrait := -1
 var _single_touch_on := false
 var _single_table: Control
 var _single_dmd: Control
+var _single_dmd_on := true   # D-858: what show_single_dmd last asked for (it may come before the DMD is built)
 var _single_bar: Control
 ## D-254: a game that can draw at any shape (Turbo Run) asks for a flexible
 ## TABLE: in the single layout it then takes the exact shape of its area
@@ -610,10 +649,16 @@ class MirrorFrame extends Control:
 
 
 ## D-291: hides the single screen's DMD box (a 2-player game shows its own).
+## D-858: the TABLE then takes the room it left (the game picker hides it).
 func show_single_dmd(on: bool) -> void:
+	_single_dmd_on = on
 	if is_instance_valid(_single_dmd):
+		if _single_dmd.visible == on:
+			return
 		_single_dmd.visible = on
 	_place_mirror()   # D-314
+	if current_layout == "single" and is_instance_valid(_single_page):
+		_place_single(Vector2(get_window().size))
 
 
 func want_dmd_above(on: bool) -> void:
@@ -632,6 +677,8 @@ func want_portrait_table(on: bool) -> void:
 func dmd_cover() -> float:
 	if current_layout != "single" or not table_flex or dmd_above or side_panels:
 		return 0.0
+	if is_instance_valid(_single_dmd) and not _single_dmd.visible:
+		return 0.0   # D-858: hidden (the game picker)
 	var b := Vector2(table_base())
 	if b.y >= b.x:
 		return 0.0   # portrait: the DMD sits above the TABLE
@@ -650,7 +697,7 @@ func _setup_single() -> void:
 	if not OS.has_feature("android") and not OS.has_feature("web"):   # the page owns the canvas (D-270)
 		root.mode = Window.MODE_WINDOWED
 		root.title = "VPin Games"
-		var mon := _clamp_monitor(int(Config.get_value("display", "windowed_monitor")))
+		var mon := _layout_monitor()
 		var area := DisplayServer.screen_get_usable_rect(mon)
 		var want := Vector2i(1280, 720)
 		if Config.cli.has("single-portrait"):
@@ -661,6 +708,9 @@ func _setup_single() -> void:
 				want = Vector2i(int(wh[0]), int(wh[1]))
 		root.size = Vector2i(mini(want.x, area.size.x - 40), mini(want.y, area.size.y - 80))
 		root.position = area.position + (area.size - root.size) / 2
+		if Config.cli.has("single-size"):   # D-859: a dev size is kept whole, from the monitor's top left
+			root.size = want
+			root.position = area.position + Vector2i(0, 30)
 		_recall(root, "single@%d" % mon)   # D-383
 	_single_page = Control.new()
 	_single_page.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -735,6 +785,7 @@ func _single_layout() -> void:
 	d.name = "Dmd"
 	_single_page.add_child(d)
 	_single_dmd = d
+	d.visible = _single_dmd_on
 	if touch:
 		_touch = TouchControls.new()
 		_touch.table_view = t
@@ -799,8 +850,9 @@ func _place_single(win: Vector2) -> void:
 	panels_x = 1.0
 	right_panel = Rect2()
 	var ratio := float(Dmd.size.x) / Dmd.size.y
+	var shown := d.visible   # D-858: a hidden DMD leaves no room taken
 	if win.y > win.x:
-		var dh := win.x / ratio
+		var dh := win.x / ratio if shown else 0.0
 		d.position = Vector2.ZERO
 		d.size = Vector2(win.x, dh)
 		t.position = Vector2(0, dh)
@@ -888,6 +940,8 @@ func _place_single(win: Vector2) -> void:
 			t.position = Vector2.ZERO
 			t.size = win
 		else:
+			if not shown:
+				dh = 0.0
 			t.position = Vector2(0, dh)
 			t.size = Vector2(win.x, win.y - dh)
 	_shape_table(t.size)
@@ -914,7 +968,7 @@ func _setup_vr() -> void:
 		return
 	root.mode = Window.MODE_WINDOWED
 	root.title = "VPin Games - VR"
-	var mon := _clamp_monitor(int(Config.get_value("display", "windowed_monitor")))
+	var mon := _layout_monitor()
 	var area := DisplayServer.screen_get_usable_rect(mon)
 	root.size = Vector2i(mini(1280, area.size.x - 40), mini(720, area.size.y - 80))
 	root.position = area.position + (area.size - root.size) / 2

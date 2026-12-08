@@ -270,6 +270,8 @@ var _attract_step := -1
 var _attract_left := 0.0
 var _select_ui: Control
 var _select_rows: Array = []
+var _select_lines: Array = []   # D-857: each row's small line, for a two-column list
+var _select_line: Label        # ... where the picked one's shows
 var _select_index := 1
 var _select_from := false     # D-707: its third page: from the stage's start, or straight to its boss
 var _picked_stage := 1
@@ -497,6 +499,13 @@ func start(_players: int) -> void:
 			_move_hangar(1)
 	elif Config.cli.has("ss-skip-intro"):   # dev: straight into play
 		_begin_play()
+	elif Config.cli.has("ss-stage-menu"):   # dev (D-857): the stage list, the saved difficulty taken
+		_enter_attract()
+		_enter_select()
+		if _select_players:
+			_select_players = false
+			_select_difficulty()
+		_confirm_select()
 	else:
 		_enter_attract()
 
@@ -975,6 +984,8 @@ func _dev_hooks() -> void:
 	if (cli.has("ss-boss") or _from_boss) and not has_meta("dev_boss"):
 		set_meta("dev_boss", true)
 		_from_boss = false
+		if cli.has("ss-rush-at"):   # D-861 (dev): the boss rush from its Nth boss (1 the ship)
+			sim.rush_i = clampi(int(str(cli["ss-rush-at"])) - 1, 0, Sim.BOSSES.size() - 1)
 		sim.debug_boss()
 		_handle_events()
 	if cli.has("ss-attack") and not sim.boss.is_empty() and not has_meta("dev_attack"):   # D-740: --ss-attack=N: only that boss attack
@@ -1160,11 +1171,12 @@ func _handle_events() -> void:
 				_bomb_crater(e[1])   # D-672
 			"boss_charge":   # D-609
 				_beam_sound = _sfx("ss_boss_charge")
-				if not sim.boss.is_empty():
-					_scene("beam", [tr("SS_DMD_BEAM"), str(sim.boss.kind)])
+				var bb: Dictionary = sim.beam_boss()   # D-857: the one charging
+				if not bb.is_empty():
+					_scene("beam", [tr("SS_DMD_BEAM"), str(bb.kind)])
 				# D-636: the director's sound is as long as the charge; a faster charge plays it faster.
-				if _beam_sound != null and not sim.boss.is_empty():
-					_beam_sound.pitch_scale = clampf(1.48 / maxf(0.5, float(sim.boss.beam_t)), 1.0, 1.6)
+				if _beam_sound != null and not bb.is_empty():
+					_beam_sound.pitch_scale = clampf(1.48 / maxf(0.5, float(bb.beam_t)), 1.0, 1.6)
 			"boss_beam":
 				_beam_sound = _sfx("ss_beam")
 				_shake = maxf(_shake, 0.4)
@@ -1217,8 +1229,15 @@ func _handle_events() -> void:
 				_go_terrain(sim.boss_scenery(), 20.0)
 				_sfx("ss_warning")
 				_sfx("ss_voice_warning")   # D-711: and the director's voice, three times
-				_say(tr("SS_WARNING"), tr(BOSS_NAMES.get(e[1], "SS_WARNING")), 3.0, true)
-				_scene("warning", [tr("SS_WARNING"), tr(BOSS_NAMES.get(e[1], "SS_WARNING")), str(e[1])])
+				var who := tr(BOSS_NAMES.get(e[1], "SS_WARNING"))
+				if str(e[2]) != "":   # D-857: two at once
+					who = tr("SS_BOSS_PAIR") % [who, tr(BOSS_NAMES.get(e[2], "SS_WARNING"))]
+				_say(tr("SS_WARNING"), who, 3.0, true)
+				_scene("warning", [tr("SS_WARNING"), who, str(e[1])])
+			"terrain":   # D-857: a mixed stage's second land, from just beyond the top of the screen
+				_go_terrain(str(e[1]), MIX_EDGE_AHEAD)
+			"boss_down":   # D-857: the first of two (its explosion is its enemy_dead's)
+				_shake = maxf(_shake, 0.7)
 			"boss_dead":
 				Audio.stop_music(3.0)   # D-573: the song fades out; the jingle waits for the landing
 				_boom(true)
@@ -1280,12 +1299,13 @@ func _scene(scene: String, args: Array = []) -> void:
 
 
 ## The land the jet takes off from: the one the last stage's boss was fought over.
+## (D-857: its scenery's name, which the DMD's pictures know; the boss's arena was given.)
 func _prev_land() -> String:
-	return str(Sim.BOSSES[posmod(sim.stage - 2, Sim.BOSSES.size())].arena) if sim.stage > 1 else "ocean"
+	return sim.boss_scenery(sim.stage - 1) if sim.stage > 1 else "ocean"
 
 
 func _land() -> String:
-	return str(sim.stage_def().scenery)
+	return sim.land   # D-857: a mixed stage's second land once it has come in
 
 
 ## The scenery changes to `terrain`, `ahead` world units up the route (D-552).
@@ -1312,8 +1332,8 @@ func _on_stage_start() -> void:
 		_free_pickup_node(id)
 	if _phase == "play":
 		_sfx("ss_takeoff")
-		_say(tr("SS_STAGE") % sim.stage, tr(SCENERY_NAMES.get(terrain, "SS_SCENERY_OCEAN")), 2.6)
-		_scene("takeoff", [tr("SS_STAGE") % sim.stage, tr(SCENERY_NAMES.get(terrain, "SS_SCENERY_OCEAN")),
+		_say(tr("SS_STAGE") % sim.stage, _stage_scenery(sim.stage_index()), 2.6)
+		_scene("takeoff", [tr("SS_STAGE") % sim.stage, _stage_scenery(sim.stage_index()),
 			sim.zone == "carrier", _prev_land()])
 	if is_instance_valid(_stage_label):
 		_stage_label.text = tr("SS_STAGE") % sim.stage
@@ -2392,6 +2412,7 @@ var _beam_sparks: CPUParticles3D   # D-757: sparks bursting from the muzzle whil
 var _beam_sparks_tint := Color.BLACK
 var _fine_tint := Color.BLACK
 const BEAM_STAGE6 := Color(0.15, 0.45, 1.0)   # D-758: the hovercraft's laser (D-760: blue, like the robot's and the wing's; it was cyan)
+const MIX_EDGE_AHEAD := 20.0   # D-857: world units up the route a mixed stage's second land starts, when it is called
 const BEAM_REACH := 30.0 # D-751: how long a beam at an angle is drawn (past any edge)
 var _beam_sound: AudioStreamPlayer
 var _flash: ColorRect      # D-609: the bomb's flash, over the whole TABLE
@@ -2399,7 +2420,7 @@ var _flash_a := 0.0
 
 
 func _animate_beam(_delta: float) -> void:
-	var b: Dictionary = sim.boss
+	var b: Dictionary = sim.beam_boss()   # D-857: one beam at a time, of either boss
 	var mode := 0 if b.is_empty() else int(b.get("beam", 0))
 	if mode == 0:
 		if is_instance_valid(_beam_node) and _beam_node.visible:
@@ -4697,7 +4718,7 @@ class Hud extends Control:
 	var spare := 0              # D-590: jets in reserve
 	var rolls := 0              # D-644, D-661: the barrel rolls in hand
 	var roll_max := 1
-	var boss := -1.0
+	var bosses: Array = []      # D-857: each boss's health (0 to 1), left first
 	var top := 0.0              # D-722: what the DMD covers at the top (single screen), in px
 	var field_w := 1080.0
 	var shown := false
@@ -4804,9 +4825,13 @@ class Hud extends Control:
 			_draw_pilot(i, fw, h)
 		if fw < 1090.0:   # D-729: the whole field is on screen: no radar
 			_draw_radar()
-		if boss >= 0.0:
-			_bar(Rect2(fw * 0.5 - 432.0, 54.0 + top, 864.0, 38.0), boss,
-				Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(boss, 0.0, 1.0)))
+		# D-857: two bosses, two bars side by side, each over its own half.
+		var n := bosses.size()
+		for i in n:
+			var w := 864.0 if n == 1 else 420.0
+			var bx := fw * 0.5 - 432.0 + (444.0 * i if n > 1 else 0.0)
+			var life := float(bosses[i])
+			_bar(Rect2(bx, 54.0 + top, w, 38.0), life, Color(1.0, 0.06, 0.06).lerp(Color(1.0, 0.85, 0.2), clampf(life, 0.0, 1.0)))
 
 
 	func _zoom(fw: float) -> float:
@@ -5120,7 +5145,10 @@ func _refresh_status(delta: float) -> void:
 			"roll_max": sim.roll_max(), "weapon": q.weapon, "weapon_t": q.weapon_t, "out": q.out,
 			"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
-	_hud.boss = float(sim.boss.hp) / float(sim.boss.max_hp) if not sim.boss.is_empty() else -1.0
+	_hud.bosses.clear()   # D-857: a bar for each boss of the fight, left first (an empty one once it is down)
+	if not sim.boss.is_empty():
+		for bd in sim.duo:
+			_hud.bosses.append(maxf(0.0, float(bd.hp)) / float(bd.max_hp))
 	_hud.dmd_mid = Screens.dmd_low_mid()
 	_hud.view_x = sim.view_x
 	_hud.player_x = sim.player_x
@@ -5300,7 +5328,10 @@ func _select_difficulty() -> void:
 
 
 ## The menu's rows: [big name, small line under it].
-func _build_select(rows: Array) -> void:
+## D-857: `cols` 2 for a long list (the sixteen stages): the first half down
+## the left, the rest down the right, only their names; the small line of the
+## one picked shows once, under them. The choice still steps through in order.
+func _build_select(rows: Array, cols: int = 1) -> void:
 	if is_instance_valid(_select_ui):
 		_select_ui.queue_free()
 	# A dark backdrop over the whole TABLE, so the choices read over any scenery (as D-368).
@@ -5310,20 +5341,58 @@ func _build_select(rows: Array) -> void:
 	var col := UI.vstack(70)
 	_select_ui.add_child(col)
 	_select_rows.clear()
+	_select_lines.clear()
+	_select_line = null
 	for r in rows:
 		var row := VBoxContainer.new()
 		row.add_theme_constant_override("separation", 10)
 		row.add_child(UI.styled_label(r[0], MSG_FONT, 3))
-		row.add_child(UI.label(r[1], 36, UI.WHITE))
-		col.add_child(row)
+		if cols == 1:
+			row.add_child(UI.label(r[1], 36, UI.WHITE))
 		_select_rows.append(row)
+		_select_lines.append(r[1])
+	if cols == 1:
+		for row in _select_rows:
+			col.add_child(row)
+	else:
+		var grid := GridContainer.new()
+		grid.columns = cols
+		grid.add_theme_constant_override("h_separation", 64)
+		grid.add_theme_constant_override("v_separation", 34)
+		var per := ceili(float(_select_rows.size()) / cols)
+		for r in per:
+			for c in cols:
+				var i := c * per + r
+				grid.add_child(_select_rows[i] if i < _select_rows.size() else Control.new())
+		var mid := CenterContainer.new()
+		mid.add_child(grid)
+		col.add_child(mid)
+		_select_line = UI.label("", 36, UI.WHITE)
+		col.add_child(_select_line)
 	col.add_child(UI.label(tr("SS_SELECT_HINT"), 36, UI.CYAN))
 	_ui.add_child(_select_ui)
 	_refresh_select()
 
 
+## Stage i's land (0 the first); D-857: a mixed stage's two.
 func _stage_scenery(i: int) -> String:
-	return tr(SCENERY_NAMES.get(str(Sim.STAGES[i].scenery), "SS_SCENERY_OCEAN"))
+	var d: Dictionary = Sim.def_of(i)
+	if d.get("rush", false):
+		return tr("SS_BOSS_RUSH")   # D-861
+	var first := tr(SCENERY_NAMES.get(str(d.scenery), "SS_SCENERY_OCEAN"))
+	if d.has("scenery2"):
+		return tr("SS_SCENERY_MIX") % [first, tr(SCENERY_NAMES.get(str(d.scenery2), "SS_SCENERY_OCEAN"))]
+	return first
+
+
+## Stage i's boss, or (D-857) its two.
+func _stage_bosses(i: int) -> String:
+	if Sim.def_of(i).get("rush", false):
+		return tr("SS_BOSS_RUSH")   # D-861
+	var names: Array = []
+	for b in Sim.boss_defs_of(i):
+		names.append(tr(BOSS_NAMES[str(b.kind)]))
+	return names[0] if names.size() == 1 else tr("SS_BOSS_PAIR") % names
 
 
 func _move_select(step: int) -> void:
@@ -5338,6 +5407,8 @@ func _move_select(step: int) -> void:
 
 
 func _refresh_select() -> void:
+	if is_instance_valid(_select_line) and _select_index < _select_lines.size():   # D-857
+		_select_line.text = str(_select_lines[_select_index])
 	for i in _select_rows.size():
 		# The choice shows by brightness only: nothing moves (pillar 6).
 		(_select_rows[i] as Control).modulate = Color.WHITE if i == _select_index else Color(0.45, 0.45, 0.5, 0.55)
@@ -5377,9 +5448,9 @@ func _confirm_select() -> void:
 			_phase_t = 0.0
 			_sfx("ss_confirm")   # D-633
 			var rows: Array = []
-			for i in Sim.STAGES.size():
+			for i in Sim.stage_count():
 				rows.append([tr("SS_STAGE") % (i + 1), _stage_scenery(i)])
-			_build_select(rows)
+			_build_select(rows, 2 if rows.size() > 8 else 1)   # D-857: sixteen: two columns
 			return
 	elif not _select_from:
 		# D-707: then where in it: from its start, or straight to its boss.
@@ -5388,9 +5459,8 @@ func _confirm_select() -> void:
 		_select_index = 0
 		_phase_t = 0.0
 		_sfx("ss_confirm")
-		var boss_kind := str(Sim.BOSSES[(_picked_stage - 1) % Sim.BOSSES.size()].kind)
 		_build_select([[tr("SS_FROM_START"), tr("SS_STAGE") % _picked_stage + " - " + _stage_scenery(_picked_stage - 1)],
-			[tr("SS_FROM_BOSS"), tr(BOSS_NAMES[boss_kind])]])
+			[tr("SS_FROM_BOSS"), _stage_bosses(_picked_stage - 1)]])
 		return
 	else:
 		stage = _picked_stage

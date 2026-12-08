@@ -7072,3 +7072,57 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Bullets:** every enemy bullet's body (balls and shells, in every stage) is light blue and red in turn, five times a second; the heart still flashes white and yellow (D-789). Shells were light and dark blue (D-693), balls plain blue. The player's thrown-back ones are as before.
 - **Not checked on Android:** the land shader grew a little (D-842's Adreno fault was about its size); the director tests on the phone.
 - **Status:** Accepted
+
+## D-857: Redline Zero: stages 8 to 16: two lands each, two bosses at once
+- **Date:** 2026-12-08
+- **Decision (director):** stages 8 to 16. Each one combines two of the environments of stages 1 to 7, ends with two bosses that spawn together and never clip or cross paths, each with its own life bar, and the difficulty keeps rising after stage 7.
+- **Lands and bosses (Claude's proposal, for the director to change):** `Sim.MIXES`. 8 Open Sea / Desert Coast: Desert Crawler + Storm Gunship. 9 Jungle River / Open Sea: Battleship + Flying Wing. 10 Deep Forest / Fallen City: Iron Sentinel + Storm Gunship. 11 Frozen Peaks / Metropolis: Sky Citadel + Iron Sentinel. 12 Desert Coast / Jungle River: Hover Fortress + Flying Wing. 13 Fallen City / Open Sea: Battleship + Sky Citadel. 14 Metropolis / Frozen Peaks: Desert Crawler + Hover Fortress. 15 Frozen Peaks / Deep Forest: Storm Gunship + Hover Fortress. 16 Desert Coast / Metropolis: Sky Citadel + Flying Wing. Every land is used two or three times, every boss two or three times, and no pair repeats. The battleship only fights at sea, beside a boss in the air.
+- **Scripts:** a mixed stage plays the first half of its first land's script (as played: with its extra waves and its replayed stretch, D-675, D-772), then a `terrain` wave brings in the second land, then the second half of that land's script, moved up to follow on. The view puts the new land's edge 20 world units ahead (the boss arena's mechanism, D-552), so each land's own units stay on it: the second land's ground units wait 4.5 s and its air waves 1.5 s. A big plane under 9 s after the last one is left out (D-658). "Speed" waves are scaled to the stage's speed. A stage is about 100 to 120 s, like stages 4 to 7.
+- **Two bosses:** they come in side by side, their edges 1.2 apart, centred so the pair fits the field, and sway together on one clock (their sway is cut so both stay inside the field), so they never meet. The gunship's side-slips stay on its own side, never closer than 0.6. Each has 700 plus half its own hit points, times 1.0 (stage 8) up to 1.8 (stage 16), and fires 0.75 as often while its partner lives. Only one beam at a time: a boss whose turn for the beam comes while the other's is on goes on to its next attack. When one goes down the other fights on alone at its full rate; the stage is won when both are down. WARNING names both ("DESERT CRAWLER + STORM GUNSHIP").
+- **Harder:** each stage from 8 to 16 flies faster (2.75 to 3.15; stage 7: 2.7), its enemies are tougher (2.2 to 3.0; 2.1) and fire more (1.5 to 1.82; 1.45). The shortest gap between the flights from the sides comes down from 3.5 s to 2.5 s. Bullet speed (2 % a stage, D-721) and the gold elite kind (D-681) already rise with every stage. After stage 16 the game goes round again from stage 1 (it went round after stage 7).
+- **View:** two life bars side by side at the top, each over its boss's half, left for the left one. The stage select lists the 16 stages in two columns of names; the picked one's lands show under them ("OPEN SEA / DESERT COAST"). FROM BOSS names both bosses. The DMD's take-off picture now shows the land the last stage ended on (it was given the boss's arena: sea, land or air).
+- **Dev:** `--ss-stage-menu` opens the stage list straight away.
+- **Not play-tested:** the numbers are a first guess.
+- **Status:** Accepted (for the director to play)
+
+## D-858: no DMD on the game picker on one screen
+- **Date:** 2026-12-08
+- **Decision (director):** remove the DMD from the game selection menu in single-screen mode.
+- **Change:** the picker hides the single screen's DMD box (`Screens.show_single_dmd(false)`) and the TABLE takes its room: in a portrait window it fills the whole window, and in a landscape one the picker's column no longer starts below the DMD (`dmd_cover()` is 0 while it is hidden). Every change of screen (`shell/main.gd: switch_to`) puts the DMD back before the new screen starts, so games, attract and the operator menu keep theirs. The request is remembered when the DMD box isn't built yet (the picker is the first screen). The picker's DMD text is still written (other layouts show it); the quit question has its own overlay on the TABLE.
+- **Status:** Accepted
+
+## D-859: test windows on the second monitor from the start, never on the main one
+- **Date:** 2026-12-08
+- **Report (director):** test windows showed over their work on the main screen.
+- **Cause:** Godot 4.7 clamps a window position off the desktop onto the main monitor's top left corner, so D-355's start at -32000 put every test window there. The move to the other monitor (D-393) was made before the main window was shown, and Windows ignored it, so the TABLE window stayed on the main monitor for the whole run; the DMD and BACKGLASS windows were laid out on monitor 1 (the main one in Godot's numbering) and showed there for about a second before they moved.
+- **Change:** `scripts/dev_run.sh` starts the windows at the top left of the monitor that isn't the main one (asked of Windows through PowerShell; -32000 only without one). In a dev run the layouts are worked out on the `--dev-screen` monitor (`Screens._layout_monitor()`), and the windows are placed again 3 frames in. A `--single-size` is kept whole (not cut to the smaller monitor), from that monitor's top left: the main monitor is above it, so it hangs off the bottom and right instead. Checked by watching the windows' places from Windows for single 16:9, 32:9, portrait and windowed: none on the main monitor at any moment.
+- **Not fixed:** `PINGAMES_DEV_HIDDEN=1` can't hide them any more (Godot's clamp); with one monitor test windows land on it.
+- **Status:** Accepted
+
+## D-860: Redline Zero: each pair of bosses is one flying and one on the ground
+- **Date:** 2026-12-08
+- **Decision (director):** a flying boss can fly over a boss on the ground, so every pair is one of each.
+- **Change (`Sim.MIXES`):** two of D-857's pairs were both on the ground or both in the air: stage 14 (Metropolis / Frozen Peaks) is now Desert Crawler + Flying Wing (was + Hover Fortress), stage 16 (Desert Coast / Metropolis) Sky Citadel + Hover Fortress (was + Flying Wing). The other seven already were. Each flying boss (gunship, wing, citadel) now ends three stages; the ground and sea ones two or three. They still keep side by side (D-857).
+- **Test:** every mixed stage's pair is one in the air and one not.
+- **Status:** Accepted
+
+## D-861: Redline Zero: the last stage is a boss rush
+- **Date:** 2026-12-08
+- **Decision (director):** make the last stage a boss rush: start at sea with the ship, then every other boss in the order of the early stages.
+- **Change:** stage 16 (`MIXES`' last, `"rush"`; supersedes its D-857 / D-860 lands and pair) has no waves: 3 s after take-off the battleship comes, and each boss shot down brings the next of stages 1 to 7, alone, 4.5 s later (`RUSH_FIRST`, `RUSH_GAP`): battleship, Desert Crawler, Flying Wing, Storm Gunship, Iron Sentinel, Hover Fortress, Sky Citadel. As each goes down the bullets go and the next one's land rolls in (sea, desert, jungle, forest, city, snow, metropolis; the `terrain` event, D-857), so each fights over its own. No flights from the sides. Each has its own hit points (as in its own stage, and half as many again each time round) and drops its P capsules; the stage's speed, toughness and fire rate are D-857's for stage 16. STAGE CLEAR and the landing (on the metropolis's strip) come after the Citadel. The stage list and FROM BOSS call it BOSS RUSH.
+- **Dev:** `--ss-boss --ss-rush-at=N` starts the rush at its Nth boss.
+- **Test:** the rush is played through: the seven in order, each over its own land, nothing else, then the stage is won.
+- **Status:** Accepted (for the director to play)
+
+## D-862: Redline Zero: a jet lost gives back every barrel roll
+- **Date:** 2026-12-08
+- **Decision (director):** when a player dies, give them back all their barrel roll stocks.
+- **Change:** losing a jet fills the rolls to the difficulty's most (`roll_max`: 1 / 2 / 3, D-661); a continue does too (it gave back one).
+- **Status:** Accepted
+
+## D-863: Redline Zero: the boss rush starts with a power-up pack for each player
+- **Date:** 2026-12-08
+- **Decision (director):** when stage 16 starts, give 2 gun power-ups, 1 missiles and 1 drones for each player playing at that moment; with two players, one pack on each side of the screen so they can split them.
+- **Change:** as play starts after the take-off of the boss rush (`_rush_packs`), a pack of P, H, P, K (`RUSH_PACK`) comes down from the top for each player still in the game (not out of jets). One pack: down the middle of the view. Two: one down each half, 0.55 of the view's half width out from its middle (`RUSH_PACK_SIDE`). They fall straight (not drifting side to side like other power-ups) and circle at the bottom on their own side (D-615), so they stay on their half. In a pack the four are staggered, two a little left and two a little right.
+- **Test:** one player gets 4, two get 8 (each 2 P, H, K), and each pack stays on its own half.
+- **Status:** Accepted

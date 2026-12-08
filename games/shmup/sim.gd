@@ -100,6 +100,7 @@ const LANDING_TIME := 6.0
 const LANDED_TIME := 5.0
 const LAND_LOCK := 0.8             # D-609: of the approach; from there the jet is committed, no more steering
 const FLANK_TO_Y := -1.5           # D-612: the flights from the sides fly to the field's middle, here, first
+const FLANK_FLOOR_STEP := 0.125    # D-857: s off the shortest gap between them for each stage after the seventh
 const FLANK_EVERY := 6.5           # D-609: s between flights that come in from the sides (less each stage)
 const BEAM_CHARGE := 1.5           # D-609: s a boss's beam charges (seen coming)
 const BEAM_TIME := 1.3             # s it then burns
@@ -405,6 +406,47 @@ const STAGES := [
 		[64.5, "bomber", 0.0, {}], [69.0, "v", 1.0, {}], [71.0, "swoop", 1.0, {}], [76.0, "boss", 0.0, {}]]},
 ]
 
+## D-857: stages 8 to 16. Each flies over two of the first seven lands
+## ("lands": indices into STAGES): the first half of the first one's script as
+## it is played, then the second half of the other's, its land coming in
+## between (a "terrain" wave). It ends with two bosses at once ("bosses":
+## indices into BOSSES; the first on the left), each with its own life bar,
+## fought over the second land (open sea if one of them is the battleship).
+## D-860: always one in the air and one on the ground or the sea, so the one
+## flying passes over the other, never into it.
+## "speed", "tough" and "rate" carry on rising from stage 7's; "boss_hp"
+## multiplies DUO_HP's hit points.
+const MIXES := [
+	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.2, "rate": 1.5, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
+	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.3, "rate": 1.54, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
+	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.4, "rate": 1.58, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
+	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.5, "rate": 1.62, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
+	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.6, "rate": 1.66, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
+	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.7, "rate": 1.7, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
+	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.8, "rate": 1.74, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
+	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.9, "rate": 1.78, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
+	# D-861: the last stage is a boss rush (it was D-860's desert, metro: citadel, hovercraft).
+	{"rush": true, "speed": 3.15, "tough": 3.0, "rate": 1.82, "boss_hp": 1.0},   # 16: every boss of stages 1 to 7, in their order
+]
+## D-861: the boss rush: s into the stage that the first boss (the ship, at
+## sea) is called, and s from one boss going down to the next one's WARNING;
+## the next one's land rolls in through that wait.
+const RUSH_FIRST := 3.0
+const RUSH_GAP := 4.5
+## D-857: a boss of a pair has DUO_HP_BASE plus half its own hit points
+## (times the stage's "boss_hp"), and fires DUO_RATE as often while its
+## partner lives. The two hold DUO_GAP apart (edge to edge) and sway
+## together, so they never meet; one beam at a time.
+const DUO_HP_BASE := 700
+const DUO_RATE := 0.75
+const DUO_GAP := 1.2
+const DUO_MIN_GAP := 0.6          # however they move (the gunship side-slips): never closer than this
+## D-857: in a mixed stage the second land's ground units wait until its
+## ground has come into view (the view puts its edge 20 world units ahead).
+const MIX_GROUND_WAIT := 4.5
+const MIX_AIR_WAIT := 1.5         # ... and its air waves start this long after the change
+const GROUND_WAVES := ["tanks", "heavies", "artillery", "gunboat", "patrol", "sams", "roofs"]
+
 ## D-777: all that belongs to one jet and the one who flies it. The names
 ## below it (`player_x`, `shield`...) are those of `cur`: the pilot being
 ## worked on, and between steps the first one still in the game.
@@ -647,7 +689,12 @@ var rockets: Array = []        # homing missiles in flight: {id, pos, vel, t, ta
 var bullets: Array = []        # {id, pos, vel, r, kind}
 var enemies: Array = []        # see _spawn()
 var pickups: Array = []        # {id, kind, pos, vel}
-var boss: Dictionary = {}      # the boss's entry in `enemies` while it lives
+var boss: Dictionary = {}      # the boss's entry in `enemies` while it lives (D-857: the first of two still alive)
+var bosses: Array = []         # D-857: every boss still alive (two at the end of a mixed stage), left first
+var duo: Array = []            # D-857: every boss of this fight, alive or not, left first (their life bars)
+var rush_i := 0               # D-861: the boss rush's boss now (an index into BOSSES)
+var _rush_t := 0.0             # D-861: s to the next boss of the rush
+var land := "ocean"            # D-857: the land flown over now (a mixed stage's second, from its "terrain" wave)
 var medal_chain := 0
 var stage_kills := 0
 var stage_medals := 0
@@ -729,7 +776,7 @@ func revive(i: int) -> bool:
 	shield_cap = SHIELD_LEVELS
 	safe_t = RESPAWN_SAFE
 	bombs = maxi(bombs, START_BOMBS)
-	rolls = maxi(rolls, 1)
+	rolls = roll_max()   # D-862: (a continue: every barrel roll, as after any jet lost)
 	events.append(["respawn", pl.index])
 	cur = _lead()
 	return true
@@ -826,12 +873,47 @@ func setup(p_lives: int, p_difficulty: String = "normal", p_stage: int = 1) -> v
 
 
 func stage_def() -> Dictionary:
-	return STAGES[(stage - 1) % STAGES.size()]
+	return def_of(stage_index())
+
+
+## D-857: how many stages make one time round: the first seven and the mixed ones.
+static func stage_count() -> int:
+	return STAGES.size() + MIXES.size()
+
+
+static var _mix_defs := {}
+
+
+## Stage `i`'s settings (0 the first): one of STAGES, or (D-857) a mixed
+## one: "scenery" its first land, "scenery2" its second, "bosses" its two.
+static func def_of(i: int) -> Dictionary:
+	i = posmod(i, stage_count())
+	if i < STAGES.size():
+		return STAGES[i]
+	if not _mix_defs.has(i):
+		var m: Dictionary = MIXES[i - STAGES.size()]
+		if m.get("rush", false):   # D-861: it starts at sea, the first boss's land
+			_mix_defs[i] = {"scenery": str(STAGES[0].scenery), "speed": m.speed, "tough": m.tough, "rate": m.rate,
+				"boss_hp": m.boss_hp, "rush": true}
+			return _mix_defs[i]
+		_mix_defs[i] = {"scenery": str(STAGES[int(m.lands[0])].scenery), "scenery2": str(STAGES[int(m.lands[1])].scenery),
+			"speed": m.speed, "tough": m.tough, "rate": m.rate, "boss_hp": m.boss_hp, "lands": m.lands, "bosses": m.bosses, "mix": true}
+	return _mix_defs[i]
+
+
+## The bosses stage `i` ends with (0 the first): one, or (D-857) two, left first.
+static func boss_defs_of(i: int) -> Array:
+	var d := def_of(i)
+	if d.get("rush", false):
+		return [BOSSES[-1]]   # D-861: (the boss rush ends with the last one)
+	if d.has("bosses"):
+		return [BOSSES[int(d.bosses[0])], BOSSES[int(d.bosses[1])]]
+	return [BOSSES[posmod(i, stage_count()) % BOSSES.size()]]
 
 
 ## Which time round the stages (0 the first): everything gets tougher.
 func loop() -> int:
-	return (stage - 1) / STAGES.size()
+	return (stage - 1) / stage_count()
 
 
 ## 0 for the first stage of a loop, 1 for the second...
@@ -842,7 +924,6 @@ func loop() -> int:
 const STAGE_STRETCH := 1.5
 const STRETCH_FROM := 0.3      # of the script's length: where the replayed stretch begins
 const BOSS_QUIET := 10.0
-var _scripts := {}
 
 
 static func stretched(waves: Array) -> Array:
@@ -870,37 +951,113 @@ static func stretched(waves: Array) -> Array:
 
 ## This stage's script, as it is played.
 func stage_waves() -> Array:
-	var i := stage_index()
-	if not _scripts.has(i):
-		# D-772: the stage's script and its extra waves, in order of time (those of one moment as written).
-		var all: Array = []
-		for w in STAGES[i].waves:
-			all.append([float(w[0]), all.size(), w])
-		var boss_wave: Array = all.pop_back()
-		for w in (EXTRA_WAVES[i] if i < EXTRA_WAVES.size() else []):
-			all.append([float(w[0]), all.size(), w])
-		all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
-		var merged: Array = []
-		for w in all:
-			merged.append(w[2])
-		merged.append(boss_wave[2])
-		_scripts[i] = stretched(merged)
-	return _scripts[i]
+	return played_waves(stage_index())
+
+
+static var _played := {}
+
+
+## Stage `i`'s script as it is played (0 the first).
+static func played_waves(i: int) -> Array:
+	i = posmod(i, stage_count())
+	if not _played.has(i):
+		if def_of(i).get("rush", false):
+			_played[i] = [[RUSH_FIRST, "boss", 0.0, {}]]   # D-861: only bosses (the rest come one by one)
+		else:
+			_played[i] = _own_waves(i) if i < STAGES.size() else _mixed_waves(i)
+	return _played[i]
+
+
+static func _own_waves(i: int) -> Array:
+	# D-772: the stage's script and its extra waves, in order of time (those of one moment as written).
+	var all: Array = []
+	for w in STAGES[i].waves:
+		all.append([float(w[0]), all.size(), w])
+	var boss_wave: Array = all.pop_back()
+	for w in (EXTRA_WAVES[i] if i < EXTRA_WAVES.size() else []):
+		all.append([float(w[0]), all.size(), w])
+	all.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0] or (a[0] == b[0] and a[1] < b[1]))
+	var merged: Array = []
+	for w in all:
+		merged.append(w[2])
+	merged.append(boss_wave[2])
+	return stretched(merged)
+
+
+## D-857: a mixed stage's script: the first half of its first land's (as
+## played), a "terrain" wave that brings in the second land, then the second
+## half of that land's, moved up to follow on. The second land's ground units
+## wait until its ground is in view; a big plane too close to the last one is
+## left out (D-658), and its "speed" waves are scaled to the stage's speed.
+static func _mixed_waves(i: int) -> Array:
+	var d := def_of(i)
+	var la := int(d.lands[0])
+	var lb := int(d.lands[1])
+	var a := played_waves(la)
+	var b := played_waves(lb)
+	var cut_a := float(a[-1][0]) * 0.5
+	var cut_b := float(b[-1][0]) * 0.5
+	var out: Array = []
+	var big_t := -99.0
+	var big_kind := ""
+	for w in a.slice(0, a.size() - 1):
+		if float(w[0]) >= cut_a:
+			break
+		out.append(_mix_wave(w, float(w[0]), float(d.speed) / float(STAGES[la].speed)))
+		if str(w[1]) in BIG_KINDS:
+			big_t = float(w[0])
+			big_kind = str(w[1])
+	out.append([cut_a, "terrain", 0.0, {"land": str(d.scenery2)}])
+	var shift := cut_a + MIX_AIR_WAIT - cut_b
+	for w in b.slice(0, b.size() - 1):
+		var t := float(w[0]) + shift
+		if float(w[0]) < cut_b or (str(w[1]) in GROUND_WAVES and t < cut_a + MIX_GROUND_WAIT):
+			continue
+		if str(w[1]) in BIG_KINDS:
+			var pair: bool = is_equal_approx(t, big_t) and str(w[1]) == big_kind
+			if not pair and t - big_t < 9.0:
+				continue
+			big_t = t
+			big_kind = str(w[1])
+		out.append(_mix_wave(w, t, float(d.speed) / float(STAGES[lb].speed)))
+	out.append([maxf(float(b[-1][0]) + shift, float(out[-1][0]) + BOSS_QUIET), "boss", 0.0, {}])
+	return out
+
+
+static func _mix_wave(w: Array, t: float, speed_k: float) -> Array:
+	if str(w[1]) == "speed":
+		return [t, "speed", float(w[2]) * speed_k, w[3]]
+	return [t, w[1], w[2], w[3]]
 
 
 func stage_index() -> int:
-	return (stage - 1) % STAGES.size()
+	return (stage - 1) % stage_count()
 
 
+## The stage's (first) boss.
 func boss_def() -> Dictionary:
-	return BOSSES[(stage - 1) % BOSSES.size()]
+	return boss_defs_of(stage_index())[0]
+
+
+func boss_defs() -> Array:
+	if stage_def().get("rush", false):
+		return [BOSSES[rush_i]]   # D-861: the one the rush has reached
+	return boss_defs_of(stage_index())
 
 
 ## The scenery stage `n`'s boss is fought over, which loops for as long as
-## the fight lasts and holds its landing zone (D-552).
+## the fight lasts and holds its landing zone (D-552). D-857: a mixed stage's
+## second land, or the open sea if one of its two is a ship.
 func boss_scenery(n: int = -1) -> String:
-	var i := ((stage if n < 0 else n) - 1) % STAGES.size()
-	return "ocean" if str(BOSSES[i % BOSSES.size()].arena) == "sea" else str(STAGES[i].scenery)
+	var i := (stage if n < 0 else n) - 1
+	if def_of(i).get("rush", false):   # D-861: the land of the boss the rush is on (after it: the last's)
+		var k: int = rush_i if (n < 0 or n == stage) else BOSSES.size() - 1
+		return "ocean" if str(BOSSES[k].arena) == "sea" else str(STAGES[k].scenery)
+	for b in boss_defs_of(i):
+		if str(b.arena) == "sea":
+			return "ocean"
+	var d := def_of(i)
+	return str(d.get("scenery2", d.scenery))
 
 
 ## The scenery this stage's take-off is in: where the last stage ended (the
@@ -940,6 +1097,11 @@ func _begin_stage() -> void:
 	pickups.clear()
 	_groups.clear()
 	boss = {}
+	bosses.clear()
+	duo.clear()
+	rush_i = 0
+	_rush_t = 0.0
+	land = str(stage_def().scenery)
 	events.append(["stage_start", stage])
 
 
@@ -999,10 +1161,16 @@ func _step(dt: float) -> void:
 				alt = 1.0
 				for pl in pilots:
 					pl.safe_t = maxf(pl.safe_t, 1.5)
+				if stage_def().get("rush", false):
+					_rush_packs()
 		State.PLAY:
 			_stage_t += dt
 			_run_waves()
 			_reinforce(dt)
+			if _rush_t > 0.0:   # D-861: the boss rush's next boss
+				_rush_t -= dt
+				if _rush_t <= 0.0:
+					_wave("boss", 0.0, {})
 			for pl in pilots:
 				cur = pl
 				if pl.out:
@@ -1361,8 +1529,9 @@ func _fire(dt: float) -> void:
 		return
 	# D-797: no shots (nor wingmen's, nor missiles) from the boss's WARNING
 	# until it is in place; the top gun level's time waits too.
-	if not boss.is_empty() and boss.entering:
-		return
+	for b in bosses:
+		if b.entering:
+			return
 	# D-594: the top level runs out.
 	if weapon >= MAX_WEAPON:
 		weapon_t -= dt
@@ -1550,7 +1719,27 @@ func _hurt(e: Dictionary, dmg: int) -> void:
 	events.append(["enemy_dead", e.id, e.kind, e.pos, e.ground, e.boss])
 	if e.boss:
 		_score(BOSS_SCORE * stage)
+		bosses.erase(e)
+		if not bosses.is_empty():   # D-857: the first of a pair: the other fights on, alone
+			boss = bosses[0]
+			events.append(["boss_down", e.pos, e.kind])
+			_check_score()
+			return
 		boss = {}
+		if stage_def().get("rush", false) and rush_i < BOSSES.size() - 1:
+			# D-861: the rush goes on: the bullets go, the next boss's land rolls in, then it comes.
+			rush_i += 1
+			for b in bullets:
+				events.append(["bullet_pop", b.pos])
+			bullets.clear()
+			events.append(["boss_down", e.pos, e.kind])
+			var next := boss_scenery()
+			if next != land:
+				land = next
+				events.append(["terrain", land])
+			_rush_t = RUSH_GAP
+			_check_score()
+			return
 		for b in bullets:
 			events.append(["bullet_pop", b.pos])
 		bullets.clear()
@@ -1630,6 +1819,30 @@ func _pickup(kind: String, pos: Vector2) -> void:
 		p.vel = Vector2(1.6 if _rng.randf() < 0.5 else -1.6, 2.1)
 	pickups.append(p)
 	events.append(["pickup_spawn", p.id, kind, p.pos])
+
+
+## D-863: the boss rush starts with a pack of power-ups for each jet in the
+## game: two P, an H and a K. One pack comes down the middle of the view; two
+## (two players) one down each half, falling straight and circling on their
+## own side, so each player has one to take.
+const RUSH_PACK := ["P", "H", "P", "K"]
+const RUSH_PACK_SIDE := 0.55       # of the view's half width: where each of two packs comes down
+
+
+func _rush_packs() -> void:
+	var n := 0
+	for pl in pilots:
+		n += 0 if pl.out else 1
+	for k in n:
+		var cx := view_x
+		if n > 1:
+			cx += (-1.0 if k == 0 else 1.0) * view_half * RUSH_PACK_SIDE
+		for i in RUSH_PACK.size():
+			var at := Vector2(cx + (-0.6 if i % 2 == 0 else 0.6), -HALF_H + 0.6 - i * 1.1)
+			_pickup(str(RUSH_PACK[i]), at)
+			var p: Dictionary = pickups[-1]
+			p.vel = Vector2(0.0, 2.1)   # (straight down: it stays on its side)
+			p["pack"] = k
 
 
 ## Dev and tests: a pick-up out of nowhere.
@@ -1823,7 +2036,9 @@ func _reinforce(dt: float) -> void:
 	_flank_t -= dt
 	if _flank_t > 0.0:
 		return
-	_flank_t = maxf(3.5, FLANK_EVERY - 0.8 * (stage_index() + 3 * loop())) * float(DIFFICULTIES[difficulty].flank)
+	# D-857: past stage 7 the gap's floor comes down too (3.5 s to 2.5 by stage 15).
+	var floor_t := maxf(2.5, 3.5 - FLANK_FLOOR_STEP * maxi(0, stage_index() - (STAGES.size() - 1)))
+	_flank_t = maxf(floor_t, FLANK_EVERY - 0.8 * (stage_index() + 3 * loop())) * float(DIFFICULTIES[difficulty].flank)
 	_flank_n += 1
 	_wave("flank", 1.0 if _flank_n % 2 == 0 else -1.0, {})
 
@@ -1958,27 +2173,57 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 					{"x0": clampf(x + sx * 1.1, -HALF_W + 1.5, HALF_W - 1.5), "side": sx})
 		"sams":   # D-775: a missile truck
 			_spawn("sam", Vector2(x, top), "ground", {"fire": 1.6})
+		"terrain":   # D-857: a mixed stage's second land comes in
+			land = str(opt.get("land", land))
+			events.append(["terrain", land])
 		"boss":
-			var b: Dictionary = boss_def()
-			var hp := int(float(b.hp) * (1.0 + 0.5 * loop()))
-			boss = _spawn(str(b.kind), Vector2(0.0, -HALF_H - float(b.half.y) - 0.5), "boss",
-				{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
-				"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5,
-				"gun": b.gun, "reach": b.reach, "barrels": b.get("barrels", 0.0), "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
-				"gun_h": b.get("gun_h", 0.0), "side_h": b.get("side_h", 0.0),
-				"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", BOSS_TURRET_TURN), "dodge": b.get("dodge", false),
-				"side_aims": [PI * 0.5, PI * 0.5],
-				"spiral_side": b.get("spiral_side", false), "spin_side": 1.0, "spinning": false,
-				"beam_long": b.get("beam_long", 1.0), "beam_track": b.get("beam_track", false),
-				"spiral_main": b.get("spiral_main", false), "spun": 0.0,
-				"rear": b.get("rear", Vector2.ZERO), "rear_aims": [PI * 0.5, PI * 0.5], "rear_fire": REAR_GAP, "rear_k": 0})
-			if b.has("mounts"):
-				boss.mounts = b.mounts
-				boss.main = b.main
-				boss.aims = []
-				for i in (b.mounts as Array).size():
-					(boss.aims as Array).append(PI * 0.5)
-			events.append(["boss_warning", str(b.kind)])
+			var defs := boss_defs()
+			if defs.size() == 1:
+				duo.clear()   # (D-861: the rush's last one's bar goes)
+				_spawn_boss(defs[0], 0.0, 0.0, 0.0, float(stage_def().get("boss_hp", 1.0)) if stage_def().get("rush", false) else 1.0)
+			else:
+				# D-857: two, side by side, DUO_GAP apart, the pair in the middle of the field.
+				var hl := float(defs[0].half.x)
+				var hr := float(defs[1].half.x)
+				var c := (hl - hr) * 0.5
+				var d := (hl + hr + DUO_GAP) * 0.5
+				var sway := clampf(HALF_W - 0.1 - d - (hl + hr) * 0.5, 0.4, 2.0)   # (both kept inside the field)
+				for k in 2:
+					var b: Dictionary = defs[k]
+					var hp := (DUO_HP_BASE + float(b.hp) * 0.5) * float(stage_def().get("boss_hp", 1.0))
+					_spawn_boss(b, c + (d if k == 1 else -d), -1.0 if k == 0 else 1.0, sway, hp / float(b.hp))
+			boss = bosses[0]
+			var names: Array = []
+			for b in defs:
+				names.append(str(b.kind))
+			events.append(["boss_warning", names[0], names[1] if names.size() > 1 else ""])
+
+
+## A boss comes in from above the top edge at `x`. D-857: `side` -1 / 1 for
+## the left / right one of a pair (0: alone), which sways `sway` either side
+## of its place; `hp_k` times its own hit points.
+func _spawn_boss(b: Dictionary, x: float, side: float, sway: float, hp_k: float) -> void:
+	var hp := int(float(b.hp) * hp_k * (1.0 + 0.5 * loop()))
+	var nb := _spawn(str(b.kind), Vector2(x, -HALF_H - float(b.half.y) - 0.5), "boss",
+		{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
+		"lane": x, "duo": side, "duo_sway": sway,
+		"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5,
+		"gun": b.gun, "reach": b.reach, "barrels": b.get("barrels", 0.0), "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
+		"gun_h": b.get("gun_h", 0.0), "side_h": b.get("side_h", 0.0),
+		"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", BOSS_TURRET_TURN), "dodge": b.get("dodge", false),
+		"side_aims": [PI * 0.5, PI * 0.5],
+		"spiral_side": b.get("spiral_side", false), "spin_side": 1.0, "spinning": false,
+		"beam_long": b.get("beam_long", 1.0), "beam_track": b.get("beam_track", false),
+		"spiral_main": b.get("spiral_main", false), "spun": 0.0,
+		"rear": b.get("rear", Vector2.ZERO), "rear_aims": [PI * 0.5, PI * 0.5], "rear_fire": REAR_GAP, "rear_k": 0})
+	if b.has("mounts"):
+		nb.mounts = b.mounts
+		nb.main = b.main
+		nb.aims = []
+		for i in (b.mounts as Array).size():
+			(nb.aims as Array).append(PI * 0.5)
+	bosses.append(nb)
+	duo.append(nb)
 
 
 ## D-789: how far up the screen a raider is `t` s after it shows up: fast at
@@ -2405,18 +2650,43 @@ func _bullet(pos: Vector2, vel: Vector2, kind: String = "ball") -> void:
 	events.append(["enemy_fire", pos, kind, vel])   # (D-758: its way, for the muzzle flash)
 
 
+## D-857: the boss whose beam is charging or burning (one at a time), if any.
+func beam_boss() -> Dictionary:
+	for b in bosses:
+		if int(b.beam) > 0:
+			return b
+	return {}
+
+
+## D-857: the other boss of a pair, while it lives.
+func _mate(e: Dictionary) -> Dictionary:
+	if float(e.get("duo", 0.0)) == 0.0:
+		return {}
+	for b in bosses:
+		if b != e:
+			return b
+	return {}
+
+
 ## Where a boss's fire comes from: the tips of its main turret's barrels (D-611).
+## D-857: the one whose beam is on, else the first.
 func boss_mouth() -> Vector2:
-	if boss.is_empty():
+	var b := beam_boss()
+	if b.is_empty():
+		b = boss
+	if b.is_empty():
 		return Vector2.ZERO
-	return _mouth_of(boss)
+	return _mouth_of(b)
 
 
 ## D-751: which way a boss's beam points: down the screen, or (`beam_track`) along its gun.
 func beam_dir() -> Vector2:
-	if boss.is_empty() or not boss.get("beam_track", false):
+	var b := beam_boss()
+	if b.is_empty():
+		b = boss
+	if b.is_empty() or not b.get("beam_track", false):
 		return Vector2(0.0, 1.0)
-	return Vector2.from_angle(float(boss.aim))
+	return Vector2.from_angle(float(b.aim))
 
 
 ## D-753: the angle that puts the line out of a boss's muzzle through `target`.
@@ -2517,13 +2787,19 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			pos.y = float(e.hold_y)
 			e.entering = false
 			e.t = 0.0
+			var mate := _mate(e)
+			if not mate.is_empty() and not mate.entering:
+				mate.t = 0.0   # D-857: a pair starts its fight together, so they sway as one
 			events.append(["boss_ready"])
 		e.pos = pos
 		return
 	var was := pos.x
 	# D-710: it holds its course for the first BOSS_STRAIGHT s of the fight, then eases into its swaying.
 	var st := maxf(0.0, float(e.t) - BOSS_STRAIGHT)
-	pos.x = sin(st * 0.55) * float(e.sway) * XS * smoothstep(0.0, 2.5, st)
+	if float(e.duo) != 0.0:   # D-857: one of a pair: about its own place, the two in step
+		pos.x = float(e.lane) + sin(st * 0.55) * float(e.duo_sway) * smoothstep(0.0, 2.5, st)
+	else:
+		pos.x = sin(st * 0.55) * float(e.sway) * XS * smoothstep(0.0, 2.5, st)
 	if e.ground:   # D-678, D-703: it steers the way it goes over the ground (it was the view's)
 		var want := clampf(atan2((pos.x - was) / maxf(dt, 0.0001), maxf(speed, 1.2)), -BOSS_STEER, BOSS_STEER)
 		e["steer"] = lerpf(float(e.get("steer", 0.0)), want, minf(1.0, dt * 3.0))
@@ -2548,6 +2824,18 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 		e["bank"] = lerpf(float(e.get("bank", 0.0)), clampf((pos.x - was) / maxf(dt, 0.0001) / 9.0, -1.0, 1.0), minf(1.0, dt * 8.0))
 		var nose: float = PI * 0.5 if int(e.beam) > 0 else (player - pos).angle()
 		e.heading = float(e.heading) + clampf(wrapf(nose - float(e.heading), -PI, PI), -DODGE_TURN * dt, DODGE_TURN * dt)
+	var mate := _mate(e)
+	if not mate.is_empty():   # D-857: never into its partner, nor past it
+		var need := float(e.half.x) + float(mate.half.x) + DUO_MIN_GAP
+		if float(e.duo) < 0.0:
+			pos.x = minf(pos.x, float(mate.pos.x) - need)
+		else:
+			pos.x = maxf(pos.x, float(mate.pos.x) + need)
+		if e.has("dodge_x"):   # (the gunship's next side-slip stays its side too)
+			if float(e.duo) < 0.0:
+				e.dodge_x = minf(float(e.dodge_x), float(mate.pos.x) - need)
+			else:
+				e.dodge_x = maxf(float(e.dodge_x), float(mate.pos.x) + need)
 	e.pos = pos
 	var rage := 1.0 if e.hp > int(e.max_hp) / 2 else 1.45
 	var attacks: Array = e.get("attacks", [0, 1, 2, 3, 4])
@@ -2648,7 +2936,7 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				e.fire = 0.9
 				events.append(["boss_beam_end"])
 		return
-	e.fire -= dt * _rate() * rage
+	e.fire -= dt * _rate() * rage * (DUO_RATE if not _mate(e).is_empty() else 1.0)   # D-857: a pair each fire less
 	if e.fire > 0.0:
 		return
 	match attack:
@@ -2770,6 +3058,10 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 			_bullet(mouth, Vector2.from_angle(float(e.aim) + _rng.randf_range(-STREAM_SPREAD, STREAM_SPREAD)) * STREAM_SPEED, "ball")
 			e.fire = STREAM_GAP
 		4:   # D-609: the beam (D-745: its gun comes round to point down the screen as it charges)
+			if not beam_boss().is_empty():   # D-857: one beam at a time: with its partner's on, the next attack
+				e.phase = int(e.phase) + 1
+				e.fire = 0.4
+				return
 			e.beam = 1
 			# D-791: with two, the beams take turns: each goes for the jet the last one did not
 			# (the first for either); one flying alone gets them all.
@@ -2965,6 +3257,7 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 	sidekicks = false
 	missiles = false
 	roll_t = 0.0
+	rolls = roll_max()   # D-862: a jet lost gives back every barrel roll
 	bombs = maxi(bombs, START_BOMBS)
 	medal_chain = 0
 	events.append(["player_dead", Vector2(player_x, player_y), cur.index])
@@ -3023,6 +3316,9 @@ func debug_boss() -> void:
 			events.append(["enemy_gone", e.id])
 	_groups.clear()
 	var waves: Array = stage_waves()
+	for i in range(_wave_i, waves.size() - 1):   # D-857: a mixed stage's second land still comes in
+		if str(waves[i][1]) == "terrain":
+			_wave("terrain", 0.0, waves[i][3])
 	_wave_i = waves.size() - 1
 	_stage_t = float(waves[_wave_i][0])
 
@@ -3031,9 +3327,19 @@ func debug_boss() -> void:
 func debug_clear() -> void:
 	if state != State.PLAY:
 		return
+	if stage_def().get("rush", false):
+		rush_i = BOSSES.size() - 1   # D-861: straight to the rush's last boss
+		_rush_t = 0.0
+		for b in bosses:
+			enemies.erase(b)
+			events.append(["enemy_gone", b.id])
+		bosses.clear()
+		boss = {}
+		_wave_i = stage_waves().size()
+		_wave("boss", 0.0, {})
 	debug_boss()
 	_run_waves()
-	if not boss.is_empty():
+	while not boss.is_empty():   # (D-857: both of a pair)
 		boss.entering = false
 		_hurt(boss, 99999)
 

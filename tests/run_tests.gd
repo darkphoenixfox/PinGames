@@ -4333,7 +4333,7 @@ func test_shmup_sim() -> void:
 	h2.setup(3, "hard")
 	check(float(Sim.DIFFICULTIES.easy.damage) < float(Sim.DIFFICULTIES.normal.damage) and float(Sim.DIFFICULTIES.normal.damage) <= float(Sim.DIFFICULTIES.hard.damage) and h2._bullet_speed() > e2._bullet_speed(), "easy has a stronger shield and slower bullets than hard")
 	var lp = Sim.new()
-	lp.setup(3, "normal", Sim.STAGES.size() + 1)
+	lp.setup(3, "normal", Sim.stage_count() + 1)
 	check(lp.loop() == 1 and lp.stage_def().scenery == Sim.STAGES[0].scenery and lp._rate() > 1.0, "after the last stage the first returns, tougher")
 
 
@@ -4431,7 +4431,7 @@ func test_shmup_d789() -> void:
 	var pairs_ok := true
 	var pairs_seen := 0
 	var worst_gap := 99.0
-	for si in Sim.STAGES.size():
+	for si in Sim.stage_count():   # (D-857: the mixed stages' too)
 		var ps = Sim.new()
 		ps.setup(3, "normal", si + 1)
 		var script: Array = ps.stage_waves()
@@ -4514,13 +4514,14 @@ func test_shmup_d789() -> void:
 	var l1 = Sim.new()
 	l1.setup(3, "normal", 1)
 	var l2 = Sim.new()
-	l2.setup(3, "normal", 1 + Sim.STAGES.size())
+	l2.setup(3, "normal", 1 + Sim.stage_count())
 	var b1: float = l1._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * 0.0)
-	var b2: float = l2._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * Sim.STAGES.size())
+	var b2: float = l2._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * Sim.stage_count())
 	var h1: int = l1._spawn("bomber", Vector2.ZERO, "down").hp
 	var h2: int = l2._spawn("bomber", Vector2.ZERO, "down").hp
 	check(absf(b2 / b1 - 1.5) < 0.001 and int(Sim.BOSSES[6].hp) == 2100 and absf(float(h2) / float(h1) - 1.5) < 0.02,
 		"D-789: round two: bullets x%.2f, hit points %d -> %d, the citadel %d" % [b2 / b1, h1, h2, int(Sim.BOSSES[6].hp)])
+	_test_shmup_mixed_stages()
 
 
 func test_shmup_field() -> void:
@@ -4775,3 +4776,157 @@ func test_shmup_two() -> void:
 	var one = Sim.new()
 	one.setup(3)
 	check(one.pilots.size() == 1 and not one.vertical, "one player: one jet, as before")
+
+
+## D-857: stages 8 to 16: each crosses from one of the first seven lands to
+## another, and ends with two bosses at once that never meet.
+func _test_shmup_mixed_stages() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var n7: int = Sim.STAGES.size()
+	check(Sim.stage_count() == 16 and Sim.MIXES.size() == 9, "D-857: sixteen stages, nine of them mixed")
+	var lands_ok := true
+	var scripts_ok := true
+	var pairs := {}
+	var harder := true
+	for mi in Sim.MIXES.size():
+		var i: int = n7 + mi
+		var md: Dictionary = Sim.def_of(i)
+		var was: Dictionary = Sim.def_of(i - 1)
+		harder = harder and float(md.tough) > float(was.tough) and float(md.rate) > float(was.rate) and float(md.speed) > float(was.speed)
+		if md.get("rush", false):
+			continue   # (D-861: the boss rush, below)
+		lands_ok = lands_ok and int(md.lands[0]) != int(md.lands[1]) and int(md.lands[0]) < n7 and int(md.lands[1]) < n7
+		var bd: Array = Sim.boss_defs_of(i)
+		var key := "%s+%s" % [str(bd[0].kind), str(bd[1].kind)]
+		lands_ok = lands_ok and str(bd[0].kind) != str(bd[1].kind) and not pairs.has(key)
+		pairs[key] = true
+		# D-860: one flying, one on the ground or the sea; a ship only over the sea
+		lands_ok = lands_ok and (str(bd[0].arena) == "air") != (str(bd[1].arena) == "air")
+		for k in 2:
+			if str(bd[k].arena) == "sea":
+				lands_ok = lands_ok and str(md.scenery2) == "ocean"
+		var sc: Array = Sim.played_waves(i)
+		var terr_t := -1.0
+		var in_order := true
+		var fits := true
+		for wi in sc.size():
+			var w: Array = sc[wi]
+			if wi > 0:
+				in_order = in_order and float(w[0]) >= float(sc[wi - 1][0])
+			var now_land := str(md.scenery) if terr_t < 0.0 else str(md.scenery2)
+			if str(w[1]) == "terrain":
+				terr_t = float(w[0])
+				fits = fits and str(w[3].land) == str(md.scenery2)
+			elif str(w[1]) in Sim.GROUND_WAVES and terr_t >= 0.0:
+				fits = fits and float(w[0]) >= terr_t + Sim.MIX_GROUND_WAIT - 0.01
+			if str(w[1]) in ["gunboat", "patrol"]:
+				fits = fits and now_land == "ocean"
+			if str(w[1]) == "roofs":
+				fits = fits and now_land == "metro"
+		scripts_ok = scripts_ok and in_order and fits and terr_t > 0.0 and str(sc[-1][1]) == "boss" \
+			and float(sc[-1][0]) - float(sc[-2][0]) >= Sim.BOSS_QUIET - 0.01
+	check(lands_ok and pairs.size() == Sim.MIXES.size() - 1, "D-857: each mixed stage has two different lands and its own two bosses, one flying and one on the ground or sea; a ship only at sea (D-860)")
+	check(scripts_ok, "D-857: each mixed stage's script is in order, brings its second land in, keeps each land's units on it, and ends quiet before the bosses")
+	check(harder, "D-857: from stage 8 to 16 each stage is faster, tougher and fires more than the last")
+	# The fight: two bosses, apart all the time, one beam at a time; the stage is won when both are down.
+	var apart := true
+	var inside := true
+	var one_beam := true
+	var two_bars := true
+	var won := true
+	var closest := 99.0
+	for mi in Sim.MIXES.size():
+		if Sim.def_of(n7 + mi).get("rush", false):
+			continue
+		var fs = Sim.new()
+		fs.setup(3, "normal", n7 + mi + 1)
+		for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+			fs.step(dt, false, false)
+		fs.god = true
+		fs.debug_boss()
+		fs._run_waves()
+		two_bars = two_bars and fs.bosses.size() == 2 and fs.duo.size() == 2 and fs.land == str(Sim.def_of(n7 + mi).scenery2)
+		if fs.bosses.size() != 2:
+			continue
+		var bl: Dictionary = fs.bosses[0]
+		var br: Dictionary = fs.bosses[1]
+		var need: float = float(bl.half.x) + float(br.half.x) + Sim.DUO_MIN_GAP - 0.001
+		for i in int(45.0 / dt):
+			fs.step(dt, false, false)
+			fs.shots.clear()
+			fs.player_x = sin(i * 0.013) * 5.0
+			var gap := float(br.pos.x) - float(bl.pos.x)
+			closest = minf(closest, gap - (float(bl.half.x) + float(br.half.x)))
+			apart = apart and gap >= need
+			inside = inside and (fs.bosses.size() < 2 or (float(bl.pos.x) - float(bl.half.x) > -Sim.HALF_W - 0.01 and float(br.pos.x) + float(br.half.x) < Sim.HALF_W + 0.01))
+			one_beam = one_beam and not (int(bl.beam) > 0 and int(br.beam) > 0)
+		two_bars = two_bars and int(bl.max_hp) > 0 and int(br.max_hp) > 0 and not bl.entering and not br.entering
+		fs._hurt(bl, 99999)
+		var still: bool = fs.state == Sim.State.PLAY and fs.boss == br and fs.bosses.size() == 1 and fs.duo.size() == 2
+		fs._hurt(br, 99999)
+		won = won and still and fs.state == Sim.State.CLEAR and fs.bosses.is_empty()
+	check(inside, "D-857: both bosses of a pair stay inside the field")
+	check(two_bars and apart and one_beam, "D-857: two bosses come in over the second land, each with its life, never closer than %.1f apart (closest %.2f), one beam at a time" % [Sim.DUO_MIN_GAP, closest])
+	check(won, "D-857: with one of the two down the other fights on; the stage is won when both are")
+	# D-863: the boss rush starts with a pack (P, P, H, K) for each player; two packs keep to their own halves.
+	var packs_ok := true
+	for np in [1, 2]:
+		var pk = Sim.new()
+		if np == 2:
+			pk.set_players(2)
+		pk.setup(3, "normal", Sim.stage_count())
+		for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+			pk.step(dt, false, false)
+		var got := {}
+		for p in pk.pickups:
+			got[str(p.kind)] = int(got.get(str(p.kind), 0)) + 1
+		packs_ok = packs_ok and pk.pickups.size() == 4 * np and int(got.get("P", 0)) == 2 * np and int(got.get("H", 0)) == np and int(got.get("K", 0)) == np
+		if np == 2:
+			pk.god = true
+			for i in int(8.0 / dt):   # (nobody picks them up: the jets stay put)
+				pk.step(dt, false, false)
+				for p in pk.pickups:
+					var side := -1.0 if int(p.get("pack", 0)) == 0 else 1.0
+					packs_ok = packs_ok and (float(p.pos.x) - pk.view_x) * side > 0.0
+	check(packs_ok, "D-863: the boss rush starts with two P, an H and a K for each player, each pack on its own half")
+	# D-862: a jet lost gives back every barrel roll.
+	var rr = Sim.new()
+	rr.setup(3, "hard")
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		rr.step(dt, false, false)
+	rr.rolls = 0
+	rr.safe_t = 0.0
+	rr._player_hit(99.0)
+	check(not rr.alive and rr.rolls == rr.roll_max() and rr.roll_max() == 3, "D-862: a jet lost gives back all its barrel rolls (%d of %d)" % [rr.rolls, rr.roll_max()])
+	# D-861: the last stage is a boss rush: every boss of stages 1 to 7 in their order, each over its own land.
+	var last: int = Sim.stage_count()
+	check(Sim.def_of(last - 1).get("rush", false), "D-861: the last stage is the boss rush")
+	var rs = Sim.new()
+	rs.setup(3, "normal", last)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		rs.step(dt, false, false)
+	rs.god = true
+	var kinds: Array = []
+	var lands: Array = []
+	var others := 0
+	var cleared := false
+	for i in int(240.0 / dt):
+		rs.step(dt, false, false)
+		rs.shots.clear()
+		for en in rs.enemies:
+			others += 0 if en.boss else 1
+		if rs.state == Sim.State.CLEAR:
+			cleared = true
+			break
+		if not rs.boss.is_empty() and not rs.boss.entering:
+			kinds.append(str(rs.boss.kind))
+			lands.append(rs.land)
+			rs._hurt(rs.boss, 999999)
+	var want_kinds: Array = []
+	var want_lands: Array = []
+	for bi in Sim.BOSSES.size():
+		want_kinds.append(str(Sim.BOSSES[bi].kind))
+		want_lands.append("ocean" if str(Sim.BOSSES[bi].arena) == "sea" else str(Sim.STAGES[bi].scenery))
+	check(kinds == want_kinds and lands == want_lands and others == 0 and cleared,
+		"D-861: the boss rush: %s over %s, nothing else, then the stage is won" % [str(kinds), str(lands)])

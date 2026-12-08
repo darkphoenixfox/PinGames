@@ -51,6 +51,7 @@ func allows_operator_combo() -> bool:
 
 func enter() -> void:
 	portrait_only = false   # D-255: lays itself out for the TABLE's shape
+	Screens.show_single_dmd(false)   # D-858: no DMD on one screen here (shell/main.gd puts it back)
 	if not Screens.table_shape_changed.is_connected(_on_shape):
 		Screens.table_shape_changed.connect(_on_shape)
 	_ids = [locked_game] if not locked_game.is_empty() else Registry.ids()

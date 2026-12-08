@@ -88,6 +88,7 @@ func switch_to(new_mode: Node) -> void:
 	mode = new_mode
 	mode.shell = self
 	add_child(mode)
+	Screens.show_single_dmd(true)   # D-858: every screen has the DMD back but the picker
 	mode.enter()
 	if not first:
 		_fade_in()
