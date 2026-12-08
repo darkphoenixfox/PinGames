@@ -175,7 +175,10 @@ func _place_skip() -> void:
 	skip.reset_size()
 	var vp := get_viewport_rect().size
 	var m := vp.y * 0.03
-	skip.position = vp - skip.size - Vector2(m, m)
+	# D-838: left of the BACKGLASS and DMD when they stand on the right (Tilt
+	# Breaker on one screen, D-806), not under them.
+	var right := vp.x * clampf(Screens.panels_x, 0.0, 1.0)
+	skip.position = Vector2(right, vp.y) - skip.size - Vector2(m, m)
 
 
 func begin(from: int = 0) -> void:

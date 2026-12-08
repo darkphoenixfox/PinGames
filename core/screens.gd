@@ -491,9 +491,20 @@ func want_play_left(on: bool) -> void:
 func play_center() -> float:
 	if not (play_left and side_panels and current_layout == "single") or play_half_w <= 0.0:
 		return 0.5
-	return minf(0.5, PLAY_LEFT_GAP + play_half_w)
+	# D-836: as far towards the middle as leaves the panels on the right their
+	# full height (centred on a wide screen; at the left on a narrow one).
+	var win := Vector2(get_window().size)
+	if win.x <= 0.0 or win.y <= 0.0:
+		return minf(0.5, PLAY_LEFT_GAP + play_half_w)
+	var gap := win.x * PLAY_LEFT_GAP
+	var th := maxf(4.0, win.y * 0.013)
+	var ratio := float(Dmd.size.x) / Dmd.size.y
+	var w := (win.y * 0.92 - gap - th * 4.0) / (9.0 / 16.0 + 1.0 / ratio) * PLAY_LEFT_PANELS
+	var need := (w + th * 2.0 + gap * 2.0) / win.x
+	return minf(0.5, maxf(PLAY_LEFT_GAP + play_half_w, 1.0 - need - play_half_w))
 
 
+const PLAY_LEFT_PANELS := 0.8   # D-838: the BACKGLASS and DMD beside the play area, 20 % smaller than the most that fits
 const PLAY_LEFT_GAP := 0.025   # of the window's width, left of the play area and between it and the panels
 
 ## D-821: where the right-hand panels (their frames) start, as a share of the
@@ -853,7 +864,7 @@ func _place_single(win: Vector2) -> void:
 				var cw := maxf(win.x - x0 - gap - th * 2.0, 1.0)
 				var between := gap
 				var tall_k := 9.0 / 16.0 + 1.0 / ratio   # height per unit of width, the two together
-				var w := minf(cw, (win.y * 0.92 - between - th * 4.0) / tall_k)
+				var w := minf(cw, (win.y * 0.92 - between - th * 4.0) / tall_k * PLAY_LEFT_PANELS)   # D-838
 				bsz = Vector2(w, w * 9.0 / 16.0)
 				dsz = Vector2(w, w / ratio)
 				var top := (win.y - (bsz.y + dsz.y + between + th * 4.0)) * 0.5 + th

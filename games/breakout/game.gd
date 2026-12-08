@@ -1515,39 +1515,97 @@ func _go_two() -> void:
 
 
 ## Each player's energy bar on the TABLE, at the bottom corners (2P).
+## D-837: sprites: a round badge with the player's number, a metal casing
+## (nine-slice) holding a row of glossy cells, tinted in the player's colour
+## (a power-up's while one is on), the last cell part lit; low power blinks red.
+const P2_CELLS := 12
+const P2_CELL := Vector2(20, 34)
+const P2_FRAME := preload("res://assets/textures/breakout/hud/energy_frame.png")
+const P2_CELL_TEX := preload("res://assets/textures/breakout/hud/energy_cell.png")
+const P2_BADGE := preload("res://assets/textures/breakout/hud/energy_badge.png")
+const P2_COLOURS := [Color(0.4, 0.75, 1.0), Color(1.0, 0.6, 0.3)]
+
+
 func _build_p2_bars() -> void:
 	_p2_bars.clear()
 	for i in 2:
-		var box := VBoxContainer.new()
+		var right := i == 1
+		var box := Control.new()
 		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var l := UI.label(tr("TB_P%d" % (i + 1)), 36, [Color(0.5, 0.8, 1.0), Color(1.0, 0.65, 0.35)][i])
-		box.add_child(l)
-		var bg := ColorRect.new()
-		bg.custom_minimum_size = Vector2(240, 22)
-		bg.color = Color(0.1, 0.1, 0.15, 0.8)
-		var fill := ColorRect.new()
-		fill.size = Vector2(0, 22)
-		bg.add_child(fill)
-		box.add_child(bg)
-		box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if i == 0 else Control.PRESET_BOTTOM_RIGHT)
-		box.offset_left = 30.0 if i == 0 else -270.0
-		box.offset_right = 270.0 if i == 0 else -30.0
-		box.offset_top = -100.0
+		var frame_w := 36.0 + P2_CELLS * (P2_CELL.x + 4.0) - 4.0
+		var w := 78.0 + frame_w
+		box.size = Vector2(w, 96)
+		box.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT if not right else Control.PRESET_BOTTOM_RIGHT)
+		box.offset_left = 30.0 if not right else -30.0 - w
+		box.offset_right = 30.0 + w if not right else -30.0
+		box.offset_top = -126.0
 		box.offset_bottom = -30.0
+		# The badge, on the outer side, its number in the game's metal font.
+		var badge := TextureRect.new()
+		badge.texture = P2_BADGE
+		badge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		badge.size = Vector2(72, 72)
+		badge.position = Vector2(0.0 if not right else w - 72.0, 24)
+		badge.self_modulate = P2_COLOURS[i]
+		box.add_child(badge)
+		var num := UI.styled_label(str(i + 1), TITLE_FONT, 1)
+		num.add_theme_font_size_override("font_size", 40)
+		num.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		num.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		num.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		badge.add_child(num)
+		# The casing and its cells, filling from the badge's side.
+		var frame := NinePatchRect.new()
+		frame.texture = P2_FRAME
+		frame.patch_margin_left = 18
+		frame.patch_margin_right = 18
+		frame.patch_margin_top = 18
+		frame.patch_margin_bottom = 18
+		frame.size = Vector2(frame_w, 64)
+		frame.position = Vector2(78.0 if not right else 0.0, 28)
+		box.add_child(frame)
+		var cells: Array = []
+		for k in P2_CELLS:
+			var c := TextureRect.new()
+			c.texture = P2_CELL_TEX
+			c.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			c.size = P2_CELL
+			var slot := k if not right else P2_CELLS - 1 - k
+			c.position = Vector2(18.0 + slot * (P2_CELL.x + 4.0), 13)
+			frame.add_child(c)
+			cells.append(c)
+		# The power-ups in play, over the casing.
+		var l := UI.label("", 36, P2_COLOURS[i])
+		l.size = Vector2(frame_w - 24.0, 36)
+		l.position = Vector2(frame.position.x + 12.0, -14)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if not right else HORIZONTAL_ALIGNMENT_RIGHT
+		box.add_child(l)
 		add_to_play(box)
-		_p2_bars.append([box, fill, l])
+		_p2_bars.append([box, cells, l, badge])
 
 
 func _update_p2_bars() -> void:
+	var blink := fmod(Time.get_ticks_msec() * 0.001, 0.5) < 0.25
 	for i in _p2_bars.size():
-		var fill: ColorRect = _p2_bars[i][1]
+		var cells: Array = _p2_bars[i][1]
 		var pw: float = sim.player_get(i, "power")
 		var pu: String = sim.player_get(i, "powerup")
-		fill.size.x = 240.0 * pw
-		fill.color = POWERUP_COLORS.get(pu, Color(0.4, 0.75, 1.0) if i == 0 else Color(1.0, 0.6, 0.3))
+		var col: Color = POWERUP_COLORS.get(pu, P2_COLOURS[i])
+		var low := pw < 0.25
+		if low:
+			col = Color(1.0, 0.25, 0.2) if blink else col.darkened(0.3)
+		var lit := pw * P2_CELLS
+		for k in cells.size():
+			var a := clampf(lit - k, 0.0, 1.0)
+			# Unlit cells stay as dim glass; the edge of the charge part lit.
+			(cells[k] as TextureRect).self_modulate = Color(0.16, 0.2, 0.28, 0.7).lerp(col.lightened(0.15), a)
 		var pad: String = sim.player_get(i, "padup")
-		(_p2_bars[i][2] as Label).text = tr("TB_P%d" % (i + 1)) + ("  " + pu if not pu.is_empty() else "") \
-			+ ("  " + pad if not pad.is_empty() else "")
+		var words := PackedStringArray()
+		for t in [pu, pad]:
+			if not str(t).is_empty():
+				words.append(str(t))
+		(_p2_bars[i][2] as Label).text = "  ".join(words)
+		(_p2_bars[i][2] as Label).modulate = col
 		(_p2_bars[i][0] as Control).visible = _phase == "play"
 
 

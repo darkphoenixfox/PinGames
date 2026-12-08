@@ -6903,3 +6903,29 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** when a tutorial ends, fade to black before fading into the game, so the player sees the tutorial is over.
 - **Change (`core/tutorial.gd`):** at the end, or on a skip, the game's screen (its viewport, on a canvas layer over its HUD) fades to black in 0.45 s while the demo plays on under it; then `finished` fires and the game sets itself up for play behind the black, which fades away in 0.6 s. Every game gets it. The DMD and BACKGLASS (their own screens or boxes) don't fade.
 - **Status:** Accepted
+
+## D-835: Redline Zero: the generated buildings keep more triangles — 2026-12-08
+- **Problem (director):** some buildings had broken geometry (the desert's hangar: its roof in dark strips).
+- **Cause:** `prepare_shmup_jets.py` collapse-decimated D-651's generated buildings from about 40,000 triangles to 2,000 to 5,000, which tore their texture seams and shading (the lesson of D-090). Worst: the hangar (2,000) and the bunker (2,500); the snow cabin's roof jagged.
+- **Change:** prepared again from the same sources with 12,000 triangles for the hangar, bunker and snow cabin, and 8,000 for the three ruins (the city shows many). Before/after renders checked in Blender; the hangar in the desert checked in the game. Textures are unchanged. D-776's props (pumpjack, fuel depot, radar dish, watchtowers, temple ruin, oil rig) were baked onto their own low meshes, not decimated, and look clean: left as they are. The trees, palms, cacti and rocks keep their low counts (hundreds on screen).
+- **Status:** Accepted
+
+## D-836: Tilt Breaker on a wide screen: the play area in the middle — 2026-12-08
+- **Decision (director):** if the screen is wide enough, centre the play area and put the DMD and BACKGLASS on the right, rather than the play area at the left with so much empty space.
+- **Change (`Screens.play_center()`):** the play area (D-806) now sits as far towards the middle as still leaves the BACKGLASS and DMD on its right their full height: centred on a wide screen (32:9), at the left as before on a 16:9 one, in between on screens between those. The panels stay centred in the space on the right; the game's camera and its menus (D-821) follow `play_center()` as before.
+- **Status:** Accepted
+
+## D-837: Tilt Breaker 2P: the energy bars drawn with sprites — 2026-12-08
+- **Decision (director):** each player's power bar on the TABLE (two players) should look as detailed as the rest of the games, with sprites, not a flat rectangle.
+- **Change:** `scripts/tools/gen_tb_energy_bar.py` draws three sprites (`assets/textures/breakout/hud/`): a gunmetal casing with a bevel, rivets and a dark glass recess (a nine-slice), a glossy cell, and a round badge, the last two in greys for the game to tint. Each bar: the badge on the outer side with the player's number in the game's metal font, and the casing holding 12 cells, filling from the badge's side; the cells in the player's colour (blue, orange) or the power-up's while one is on, the last one part lit, the empty ones dim glass; below a quarter they blink red. The power-ups in play are written over the casing, in the same colour. Same places as before (the play area's bottom corners); D-287's DMD bars are unchanged. Proposal: for the director to judge.
+- **Status:** Accepted
+
+## D-838: Tilt Breaker on one screen: smaller panels; the skip prompt clear of them — 2026-12-08
+- **Decision (director):** the BACKGLASS and DMD on the right of the play area 20 % smaller; the HOW TO PLAY's skip prompt was drawn under the DMD.
+- **Change:** the panels beside the play area (D-806) are 80 % of the most that fits (`PLAY_LEFT_PANELS`); with D-836 the play area moves that much further towards the middle. The skip prompt (D-830) sits at the bottom right of what is left of the screen, left of the panels (`Screens.panels_x`), not in the screen's corner under the DMD.
+- **Status:** Accepted
+
+## D-839: One tester release for PC, Mac and Android — 2026-12-08
+- **Decision (director):** publish the Mac, Android and PC versions together in a single release on the repo.
+- **Release:** one GitHub pre-release, `tester-2026-12-08b`, holds the Windows zip (D-268/D-270), the Mac zip (D-820) and the Android APK (D-180, debug-signed for sideloading, as `build_android.ps1` builds it). It replaces the separate PC and Mac releases (D-268, D-820) from here on. The APK is also copied to the NAS (D-181).
+- **Status:** Accepted

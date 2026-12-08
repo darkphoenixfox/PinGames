@@ -53,6 +53,8 @@ JOBS = [("hero", 1.35, (0, 0, 1), (0, 1, 0), {}),
         ("tank", 1.15, (-1, 0, 0), (0, 0, 1), {"out": "tank_hull", "base": 0.0}),
         # D-651: scenery made from the racing game's sprites (comfy_hunyuan3d.py); they stand on their foot.
         # (Few triangles each: a forest has two hundred of them on screen.)
+        # D-835: but the buildings keep 12,000 (ruins 8,000): thinned to 2,000 to
+        # 5,000 the decimation tore their textures (the hangar's roof in strips).
         ("palm", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "palm_tree", "height": 1.5, "base": 0.0, "tex": 512, "tris": 3000}),
         ("tree", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "tree_oak", "height": 1.6, "base": 0.0, "tex": 512, "tris": 2500, "tone": 0.82}),
         ("pine", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "pine_tree", "height": 2.0, "base": 0.0, "tex": 512, "tris": 2000}),
@@ -87,13 +89,13 @@ JOBS = [("hero", 1.35, (0, 0, 1), (0, 1, 0), {}),
         ("fortress", 4.2, (0, -1, 0), (0, 0, 1), {"gen": True, "base": 0.0, "out": "fortress_boss", "tone": 1.7}),
         ("rock", 1.3, (0, 1, 0), (0, 0, 1), {"gen": True, "base": 0.0, "out": "rocks", "sat": 0.4, "tone": 0.75, "tex": 512, "tris": 1200}),
         # D-651, D-652: scenery from Qwen-Image pictures (the snowy pine from the racing game's sprite).
-        ("bunker", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "bunker_post", "height": 0.75, "base": 0.0, "tex": 512, "tris": 2500}),
-        ("hangar", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "hangar_shed", "height": 1.1, "base": 0.0, "tex": 512, "tris": 2000}),
-        ("ruin_a", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_block", "height": 2.6, "base": 0.02, "tex": 512, "tris": 5000, "sat": 0.45}),
-        ("ruin_b", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_tower", "height": 3.0, "base": 0.03, "tex": 512, "tris": 5000, "sat": 0.6}),
-        ("ruin_c", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_wrecks", "height": 0.6, "base": 0.08, "tex": 512, "tris": 3000, "sat": 0.7}),
+        ("bunker", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "bunker_post", "height": 0.75, "base": 0.0, "tex": 512, "tris": 12000}),
+        ("hangar", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "hangar_shed", "height": 1.1, "base": 0.0, "tex": 512, "tris": 12000}),
+        ("ruin_a", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_block", "height": 2.6, "base": 0.02, "tex": 512, "tris": 8000, "sat": 0.45}),
+        ("ruin_b", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_tower", "height": 3.0, "base": 0.03, "tex": 512, "tris": 8000, "sat": 0.6}),
+        ("ruin_c", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "ruin_wrecks", "height": 0.6, "base": 0.08, "tex": 512, "tris": 8000, "sat": 0.7}),
         ("snow_rock", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "snow_crag", "height": 1.4, "base": 0.0, "tex": 512, "tris": 3000}),
-        ("cabin", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "snow_cabin", "height": 1.3, "base": 0.0, "tex": 512, "tris": 3000}),
+        ("cabin", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "snow_cabin", "height": 1.3, "base": 0.0, "tex": 512, "tris": 12000}),
         ("snow_pine", 0.0, (1, 0, 0), (0, 0, 1), {"gen": True, "out": "snow_pine", "height": 2.0, "base": 0.0, "tex": 512, "tris": 2500}),
         ("attack_heli", 1.7, (-1, 0, 0), (0, 0, 1), {}),  # the helicopters; its rotor is added by the game (D-581)
         ("small_gunboat", 2.6, (-1, 0, 0), (0, 0, 1), {"base": 0.12}),   # D-582; its turrets are added by the game
