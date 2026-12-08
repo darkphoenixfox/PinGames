@@ -44,7 +44,7 @@ Layouts are `3screen`, `2screen` (DMD inside the backglass) and `windowed` (thre
 | `back` | Escape · Circle | Yes | Cancel / step back in menus; never quits (D-260) |
 
 The pad is the same on every screen layout (D-560).
-In a game, START held for 3 s pauses it and opens the QUIT GAME? menu (D-561).
+In a game, START held for 3 s pauses it and opens the pause menu: QUIT GAME, MAIN MENU, EXIT TO WINDOWS, CANCEL (D-561, D-845).
 
 Rules:
 - Holding both flippers counts as a third input ("chord"). Games may use it but must show it on screen.
