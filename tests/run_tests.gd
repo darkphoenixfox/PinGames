@@ -84,6 +84,8 @@ func test_cli() -> void:
 	check(cfg2.layout() == "single", "--cabinet=false: one screen")
 	cfg2.free()
 	check(load("res://core/cabinet_input.gd").DEFAULT_BINDINGS["gas"] == ["key:Up"], "the accelerator key is Up")
+	check(load("res://core/cabinet_input.gd").DEFAULT_BINDINGS["fire"] == ["key:X", "joy:2"]
+		and load("res://core/cabinet_input.gd").SINGLE_PAD["fire"] == ["joy:2"], "Redline Zero's fire button is Square / X (D-844)")
 	check(c.get("game") == "breakout", "cli game")
 	check(c.get("smoke") == true, "cli flag")
 	check(c.get("display.render_scale") == "1.5", "cli dotted override")
@@ -2441,7 +2443,7 @@ func test_racer_hd_assets() -> void:
 	# D-284: 2P input: player 2's actions and keys.
 	var CI = load("res://core/cabinet_input.gd")
 	check(CI.for_player(&"launch", 1) == &"p2_launch" and CI.for_player(&"launch", 0) == &"launch"
-		and CI.P2_ACTIONS.size() == 6 and CI.P2_KEYS.has("p2_flip_l"), "2P input: player 2's actions and keys")
+		and CI.P2_ACTIONS.size() == 7 and CI.P2_KEYS.has("p2_fire"), "2P input: player 2's actions and keys")
 	# D-219: random weather spells: at least WEATHER_MIN long, suited to the
 	# area, different per seed, the same for the same seed.
 	var spell_ok := true
@@ -3163,7 +3165,72 @@ func test_racer_sim() -> void:
 		d.step(dt, false, false)
 		for e in d.events:
 			d_banked += int(e[0] == "drift_end")
-	check(not d.drifting and d_banked == 0 and d.drift_points > 0.0, "releasing the steering ends the drift; its points wait (D-430)")
+	check(d.drifting and d_banked == 0, "letting go of the steering keeps the drift going (D-846)")
+	for i in 12:   # the other way
+		d.step(dt, cv < 0.0, cv > 0.0)
+		for e in d.events:
+			d_banked += int(e[0] == "drift_end")
+	check(not d.drifting and d_banked == 0 and d.drift_points > 0.0, "steering the other way ends the drift; its points wait (D-430, D-846)")
+	# D-847: on a straight nothing holds the drift's angle: the car comes round and the drift ends.
+	var ds = Sim.new()
+	ds.setup(7)
+	ds.state = Sim.State.RACE
+	ds.track.ensure(8000.0)
+	var s_flat := -1.0
+	for i in 4000:
+		var flat := true
+		for j in 60:
+			flat = flat and absf(ds.track.curvature(i * 2.0 + j * 2.0)) < Sim.DRIFT_MIN_CURV * 0.25
+		if flat:
+			s_flat = i * 2.0
+			break
+	ds.s = s_flat
+	ds.gear = Sim.Gear.HIGH
+	ds.v = 70.0
+	ds.traffic.clear()
+	ds.drifting = true
+	ds.drift_dir = 1.0
+	ds.drift_angle = Sim.DRIFT_ANGLE
+	for i in 12:
+		ds.step(dt, false, false)
+	var still: bool = ds.drifting and absf(ds.drift_angle) < Sim.DRIFT_ANGLE
+	for i in 40:
+		ds.step(dt, false, false)
+	check(s_flat >= 0.0 and still and not ds.drifting, "a drift on a straight comes round to the road and ends at a low angle (D-847)")
+	# D-846: with AUTOMATIC DRIFTING off, letting go ends it (D-430).
+	var dn = Sim.new()
+	dn.setup(7)
+	dn.state = Sim.State.RACE
+	dn.track.ensure(8000.0)
+	dn.s = s_curve
+	dn.gear = Sim.Gear.HIGH
+	dn.v = 70.0
+	dn.drift_hold = false
+	dn.traffic.clear()
+	for i in 30:
+		dn.step(dt, cv > 0.0, cv < 0.0)
+	var dn_drifted: bool = dn.drifting
+	for i in 30:
+		dn.step(dt, false, false)
+	check(dn_drifted and not dn.drifting and dn.drift_points > 0.0, "automatic drifting off: releasing the steering ends the drift (D-430)")
+	# D-846: the brake ends it too, but not the press that flicked it in.
+	var db = Sim.new()
+	db.setup(7)
+	db.state = Sim.State.RACE
+	db.track.ensure(8000.0)
+	db.s = s_curve
+	db.gear = Sim.Gear.HIGH
+	db.v = 70.0
+	db.manual = true
+	db.traffic.clear()
+	for i in 6:
+		db.step(dt, cv > 0.0, cv < 0.0, false, true)
+	var flicked: bool = db.drifting
+	for i in 6:
+		db.step(dt, false, false, false, false)
+	var kept: bool = db.drifting
+	db.step(dt, false, false, false, true)
+	check(flicked and kept and not db.drifting, "brake and steer flicks into a drift; a new press of the brake ends it (D-846)")
 	for i in 60:
 		d.step(dt, false, false)
 		for e in d.events:
@@ -3189,7 +3256,7 @@ func test_racer_sim() -> void:
 		var pts_before: float = dc.drift_points
 		for i in 24:
 			dc.traffic.clear()
-			dc.step(dt, false, false)
+			dc.step(dt, i < 12 and cv < 0.0, i < 12 and cv > 0.0)   # D-846: out of it by steering the other way, then let go
 			for e in dc.events:
 				banks += int(e[0] == "drift_end")
 		check(k > 0 or (dc.drift_points >= pts_before and pts_before > 0.0 and not dc.drifting and dc.drift_resume_t > 0.0), "a broken drift keeps its points while it can resume")
@@ -3511,6 +3578,35 @@ func test_racer_sim() -> void:
 func test_shmup_sim() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
 	var dt := 1.0 / 60.0
+	# D-844: with auto fire off, nothing is burst_n until the button is pressed; a press is four shots in a row.
+	var mf = Sim.new()
+	mf.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		mf.step(dt, false, false)
+	mf._wave_i = 9999
+	mf._flank_t = 9999.0
+	mf.god = true
+	mf.enemies.clear()
+	mf.shots.clear()
+	mf.auto_fire = false
+	var burst_n := 0
+	for i in 120:
+		mf.step(dt, false, false)
+		burst_n += mf.events.count(["fire"])
+	check(burst_n == 0, "shmup: auto fire off: no shots without a press")
+	mf.step(dt, false, false, false, false, true)
+	burst_n = mf.events.count(["fire"])
+	check(burst_n == 1, "shmup: auto fire off: the press fires at once")
+	for i in 120:
+		mf.step(dt, false, false)
+		burst_n += mf.events.count(["fire"])
+	check(burst_n == Sim.BURST_SHOTS, "shmup: auto fire off: a press is a burst of four shots")
+	mf.auto_fire = true
+	burst_n = 0
+	for i in 60:
+		mf.step(dt, false, false)
+		burst_n += mf.events.count(["fire"])
+	check(burst_n >= 7, "shmup: auto fire on: the guns fire by themselves")
 	# Every stage script is in time order, ends with its boss, and names known waves.
 	for st in Sim.STAGES:
 		var last := -1.0

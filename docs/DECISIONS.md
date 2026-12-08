@@ -6967,3 +6967,43 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **A BACKGLASS panel at the right edge (Neon Maw on one screen):** a quarter of the way down is under that panel, so there the prompt sits just above it. `Screens.right_panel` gives the panel's place (frame included, as shares of the window).
 - **Dev:** `--tut-show-skip` shows the prompt without a press, for screenshots.
 - **Status:** Accepted
+
+## D-844: Redline Zero: AUTO FIRE can be turned off; a fire button, a burst of four to a press
+- **Date:** 2026-12-08
+- **Decision (director):** an operator option turns Redline Zero's auto fire off. Then a third gamepad button fires, and each press fires four shots in a row, so the button need not be hammered. Only on one screen with a gamepad; every other setup, and Android, keeps auto fire.
+- **Setting:** `operator.rz_auto_fire` (true by default), GAME SETTINGS > REDLINE ZERO: AUTO FIRE.
+- **Button:** a new action, `fire` (FIRE (REDLINE ZERO) on the CONTROLS page, remappable): Square (X on an Xbox pad), and the X key. Player 2 has `p2_fire` (their pad's Square; F on a shared keyboard). An extra as the magna saves are (D-007): no game needs it. Not asked for in the first-run setup.
+- **Where it applies (`_manual_fire`):** the setting off, the one-screen layout, not Android, and not the touch overlay (it has no button for it). On one screen without a gamepad the X key fires, so a keyboard player is not left without guns (Claude's addition). A cabinet always fires by itself.
+- **The burst (`Sim.auto_fire`, `BURST_SHOTS` = 4):** a press fires at once and three more shots follow at the gun's own pace (`FIRE_INTERVAL` times the jet's gap), so pressing in time fires as fast as auto fire and no faster. A press during a burst starts the four again. The wingmen and the homing missiles fire only during a burst. Holding the button does not go on firing.
+- **HOW TO PLAY:** with it off, the guns' step reads PRESS TO FIRE A BURST and shows the button (the demo's jet still fires by itself).
+- **Test:** no shots without a press; a press is four shots; the default bindings.
+- **Status:** Accepted
+
+## D-845: The pause menu: four choices, one under the other, over the play area
+- **Date:** 2026-12-08
+- **Report (director):** in Tilt Breaker on one screen QUIT GAME? appeared under the BACKGLASS.
+- **Decision (director):** the menu's choices are QUIT GAME, MAIN MENU, EXIT TO WINDOWS and CANCEL, one under the other, centred on the play area and fitting inside it. QUIT GAME is offered only with a game in progress, not on the game's PRESS START screen. The operator can turn EXIT TO WINDOWS off. Supersedes D-260's QUIT GAME? with OK / CANCEL.
+- **What each does:** QUIT GAME ends the game and goes to that game's PRESS START screen (D-784). MAIN MENU leaves for the game menu. EXIT TO WINDOWS saves the settings and closes the program. CANCEL goes on with the game; BACK (Circle), EXIT or START again do the same (D-794). CANCEL is the choice the menu opens on, so a stray press is safe.
+- **Choosing:** up / down (D-822) or the flippers (D-007), wrapping round; LAUNCH picks.
+- **Placing (`GameMode._place_quit`):** the words are centred on `Screens.play_center()` and laid out no wider than the play area (`play_half_w`), clear of the panels beside it; wider words are scaled down. A game with no side panels, and a cabinet, get the middle of the TABLE as before.
+- **EXIT TO WINDOWS:** a new setting, `operator.pause_exit` (true by default), GAME SETTINGS > PAUSE MENU: EXIT TO WINDOWS. Never in a browser (D-176). On a system that is not Windows it reads EXIT (Claude's wording).
+- **DMD:** PAUSED over the current choice (Claude's wording; the menu itself has no title).
+- **Status:** Accepted
+
+## D-846: Turbo Run: AUTOMATIC DRIFTING, a drift that goes on until it is steered or braked out of
+- **Date:** 2026-12-08
+- **Decision (director):** once the car is drifting it keeps drifting until the player presses the brake or steers the other way, and does not straighten by itself when the steering is let go. An operator setting chooses: AUTOMATIC DRIFTING ON (the car stays in the drift) or OFF (it straightens, as before).
+- **Setting:** `operator.rc_drift_hold` (on by default, Claude's choice of default), GAME SETTINGS > TURBO RUN: AUTOMATIC DRIFTING.
+- **On (`Sim.drift_hold`):** the steering may be let go. Steering the other way for `DRIFT_COUNTER_HOLD` (0.125 s; a stick past 30 %) ends the drift. So does the brake, on a new press: the press that flicked the car into the drift (brake and steer, D-189) does not end it. With 2 buttons there is no brake: only steering the other way ends it. It still ends when the car is too slow, spins or the race is over. The points wait `DRIFT_RESUME` as before (D-430).
+- **Off:** D-430 as it was: the drift lasts while the steering is held into it and ends 0.25 s after it is let go.
+- **Note:** on, a drift carried out of a bend onto a straight goes on (and scores) until the player ends it.
+- **Test:** letting go keeps the drift; the other way ends it; the brake ends it but not the flick's own press; off, letting go ends it.
+- **Status:** Accepted
+
+## D-847: Turbo Run: a drift ends when the car is nearly in line with the road
+- **Date:** 2026-12-08
+- **Decision (director):** stop drifting when the car's angle is close to the road's direction.
+- **Change (`Sim._update_drift`, AUTOMATIC DRIFTING on, D-846):** a drift keeps its angle while something sustains it: the bend it is in (curvature over half `DRIFT_MIN_CURV`, bending the drift's way) or the steering held into it. With neither (the road has straightened, or bends the other way) the car comes round to the road at `DRIFT_UNWIND` (45 degrees a second), and once its angle is under `DRIFT_LOW_ANGLE` (8 degrees) the drift is over (the points wait as in D-430). So a drift no longer goes on down a straight, which D-846 noted. Entering a new bend the same way, or steering into the drift again, before it ends brings the angle back.
+- **With AUTOMATIC DRIFTING off:** unchanged.
+- **Test:** a drift put on a straight unwinds and ends.
+- **Status:** Accepted

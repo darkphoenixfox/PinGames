@@ -55,7 +55,11 @@ const WALL := Track.ROAD_HALF + 26.0
 const DRIFT_MIN_SPEED := 42.0
 const DRIFT_MIN_CURV := 1.0 / 260.0
 const DRIFT_ENTRY_HOLD := 0.12   # s of steering into the corner before it breaks loose
-const DRIFT_EXIT_HOLD := 0.25    # s without steering before it grips again
+const DRIFT_EXIT_HOLD := 0.25    # s without steering before it grips again (with `drift_hold` off)
+const DRIFT_COUNTER_HOLD := 0.125   # D-846: s of steering the other way before it grips again (with `drift_hold` on)
+const DRIFT_LOW_ANGLE := 8.0      # D-847: degrees: a drift nothing sustains ends once its angle is under this
+const DRIFT_UNWIND := 45.0        # D-847: degrees / s the car comes round to the road at
+const DRIFT_COUNTER := 0.3          # how far the other way a stick must be to count
 const DRIFT_GRIP := 0.45         # fraction of the centrifugal push felt while drifting
 const DRIFT_STEER := 1.25
 const DRIFT_DRAG := 2.5
@@ -310,6 +314,11 @@ var drift_angle := 0.0         # degrees, signed like drift_dir
 var drift_points := 0.0
 var _drift_entry := 0.0
 var _drift_exit := 0.0
+## D-846: the operator's AUTOMATIC DRIFTING: on, a drift goes on until the
+## player steers the other way or brakes; off, it ends when the steering is let go.
+var drift_hold := true
+var _drift_sustained := true    # D-847: the bend or the steering is holding the drift's angle
+var _drift_brake_ok := false    # D-846: the brake has been let go since the drift began (the press that flicked it in does not end it)
 var drift_resume_t := 0.0     # D-430: >0 while a broken drift can still pick up its points
 var boost_t := 0.0             # s of nitro boost left
 var boosting := false          # boost_t > 0 this step
@@ -377,7 +386,7 @@ var done := false
 ## for whichever car is live. Shared: the track, traffic and the random stream.
 const PLAYER_FIELDS := ["state", "countdown", "manual", "pedal", "shift_request", "touch_shift", "autopilot", "s", "x", "v",
 	"lat_v", "steer", "throttle", "steer_axis", "gas_axis", "braking", "auto_braking", "offroad",
-	"drifting", "drift_dir", "drift_angle", "drift_points", "_drift_entry", "_drift_exit", "drift_resume_t", "boost_t",
+	"drifting", "drift_dir", "drift_angle", "drift_points", "_drift_entry", "_drift_exit", "_drift_brake_ok", "_drift_sustained", "drift_resume_t", "boost_t",
 	"boosting", "pickups", "_next_pickup_s", "_next_id_pickups", "car", "gear", "_launch_t",
 	"_rev_lock_l", "_rev_lock_r", "freeze_time", "perfect_t", "rpm", "shift_hold", "_shift_lock",
 	"police", "backup", "busted_t", "radar", "_trap_passed", "in_tunnel", "_scrape_t", "grace_t", "finished",
@@ -1435,23 +1444,50 @@ func _update_drift(dt: float, want: float, c: float, brake: bool) -> void:
 				drift_points = 0.0                 # a new drift (else the broken one goes on)
 			drift_resume_t = 0.0
 			_drift_exit = 0.0
+			_drift_brake_ok = not brake
+			_drift_sustained = true
 			events.append(["drift_start", drift_dir])
 	else:
-		var holding := want == -drift_dir
-		if holding:
-			_drift_exit = 0.0
+		var out := false
+		if drift_hold:
+			# D-846: a drift goes on by itself, the steering let go or not. It ends
+			# when the player steers the other way (for DRIFT_COUNTER_HOLD s) or
+			# presses the brake (a new press: not the one that flicked it in).
+			if want * drift_dir > DRIFT_COUNTER:
+				_drift_exit += dt
+			else:
+				_drift_exit = 0.0
+			if not brake:
+				_drift_brake_ok = true
+			out = _drift_exit >= DRIFT_COUNTER_HOLD or (brake and _drift_brake_ok)
+			# D-847: the bend it is in, or the steering held into it, keeps the
+			# car at its angle. Without either (the road has straightened, or
+			# bends the other way) the car comes round to the road, and once its
+			# angle is low the drift is over.
+			_drift_sustained = drift_dir * c > DRIFT_MIN_CURV * 0.5 or want * drift_dir < -DRIFT_COUNTER
+			out = out or (not _drift_sustained and absf(drift_angle) <= DRIFT_LOW_ANGLE)
 		else:
-			_drift_exit += dt * (2.0 if want == drift_dir else 1.0)
+			# D-430: it lasts while the steering is held into it; let go
+			# (DRIFT_EXIT_HOLD s, half that steering the other way), the car straightens.
+			if want == -drift_dir:
+				_drift_exit = 0.0
+			else:
+				_drift_exit += dt * (2.0 if want == drift_dir else 1.0)
+			out = _drift_exit >= DRIFT_EXIT_HOLD
 		if v < DRIFT_MIN_SPEED * 0.6 or spin_t > 0.0 or state != State.RACE:
 			_end_drift()
-		elif _drift_exit >= DRIFT_EXIT_HOLD:
-			# Let go: the car grips again, but the points wait (D-430).
+		elif out:
+			# Out of it: the car grips again, but the points wait (D-430).
 			drifting = false
 			drift_resume_t = DRIFT_RESUME
 		else:
 			drift_points += v * dt * 25.0
 	var target := drift_dir * DRIFT_ANGLE if drifting else 0.0
-	drift_angle = move_toward(drift_angle, target, dt * (120.0 if drifting else 90.0))
+	var turn := 120.0 if drifting else 90.0
+	if drifting and drift_hold and not _drift_sustained:   # D-847: coming round to the road
+		target = 0.0
+		turn = DRIFT_UNWIND
+	drift_angle = move_toward(drift_angle, target, dt * turn)
 
 
 ## Tunnel walls stand on the road's edges (D-127). Driving in off the road hits

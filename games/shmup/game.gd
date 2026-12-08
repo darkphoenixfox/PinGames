@@ -246,6 +246,7 @@ var _bomb := false
 var _fire_snd_at := 0          # D-632: and a small one
 var _shell_snd_at := 0         # D-630: when a big gun was last heard (ms)
 var _roll := false
+var _fire := false   # D-844: the fire button was pressed (AUTO FIRE off)
 var _shot_n := 0
 var _shake := 0.0
 var _hud: Hud
@@ -330,6 +331,7 @@ var _two := false               # this game is for two
 var _select_players := false    # the menu's first page: 1 or 2 players
 var _bomb2 := false
 var _roll2 := false
+var _fire2 := false
 var _jets := ["eagle", "eagle"]   # each player's
 var _hangar_player := 0
 var _hangar_who: Label
@@ -540,6 +542,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 						_roll2 = true
 					&"p2_back", &"p2_magna_l", &"p2_magna_r":
 						_bomb2 = true
+					&"fire":   # D-844
+						_fire = true
+					&"p2_fire":
+						_fire2 = true
 				return
 			if _pad_controls():
 				# D-794: a gamepad's own layout: Cross rolls, Circle drops a bomb
@@ -549,6 +555,8 @@ func on_action(action: StringName, pressed: bool) -> void:
 						_roll = true
 					&"back", &"magna_l", &"magna_r":
 						_bomb = true
+					&"fire":   # D-844: Square / X (a burst, with AUTO FIRE off)
+						_fire = true
 				return
 			match action:
 				&"magna_l", &"magna_r":   # D-546: a magna save drops a bomb at once
@@ -816,6 +824,15 @@ func _pad_controls() -> bool:
 	return Screens.current_layout == "single"
 
 
+## D-844: the guns fire only when their button is pressed: the operator's
+## AUTO FIRE is off, on one screen with a gamepad or keys. A cabinet has no
+## button for it (D-007), nor has the touch overlay; Android keeps auto fire.
+func _manual_fire() -> bool:
+	if bool(Config.get_value("operator", "rz_auto_fire")) or not _pad_controls():
+		return false
+	return not OS.has_feature("android") and Controls.device() != "touch"
+
+
 func back() -> bool:
 	if _phase == "hangar":
 		_leave_hangar()
@@ -860,18 +877,21 @@ func _process(delta: float) -> void:
 				if Config.cli.has("ss-auto2"):   # dev: it weaves about by itself
 					p2.axis = sin(sim.time * 0.9) * 0.8
 					p2.lift = sin(sim.time * 0.55) * 0.7
-				sim.set_input(1, CabinetInput.is_down(&"p2_flip_l"), CabinetInput.is_down(&"p2_flip_r"), _bomb2, _roll2)
+				sim.set_input(1, CabinetInput.is_down(&"p2_flip_l"), CabinetInput.is_down(&"p2_flip_r"), _bomb2, _roll2, _fire2)
 				_bomb2 = false
 				_roll2 = false
+				_fire2 = false
 			var l := CabinetInput.is_down(&"flip_l")
 			var r := CabinetInput.is_down(&"flip_r")
 			if Config.cli.has("ss-auto"):   # dev: the autopilot flies
 				var d := sim.auto_dir()
 				l = d < 0
 				r = d > 0
-			sim.step(minf(delta, 0.05), l, r, _bomb, _roll)
+			sim.auto_fire = not _manual_fire()
+			sim.step(minf(delta, 0.05), l, r, _bomb, _roll, _fire)
 			_bomb = false
 			_roll = false
+			_fire = false
 			_handle_events()
 		"tutorial":   # D-XXX: the demo flies itself
 			_tut_step_sim(delta)
@@ -5345,6 +5365,7 @@ func _tut_step_sim(delta: float) -> void:
 	_place_tut_box()
 	sim.axis = _tut_axis
 	sim.lift = _tut_lift
+	sim.auto_fire = true   # (the demo's jet fires by itself, whatever the setting)
 	sim.step(minf(delta, 0.05), false, false, _tut_bomb, _tut_roll)
 	_tut_bomb = false
 	_tut_roll = false
@@ -5397,7 +5418,8 @@ func _tut_steps() -> Array:
 	return [
 		{"text": "TUT_SS_MOVE4" if pad else "TUT_SS_MOVE", "inputs": [_tut_move], "time": 7.0 if pad else 5.2,
 			"enter": _tut_still, "tick": _tut_tick_move},
-		{"text": ["TUT_SS_FIRE", "TUT_SS_FIRE_AIM"], "inputs": [], "time": 5.0, "y": 0.48,
+		{"text": ["TUT_SS_FIRE_BTN" if _manual_fire() else "TUT_SS_FIRE", "TUT_SS_FIRE_AIM"],   # D-844
+			"inputs": ["fire"] if _manual_fire() else [], "time": 5.0, "y": 0.48,
 			"enter": _tut_enter_fire, "tick": _tut_tick_fire},
 		{"text": ["TUT_SS_ROLL", "TUT_SS_ROLL_BACK"], "inputs": [_tut_roll_tok], "time": 6.0, "y": 0.48,
 			"enter": _tut_enter_roll, "tick": _tut_tick_roll},
@@ -5444,6 +5466,8 @@ func _tut_enter_fire() -> void:
 
 func _tut_tick_fire(t: float, _d: float) -> void:
 	_tut_axis = sin((t - 1.2) * 2.2) * 0.32 if t > 1.2 else 0.0
+	if _manual_fire():   # D-844: a press for each burst
+		_tut_press("fire", fmod(t, Sim.BURST_SHOTS * Sim.FIRE_INTERVAL) < 0.16)
 
 
 ## 3. The barrel roll: a helicopter fires at the jet; it rolls through, and

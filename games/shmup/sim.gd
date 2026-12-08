@@ -414,6 +414,8 @@ class Pilot:
 	var steer := 0.0             # D-819: which way its player steers (-1..1), even when held at an edge
 	var in_bomb := false
 	var in_roll := false
+	var in_fire := false         # D-844: the fire button, pressed (it counts with `auto_fire` off)
+	var burst: int = 0           # D-844: shots still to come from the last press
 	var score: int = 0                 # D-785: its own (the sim's `score` is everyone's together)
 	var lives: int = 1                 # one jet (D-563): its shield is what there is to lose
 	var jet: String = "eagle"             # D-769: which of JETS is flown (set before `setup`)
@@ -618,6 +620,11 @@ var _bomb_armed: bool:
 	get: return cur._bomb_armed
 	set(v): cur._bomb_armed = v
 var god := false               # dev: nothing hurts the player
+## D-844: the guns fire by themselves. Off (the operator's AUTO FIRE, on one
+## screen): each press of the fire button is a burst of BURST_SHOTS shots, at
+## the gun's own pace; the wingmen and the missiles fire with it.
+var auto_fire := true
+const BURST_SHOTS := 4
 var _bomb_latched: bool:
 	get: return cur._bomb_latched
 	set(v): cur._bomb_latched = v
@@ -754,12 +761,13 @@ func join(p_jet: String = "eagle") -> bool:
 
 
 ## What the second player holds, before each `step` (the first's are its arguments).
-func set_input(i: int, left: bool, right: bool, bomb: bool = false, roll: bool = false) -> void:
+func set_input(i: int, left: bool, right: bool, bomb: bool = false, roll: bool = false, fire: bool = false) -> void:
 	var pl: Pilot = pilots[i]
 	pl.in_left = left
 	pl.in_right = right
 	pl.in_bomb = bomb
 	pl.in_roll = roll
+	pl.in_fire = fire
 
 
 ## The first pilot still in the game.
@@ -933,15 +941,16 @@ func _begin_stage() -> void:
 
 
 # --- step ---------------------------------------------------------------------------
-func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = false) -> void:
+func step(dt: float, left: bool, right: bool, bomb: bool = false, roll: bool = false, fire: bool = false) -> void:
 	events.clear()
 	if state == State.OVER:
 		return
-	set_input(0, left, right, bomb, roll)
+	set_input(0, left, right, bomb, roll, fire)
 	_step(dt)
 	for pl in pilots:   # (pressed, not held)
 		pl.in_bomb = false
 		pl.in_roll = false
+		pl.in_fire = false
 	cur = _lead()
 
 
@@ -1357,9 +1366,18 @@ func _fire(dt: float) -> void:
 		if weapon_t <= 0.0:
 			weapon = MAX_WEAPON - 1
 			events.append(["weapon_down", cur.index])
+	if cur.in_fire:
+		cur.burst = BURST_SHOTS
+	if not (auto_fire or cur.burst > 0):
+		# D-844: holding fire: every gun is ready for the next press, none ahead of it.
+		_fire_t = maxf(_fire_t - dt, 0.0)
+		_kick_t = maxf(_kick_t - dt, 0.0)
+		_missile_t = maxf(_missile_t - dt, 0.0)
+		return
 	_fire_t -= dt
 	if _fire_t <= 0.0:
 		_fire_t += FIRE_INTERVAL * float(JETS[jet].gap)
+		cur.burst = maxi(cur.burst - 1, 0)
 		var y := player_y - 0.55
 		match (0 if JETS[jet].focus else weapon):   # D-594: one line of shots to begin with
 			0:   # D-769: the lance: straight ahead, harder with each level

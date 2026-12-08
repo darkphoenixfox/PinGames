@@ -17,6 +17,7 @@ const ACTIONS: Array[StringName] = [
 	&"back",   # D-260: cancel / go back in menus (a pad's Circle); never quits
 	&"gas",    # D-795: Turbo Run's accelerator on a keyboard (a pad uses R2, read as an axis)
 	&"up", &"down",   # D-822: extras for menus laid out top to bottom; no game needs them (D-007)
+	&"fire",   # D-844: Redline Zero's guns, with the operator's AUTO FIRE off (one screen only; an extra, D-007)
 ]
 
 ## One gamepad layout for every screen layout (D-560; it was two: D-019 and
@@ -38,6 +39,7 @@ const DEFAULT_BINDINGS := {
 	"gas": ["key:Up"],                             # D-795: a pad's R2 is read as an axis instead
 	"up": ["key:Up", "joy:11", "axis:1-"],         # D-822: D-pad or stick up (menus only)
 	"down": ["key:Down", "joy:12", "axis:1+"],     # D-822: D-pad or stick down (menus only)
+	"fire": ["key:X", "joy:2"],                    # D-844: Square / X
 }
 
 ## The pad's part of the defaults. On the single-screen layout the pad is
@@ -56,20 +58,22 @@ const SINGLE_PAD := {
 	"gas": [],
 	"up": ["joy:11", "axis:1-"],
 	"down": ["joy:12", "axis:1+"],
+	"fire": ["joy:2"],
 }
 
 ## D-284: local 2-player (single-screen landscape only). Player 2 has its own
 ## actions; when 2P is on (`set_two_player`), each gamepad is a player (pad 1 =
 ## P1, pad 2 = P2), one pad alone is P2 with the keyboard as P1, and with no
 ## pad the keyboard splits: P1 arrows / Space / Ctrl, P2 A D / W / Q E.
-const P2_ACTIONS: Array[StringName] = [&"p2_flip_l", &"p2_flip_r", &"p2_launch", &"p2_magna_l", &"p2_magna_r", &"p2_back"]
+const P2_ACTIONS: Array[StringName] = [&"p2_flip_l", &"p2_flip_r", &"p2_launch", &"p2_magna_l", &"p2_magna_r", &"p2_back", &"p2_fire"]
 const P2_KEYS := {
 	"p2_flip_l": ["key:A"], "p2_flip_r": ["key:D"], "p2_launch": ["key:W"],
 	"p2_magna_l": ["key:Q"], "p2_magna_r": ["key:E"], "p2_back": ["key:S"],
+	"p2_fire": ["key:F"],   # D-844
 }
 ## Per-player actions: each pad only drives its own player's. D-794: BACK
 ## (Circle) too, Redline Zero's bomb; in menus only player 1's goes back.
-const PLAYER_ACTIONS: Array[StringName] = [&"flip_l", &"flip_r", &"launch", &"magna_l", &"magna_r", &"back"]
+const PLAYER_ACTIONS: Array[StringName] = [&"flip_l", &"flip_r", &"launch", &"magna_l", &"magna_r", &"back", &"fire"]
 var two_player := false
 var devices := [-1, -1]   # each player's gamepad (-1 = keyboard)
 ## D-796: the pads two players should have (player 1's first), when a second

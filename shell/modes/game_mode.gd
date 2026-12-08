@@ -610,13 +610,17 @@ func _loading() -> bool:
 	return is_instance_valid(_overlay) and not _overlay.is_queued_for_deletion()
 
 
-# --- quit confirmation (D-260) -----------------------------------------------------
-## Single screen: EXIT (a pad's Start) pauses the game and asks QUIT GAME?
-## with OK / CANCEL. The flippers (D-pad, stick) choose, LAUNCH (Cross) picks,
-## BACK (Circle) or EXIT again cancels.
+# --- the pause menu (D-260, D-845) ---------------------------------------------------
+## EXIT (on one screen; D-794: a pad's START in play; D-561: START held, on
+## any layout) pauses the game and shows a menu, its choices one under the
+## other: QUIT GAME (back to the game's own PRESS START screen, D-784), MAIN
+## MENU, EXIT TO WINDOWS, CANCEL. Up / down or the flippers choose, LAUNCH
+## (Cross) picks, BACK (Circle), EXIT or START again cancels.
 var _quit_box: Control
-var _quit_sel := 1   # 0 OK, 1 CANCEL (cancel first, so a stray press is safe)
-var _quit_items: Array = []
+var _quit_sel := 0
+var _quit_items: Array = []   # the labels
+var _quit_keys: Array = []    # what each one does: "game", "menu", "os", "cancel"
+const QUIT_LABELS := {"game": "QUIT_GAME", "menu": "QUIT_MAIN_MENU", "os": "QUIT_EXIT_WINDOWS", "cancel": "QUIT_CANCEL"}
 
 
 ## D-561: START held for 3 s (shell/main.gd) opens the menu, on any layout.
@@ -630,53 +634,104 @@ func open_menu() -> void:
 	CabinetInput.mute_until_release()
 
 
+## The menu's choices. QUIT GAME only with a game in progress (not on the
+## game's PRESS START screen, where there is none to quit). No EXIT in a
+## browser, whose page cannot close itself (D-176), nor when the operator
+## turned it off (GAME SETTINGS > PAUSE MENU: EXIT TO WINDOWS).
+func _quit_choices() -> Array:
+	var keys := ["game", "menu", "os", "cancel"]
+	if module != null and module.at_title():
+		keys.erase("game")
+	if OS.has_feature("web") or not bool(Config.get_value("operator", "pause_exit")):
+		keys.erase("os")
+	return keys
+
+
+func _quit_label(key: String) -> String:
+	if key == "os" and not OS.has_feature("windows"):
+		return tr("QUIT_EXIT_APP")   # (a Mac, a phone: not Windows)
+	return tr(QUIT_LABELS[key])
+
+
 func _open_quit() -> void:
 	module.process_mode = Node.PROCESS_MODE_DISABLED
-	_quit_sel = 1
+	_quit_keys = _quit_choices()
+	_quit_sel = _quit_keys.find("cancel")   # cancel first, so a stray press is safe
 	# Over the whole TABLE, whatever its shape (not the portrait frame).
 	_quit_box = UI.fill(Color(0, 0, 0, 0.75))
 	Screens.table.add_child(_quit_box)
 	_owned.append(_quit_box)
 	_quit_box.z_index = 120
-	var col := UI.vstack(60)
-	col.add_child(UI.styled_label(tr("QUIT_GAME_TITLE"), UI.SHELL_TITLE_FONT, 2))
-	var row := HBoxContainer.new()
-	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 120)
+	var col := UI.vstack(36)
 	_quit_items.clear()
-	for k in ["QUIT_OK", "QUIT_CANCEL"]:
-		var l := UI.label(tr(k), 72, UI.WHITE)
-		row.add_child(l)
+	for k in _quit_keys:
+		var l := UI.label("> %s <" % _quit_label(k), 72, UI.WHITE)   # (as wide as it gets: marked as the choice)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		col.add_child(l)
 		_quit_items.append(l)
-	col.add_child(row)
-	_quit_box.add_child(col)
+	# The words over the play area, and no wider than it.
+	var holder := Control.new()
+	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_quit_box.add_child(holder)
+	holder.add_child(col)
+	_place_quit(holder, col.get_combined_minimum_size().x)
+	_quit_dmd = Dmd.snapshot()   # D-596: the game's own display, put back if it goes on
 	_refresh_quit()
 	Audio.sfx("error")
-	_quit_dmd = Dmd.snapshot()   # D-596: the game's own display, put back if it goes on
-	Dmd.show_text(tr("QUIT_GAME_TITLE"), tr("QUIT_OK") + " / " + tr("QUIT_CANCEL"), Dmd.YELLOW, Dmd.WHITE)
+
+
+## D-845: the menu's words centred on the play area (`Screens.play_center()`),
+## inside it and clear of the panels beside it (Tilt Breaker on one screen:
+## they were under the BACKGLASS); `need` wide, scaled down when that is more
+## than there is room for.
+const QUIT_MARGIN := 0.02   # of the TABLE's width, kept clear on each side
+func _place_quit(holder: Control, need: float) -> void:
+	var b := Vector2(Screens.table_base())
+	var cx := b.x * 0.5
+	var half := b.x * 0.5
+	if Screens.current_layout == "single" and Screens.side_panels and Screens.play_half_w > 0.0:
+		cx = Screens.play_center() * b.x
+		half = minf(Screens.play_half_w * b.x, minf(cx, Screens.panels_x * b.x - cx))
+	half = maxf(half - b.x * QUIT_MARGIN, 1.0)
+	var k := minf(1.0, half * 2.0 / maxf(need, 1.0))
+	holder.scale = Vector2(k, k)
+	holder.position = Vector2(cx - half, 0.0)
+	holder.size = Vector2(half * 2.0, b.y) / k
 
 
 func _refresh_quit() -> void:
 	for i in _quit_items.size():
 		var l: Label = _quit_items[i]
 		var on := i == _quit_sel
-		l.text = ("> %s <" if on else "%s") % tr(["QUIT_OK", "QUIT_CANCEL"][i])
+		l.text = ("> %s <" if on else "%s") % _quit_label(_quit_keys[i])
 		l.add_theme_color_override("font_color", UI.YELLOW if on else UI.GREY)
+	Dmd.show_text(tr("QUIT_PAUSED"), _quit_label(_quit_keys[_quit_sel]), Dmd.YELLOW, Dmd.WHITE)
 
 
 func _quit_action(action: StringName, pressed: bool) -> void:
 	if not pressed:
 		return
+	var n := _quit_items.size()
 	match action:
-		&"flip_l", &"flip_r":
-			_quit_sel = 1 - _quit_sel
+		&"flip_l", &"up":
+			_quit_sel = (_quit_sel + n - 1) % n
+			Audio.sfx("move")
+			_refresh_quit()
+		&"flip_r", &"down":
+			_quit_sel = (_quit_sel + 1) % n
 			Audio.sfx("move")
 			_refresh_quit()
 		&"launch":
-			if _quit_sel == 0:
-				_leave()
-			else:
-				_close_quit()
+			match str(_quit_keys[_quit_sel]):
+				"game":
+					shell.return_to_game(game_id)
+				"menu":
+					shell.abort_game()
+				"os":
+					Config.save()
+					get_tree().quit()
+				_:
+					_close_quit()
 		&"back", &"exit", &"start":   # D-794: START again goes back to the game
 			_close_quit()
 

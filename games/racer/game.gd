@@ -1188,6 +1188,7 @@ func _read_input() -> Array:
 	# D-795) accelerates and revs from the start, L2 brakes, Cross shifts.
 	var pedal := _pedal(_role)
 	sim.player_set(_role, "pedal", pedal)
+	sim.drift_hold = bool(Config.get_value("operator", "rc_drift_hold"))   # D-846
 	if (l2 > 0.3 or _used_gas or pedal) and not bool(sim.player_get(_role, "manual")):
 		sim.player_set(_role, "manual", true)   # triggers mean a pad: brake and shifter controls (D-189)
 		_seen_magna = true
@@ -4803,7 +4804,12 @@ func _animate(delta: float) -> void:
 	if not _cam_ready:
 		_cam_x = sim.x
 		_cam_ready = true
-	_cam_x = lerpf(_cam_x, sim.x, 1.0 - exp(-delta * 6.0))
+	# Trial (director, 2026-12-08): no lag, so the car does not seem to slide
+	# back when the steering is let go. `--rc-cam-lag` brings the old lag back, to compare.
+	if Config.cli.has("rc-cam-lag"):
+		_cam_x = lerpf(_cam_x, sim.x, 1.0 - exp(-delta * 6.0))
+	else:
+		_cam_x = sim.x
 	# D-472: during an arrest it pulls back and up, so the busted car (stopped
 	# behind the police car) stays on screen.
 	_arrest_cam = move_toward(_arrest_cam, 1.0 if (sim.pursuit and not sim.arrest.is_empty()) else 0.0, delta * 0.8)

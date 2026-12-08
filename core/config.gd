@@ -58,6 +58,13 @@ const DEFAULTS := {
 		"scanlines": false,
 		# D-825: the games' HOW TO PLAY at the start of every game (D-824).
 		"tutorials": true,
+		# D-844: Redline Zero's guns fire by themselves. Off: a button fires
+		# (one screen with a gamepad or keys only; elsewhere they still do).
+		"rz_auto_fire": true,
+		# D-846: Turbo Run: a drift goes on by itself (off: it ends when the steering is let go).
+		"rc_drift_hold": true,
+		# D-845: the pause menu offers EXIT TO WINDOWS (a public machine turns it off).
+		"pause_exit": true,
 		# D-379: the first-run controls setup has been completed.
 		"setup_done": false,
 		# D-818: the game last started from the menu (its id), selected there next run.

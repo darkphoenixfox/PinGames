@@ -94,6 +94,8 @@ static func _pad_spec(token: String, ps: bool) -> Dictionary:
 			return {"kind": "face", "shape": "circle", "color": PS_RED} if ps else {"kind": "face", "text": "B", "color": XB_RED}
 		"exit":
 			return {"kind": "face", "shape": "triangle", "color": PS_GREEN} if ps else {"kind": "face", "text": "Y", "color": XB_YELLOW}
+		"fire":   # D-844
+			return {"kind": "face", "shape": "square", "color": PS_PINK} if ps else {"kind": "face", "text": "X", "color": XB_BLUE}
 		"magna_l":
 			return {"kind": "shoulder", "text": "L1" if ps else "LB"}
 		"magna_r":

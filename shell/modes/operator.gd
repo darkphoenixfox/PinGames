@@ -219,6 +219,9 @@ func _gameplay_items() -> Array:
 			[tr("VAL_DMD_COLOR"), tr("VAL_DMD_MONO")], func(v): _set_dmd_mono(v)),
 		_cfg_choice("OP_SCANLINES", "operator", "scanlines", [true, false], _on_off()),   # D-387
 		_cfg_choice("OP_TUTORIALS", "operator", "tutorials", [true, false], _on_off()),   # D-825
+		_cfg_choice("OP_RZ_AUTO_FIRE", "operator", "rz_auto_fire", [true, false], _on_off()),   # D-844
+		_cfg_choice("OP_RC_DRIFT_HOLD", "operator", "rc_drift_hold", [true, false], _on_off()),   # D-846
+		_cfg_choice("OP_PAUSE_EXIT", "operator", "pause_exit", [true, false], _on_off()),   # D-845
 	]
 
 
