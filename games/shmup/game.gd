@@ -501,10 +501,12 @@ func on_action(action: StringName, pressed: bool) -> void:
 					CabinetInput.set_solo_pad(dev)
 				_enter_select()
 		"select":
+			if CabinetInput.pad_side(action):
+				return   # D-823: the list runs top to bottom: a pad uses up and down
 			match action:
-				&"flip_l", &"magna_l", &"p2_flip_l":
+				&"flip_l", &"magna_l", &"p2_flip_l", &"up":   # D-822
 					_move_select(-1)
-				&"flip_r", &"magna_r", &"p2_flip_r":
+				&"flip_r", &"magna_r", &"p2_flip_r", &"down":
 					_move_select(1)
 				&"launch", &"start", &"p2_launch":
 					_confirm_select()
@@ -827,7 +829,7 @@ func _process(delta: float) -> void:
 		return
 	_phase_t += delta
 	_pick_tick(delta)
-	if _phase != "play":   # the sim stands still: the scenery drifts on by itself
+	if _phase != "play" and _phase != "tutorial":   # the sim stands still: the scenery drifts on by itself
 		_scroll_base += (sim.speed if _phase == "over" else Sim.SCROLL_SPEED) * KG * delta
 	match _phase:
 		"attract":
@@ -867,6 +869,8 @@ func _process(delta: float) -> void:
 			_bomb = false
 			_roll = false
 			_handle_events()
+		"tutorial":   # D-XXX: the demo flies itself
+			_tut_step_sim(delta)
 		"over":
 			_over(delta)
 	_scroll_w = _scroll_base + sim.scroll * KG
@@ -1202,7 +1206,8 @@ func _handle_events() -> void:
 				_explode(_to_world(e[1], 0.0), 1.0, 0.5)
 				_hit_fx.pieces(_to_world(e[1], 0.0), _player_colours, 8, 5.0)
 			"landing_start":
-				Audio.play_music(JINGLE_CLEAR, 0.0, true, false)   # D-570, D-573: 11 s, the length of the landing and the tally
+				if _phase != "tutorial":   # D-XXX: the demo's landing keeps the menu's music
+					Audio.play_music(JINGLE_CLEAR, 0.0, true, false)   # D-570, D-573: 11 s, the length of the landing and the tally
 				_update_zone()
 				_clear_zone()
 				_scene("approach", [tr("SS_LAND_TITLE"), e[2] == "carrier", sim.boss_scenery()])
@@ -3950,7 +3955,7 @@ func _roll_engine() -> void:
 
 func _heli_sound(delta: float) -> void:
 	var want := -80.0
-	if _phase == "play" and not _warming:
+	if (_phase == "play" or _phase == "tutorial") and not _warming:
 		for e in sim.enemies:
 			if e.kind == "heli_boss":
 				want = HELI_BOSS_DB
@@ -3990,7 +3995,7 @@ func _animate(delta: float) -> void:
 		var b := Vector2(Screens.table_base())
 		Screens.set_play_half_width(((Sim.HALF_W if _wide() else Sim.VIEW_HALF + 0.3)) / (16.0 * b.x / b.y))
 	sim.view_half = Sim.HALF_W if _wide() else Sim.VIEW_HALF   # D-729
-	_set_view(sim.view_x if (_phase == "play" or _phase == "over") else 0.0)
+	_set_view(sim.view_x if (_phase == "play" or _phase == "over" or _phase == "tutorial") else 0.0)
 	_heli_sound(delta)
 	_ground_mat.set_shader_parameter("scroll", _scroll_w)
 	_ground_mat.set_shader_parameter("terrain_a", TERRAINS.get(_terr_a, 0))
@@ -4223,7 +4228,7 @@ func _takeoff_at(k: float) -> Vector3:
 
 
 func _animate_player(delta: float) -> void:
-	var playing := _phase == "play" or _phase == "over"
+	var playing := _phase == "play" or _phase == "over" or _phase == "tutorial"
 	# The afterburner (D-553): a flash and a long flame when the speed changes.
 	_burn = maxf(0.0, _burn - delta * 0.8)
 	var burning := false
@@ -4857,6 +4862,8 @@ func _build_hud() -> void:
 
 
 func _say(text: String, sub: String = "", seconds: float = 2.0, blink: bool = false) -> void:
+	if _phase == "tutorial":
+		return   # D-XXX: the demo's words are the tutorial's
 	_msg.text = text
 	_sub.text = sub
 	_msg_left = seconds
@@ -4874,11 +4881,11 @@ func _refresh_status(delta: float) -> void:
 	var k := b.y / 1920.0
 	_ui.scale = Vector2(k, k)
 	_ui.position = Vector2((b.x - 1080.0 * k) * 0.5, 0.0)
-	_hud.shown = _phase == "play"
+	_hud.shown = _phase == "play" or _phase == "tutorial"
 	_hud.bombs = sim.bombs
 	_hud.rolls = sim.rolls if sim.alive else 0
 	_hud.roll_max = sim.roll_max()
-	_score_label.modulate.a = 1.0 if _phase == "play" else 0.0
+	_score_label.modulate.a = 1.0 if _phase == "play" or _phase == "tutorial" else 0.0
 	var two_scores := _two and sim.pilots.size() > 1
 	var score_left := two_scores or _pad_controls()   # D-796: player 1's on the left on one screen
 	_score2_label.modulate.a = _score_label.modulate.a if two_scores else 0.0
@@ -4929,7 +4936,7 @@ func _refresh_status(delta: float) -> void:
 	for e in sim.enemies:
 		_hud.blips.append([e.pos.x, e.pos.y, 2 if e.boss else (1 if e.ground else 0)])
 	_hud.queue_redraw()
-	if _shown_score != sim.score:
+	if _shown_score != sim.score and _phase != "tutorial":   # (D-XXX: not the demo's)
 		_shown_score = sim.score
 		score_changed.emit(0, sim.score)
 
@@ -5188,8 +5195,11 @@ var _start_stage := 1
 var _world_env: WorldEnvironment
 
 
-## A new game with that jet, from the stage chosen.
-func _launch_game(kind: String) -> void:
+## A new game with that jet, from the stage chosen. D-XXX: first HOW TO PLAY.
+func _launch_game(kind: String, tutorial: bool = true) -> void:
+	if tutorial and _want_tutorial():
+		_begin_tutorial(kind)
+		return
 	_best = [0, 0]
 	_use(0)
 	sim = Sim.new()
@@ -5205,6 +5215,379 @@ func _launch_game(kind: String) -> void:
 		_apply_jet(sim.pilots[1].jet)
 		_use(0)
 	_begin_play()
+
+
+# --- D-XXX: HOW TO PLAY ----------------------------------------------------------------
+## After the last choice (the hangar), before the game: a 1P demo flown by a
+## script through a sim of its own (the stage 1 sea, nothing can hurt it),
+## with the words and the real buttons (core/tutorial.gd). Then the game
+## starts as chosen (one player or two, their jets) from a new sim.
+const Tutorial = preload("res://core/tutorial.gd")
+const Controls = preload("res://core/controls.gd")
+const TUT_ITEMS := ["P", "S", "K", "H", "B", "L"]
+var _tut: Control
+var _tut_box: Control
+var _tut_kind := "eagle"
+var _tut_dev := ""
+var _tut_axis := 0.0
+var _tut_lift := 0.0
+var _tut_roll := false
+var _tut_bomb := false
+var _tut_heli := -1          # the helicopter whose bullets the roll throws back
+var _tut_volleys := 0
+
+
+func _want_tutorial() -> bool:
+	return Tutorial.enabled() and not Config.cli.has("ss-skip-intro")   # (the operator's setting, --no-tutorial)
+
+
+## D-831: the demo's jet line: higher up the screen than in play (PLAYER_Y 4.8).
+const TUT_JET_Y := 3.2
+
+func _begin_tutorial(kind: String) -> void:
+	_tut_kind = kind
+	_tut_dev = Controls.device()
+	_phase = "tutorial"
+	_phase_t = 0.0
+	_use(0)
+	sim = Sim.new()
+	sim.jet = kind if Sim.JETS.has(kind) else "eagle"
+	sim.setup(int(Config.get_value("operator", "balls_per_game")), _picked_difficulty, 1)
+	sim.events.clear()
+	_apply_jet(sim.jet)
+	# Straight into the air over the sea, the deck left behind; no stage script.
+	sim._set_state(Sim.State.PLAY)
+	sim.alt = 1.0
+	sim.speed = Sim.SCROLL_SPEED
+	sim.zone_s = -40.0
+	sim._wave_i = sim.stage_waves().size()
+	sim.god = true
+	# D-831: the demo's jet flies higher than the game's line (the director:
+	# it was too low), up and down only with a pad (D-794).
+	sim.vertical = true
+	sim.player_y = TUT_JET_Y
+	if sim.start_scenery() != _terr_b:
+		_terr_a = sim.start_scenery()
+		_terr_b = _terr_a
+		for c in _props.get_children():
+			c.queue_free()
+		_prop_d = _scroll_w - 14.0
+	_on_stage_start()
+	Dmd.stop_anim()
+	Dmd.show_custom(_dmd_draw)
+	_tut_box = Control.new()
+	_tut_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tut_box.z_index = 4
+	_ui.add_child(_tut_box)
+	_place_tut_box()
+	_tut = Tutorial.new()
+	_tut.font_style = MSG_FONT
+	_tut.skip_px = 36   # (24 was hard to read on a wide screen)
+	_tut.device = _tut_dev
+	_tut.text_px = 46.0
+	_tut.head_px = 64.0
+	_tut.caption_y = 0.5
+	_tut.steps = _tut_steps()
+	_tut.finished.connect(_end_tutorial)
+	_tut_box.add_child(_tut)
+	_tut.begin(int(str(Config.cli.get("tut-step", "1"))) - 1)   # dev: --tut-step=N starts at step N (1 = the first)
+
+
+## The tutorial inside the field: under the DMD when it lies over the top
+## (D-722), over the players' panels, no wider than the TABLE's slice.
+func _place_tut_box() -> void:
+	if not is_instance_valid(_tut_box):
+		return
+	var top := Screens.dmd_over_px() + 8.0
+	var edge := (_hud.field_w / maxf(_ui.scale.x, 0.001) - 1080.0) * 0.5
+	if _hud.field_w / maxf(_ui.scale.x, 0.001) < 1090.0:   # the radar at the top (D-556, D-729): under it
+		top += Hud.RADAR.end.y
+	var bottom := _slot_ui(0).position.y - 12.0
+	var w := minf(1080.0, 1080.0 + 2.0 * edge)
+	_tut_box.position = Vector2((1080.0 - w) * 0.5, top)
+	_tut_box.size = Vector2(w, maxf(400.0, bottom - top))
+
+
+## Each frame of the demo: the script's inputs into the sim.
+func _tut_step_sim(delta: float) -> void:
+	_place_tut_box()
+	sim.axis = _tut_axis
+	sim.lift = _tut_lift
+	sim.step(minf(delta, 0.05), false, false, _tut_bomb, _tut_roll)
+	_tut_bomb = false
+	_tut_roll = false
+	_handle_events()
+
+
+## Something put into the sim between its steps: shown now (its events are
+## cleared at the start of the next step).
+func _tut_stage(f: Callable) -> void:
+	sim.events.clear()
+	f.call()
+	_handle_events()
+
+
+func _tut_press(token: String, on: bool) -> void:
+	if is_instance_valid(_tut):
+		_tut.press(token, on)
+
+
+## The jet steered towards x (and, flying up and down, y), lighting the control.
+func _tut_fly_to(x: float, token: String, y: float = INF) -> void:
+	_tut_axis = clampf((x - sim.player_x) * 0.9, -0.55, 0.55)
+	if absf(_tut_axis) < 0.06:
+		_tut_axis = 0.0
+	_tut_lift = 0.0
+	if y < INF and sim.vertical:
+		_tut_lift = clampf((y - sim.player_y) * 0.9, -0.6, 0.6)
+		if absf(_tut_lift) < 0.06:
+			_tut_lift = 0.0
+	_tut_press(token, _tut_axis != 0.0 or _tut_lift != 0.0)
+
+
+var _tut_move := "steer"      # the device's controls for the demo's steps
+var _tut_roll_tok := "launch"
+var _tut_bomb_toks: Array = []
+var _tut_moves: Array = []
+
+
+func _tut_steps() -> Array:
+	var pad := Controls.is_pad(_tut_dev)
+	var cab := _tut_dev == "cabinet"
+	_tut_move = "move4" if pad else "steer"
+	_tut_roll_tok = "start" if cab else "launch"   # D-558 on a cabinet; D-794 on one screen
+	# D-560 (cabinet: LAUNCH), D-794 (one screen: Circle / ESC), D-546 (R1 / CTRL too).
+	_tut_bomb_toks = ["launch"] if cab else (["magna_l"] if _tut_dev == "touch" else ["back", "magna_r"])
+	var home := TUT_JET_Y
+	_tut_moves = [[0.5, -2.6, home], [1.9, 2.6, home], [3.4, 0.0, home]]
+	if pad:
+		_tut_moves.append_array([[4.4, 0.0, home - 3.2], [5.6, 0.0, home]])
+	return [
+		{"text": "TUT_SS_MOVE4" if pad else "TUT_SS_MOVE", "inputs": [_tut_move], "time": 7.0 if pad else 5.2,
+			"enter": _tut_still, "tick": _tut_tick_move},
+		{"text": ["TUT_SS_FIRE", "TUT_SS_FIRE_AIM"], "inputs": [], "time": 5.0, "y": 0.48,
+			"enter": _tut_enter_fire, "tick": _tut_tick_fire},
+		{"text": ["TUT_SS_ROLL", "TUT_SS_ROLL_BACK"], "inputs": [_tut_roll_tok], "time": 6.0, "y": 0.48,
+			"enter": _tut_enter_roll, "tick": _tut_tick_roll},
+		{"text": [tr("TUT_SS_RECHARGE") % int(sim.roll_cooldown()), "TUT_SS_RECHARGE_PANEL"], "inputs": [_tut_roll_tok], "time": 5.2, "y": 0.48,
+			"enter": _tut_enter_recharge, "tick": _tut_tick_recharge},
+		{"text": ["TUT_SS_BOMB", "TUT_SS_BOMB_FEW"], "inputs": _tut_bomb_toks, "time": 6.5, "y": 0.48,
+			"enter": _tut_enter_bomb, "tick": _tut_tick_bomb},
+		{"text": ["TUT_SS_ITEMS", "TUT_SS_ITEMS_LIST"], "inputs": [_tut_move], "time": 7.5, "y": 0.3,
+			"enter": _tut_enter_items, "tick": _tut_tick_items},
+		{"text": ["TUT_SS_LAND", "TUT_SS_LAND_LINE"], "inputs": ["steer"], "time": 8.0, "y": 0.3,
+			"enter": _tut_enter_land, "tick": _tut_tick_land},
+	]
+
+
+func _tut_still() -> void:
+	_tut_axis = 0.0
+	_tut_lift = 0.0
+
+
+func _tut_at(t: float, at: float, d: float) -> bool:
+	return t >= at and t - d < at
+
+
+## 1. Moving: left and right (and up and down with a pad: D-794).
+func _tut_tick_move(t: float, _d: float) -> void:
+	var to: Array = [sim.player_x, sim.player_y]
+	if t >= 0.5:
+		for m in _tut_moves:
+			if t >= float(m[0]):
+				to = [m[1], m[2]]
+	_tut_fly_to(float(to[0]), _tut_move, float(to[1]))
+
+
+## 2. The guns fire by themselves: a V of fighters comes down onto them.
+func _tut_enter_fire() -> void:
+	_tut_still()
+	sim.events.clear()
+	sim._wave("v", sim.player_x / Sim.XS, {})
+	for e in sim.enemies:
+		e.hp = 1
+		e.fire = 100.0
+	_handle_events()
+
+
+func _tut_tick_fire(t: float, _d: float) -> void:
+	_tut_axis = sin((t - 1.2) * 2.2) * 0.32 if t > 1.2 else 0.0
+
+
+## 3. The barrel roll: a helicopter fires at the jet; it rolls through, and
+## the bullets go back at it (D-558, D-659).
+func _tut_enter_roll() -> void:
+	_tut_still()
+	_tut_volleys = 0
+	if sim.rolls <= 0:
+		sim.rolls = 1
+	sim.events.clear()
+	var e: Dictionary = sim._spawn("heli", Vector2(sim.player_x + 1.0, -7.2), "hover", {"hold_y": -4.2, "side": -1.0, "fire": 100.0})
+	_tut_heli = int(e.id)
+	_handle_events()
+
+
+func _tut_tick_roll(t: float, d: float) -> void:
+	_tut_still()
+	if _tut_volleys < 4 and t >= 0.9 + _tut_volleys * 0.25:
+		_tut_volleys += 1
+		for e in sim.enemies:
+			if int(e.id) == _tut_heli:
+				sim.events.clear()
+				var from: Vector2 = e.pos + Vector2(0.0, 0.4)
+				var to := (Vector2(sim.player_x, sim.player_y) - from).normalized()
+				for a in [-0.06, 0.0, 0.06]:
+					sim._bullet(from, to.rotated(a) * 4.0)
+				_handle_events()
+				break
+	if _tut_at(t, 2.3, d):
+		_tut_roll = true
+	_tut_press(_tut_roll_tok, t >= 2.3 and t < 2.7)
+
+
+## 4. A used roll comes back by itself (D-661, D-664); then it rolls again.
+func _tut_enter_recharge() -> void:
+	_tut_still()
+	if sim.rolls >= sim.roll_max():
+		sim.rolls = sim.roll_max() - 1
+	sim.roll_cd = minf(sim.roll_cd, 2.6) if sim.roll_cd > 0.0 else 2.6
+
+
+func _tut_tick_recharge(t: float, d: float) -> void:
+	_tut_axis = sin(t * 1.8) * 0.25
+	if _tut_at(t, 3.6, d):
+		_tut_roll = true
+	_tut_press(_tut_roll_tok, t >= 3.6 and t < 4.0)
+
+
+## 5. The bomb: fighters, helicopters and their bullets, all gone (D-604, D-657).
+func _tut_enter_bomb() -> void:
+	_tut_still()
+	if sim.bombs <= 0:
+		sim.bombs = 1
+	sim.events.clear()
+	sim._wave("helis", sim.view_x / Sim.XS, {})
+	sim._wave("v", sim.view_x / Sim.XS, {})
+	_handle_events()
+
+
+func _tut_tick_bomb(t: float, d: float) -> void:
+	_tut_fly_to(sim.view_x, _tut_move)
+	if _tut_at(t, 2.0, d):
+		_tut_bomb = true
+	for b in _tut_bomb_toks:
+		_tut_press(str(b), t >= 2.0 and t < 2.4)
+
+
+## 6. The items, all of them in a row, each with its name (D-679); the jet
+## flies along the row and picks them up.
+var _tut_row_x := 0.0
+
+
+## Between two items: closer on a narrow screen (a 9-wide slice), so the
+## row stays on it while the jet, at its end, pulls the view along.
+func _tut_gap() -> float:
+	return 1.3 if _wide() else 1.0
+
+
+func _tut_enter_items() -> void:
+	_tut_still()
+	_tut_row_x = sim.view_x
+	sim.events.clear()
+	for i in TUT_ITEMS.size():
+		sim.spawn_pickup(TUT_ITEMS[i], Vector2(sim.view_x + (i - 2.5) * _tut_gap(), TUT_JET_Y - 3.2))
+	for i in sim.pickups.size():
+		var p: Dictionary = sim.pickups[i]
+		p.left = true   # (held where they are by the script, not drifting)
+		p.vel = Vector2.ZERO
+		p.tut_dy = -0.55 if i % 2 == 1 and not _wide() else 0.0   # (narrow: every other one higher, so the names don't overlap)
+		p.pos = (p.pos as Vector2) + Vector2(0.0, float(p.tut_dy))
+	_handle_events()
+
+
+func _tut_tick_items(t: float, d: float) -> void:
+	var first := _tut_row_x - 2.5 * _tut_gap()
+	if t >= 1.8:
+		for p in sim.pickups:
+			var at: Vector2 = p.pos
+			at.y = move_toward(at.y, TUT_JET_Y + float(p.get("tut_dy", 0.0)), 2.0 * d)
+			p.pos = at
+	var x := first - 0.3 + maxf(0.0, t - 2.8) * 2.3
+	_tut_fly_to(x, _tut_move, TUT_JET_Y)
+
+
+## 7. Landing, after a boss: the deck comes up the screen; the jet lines up with it.
+func _tut_enter_land() -> void:
+	_tut_still()
+	for id in _enemy_nodes.keys():
+		_free_enemy_node(id)
+	for id in _pickup_nodes.keys():
+		_free_pickup_node(id)
+	sim.enemies.clear()
+	sim.bullets.clear()
+	sim.pickups.clear()
+	sim._set_state(Sim.State.CLEAR)
+	sim.state_t = Sim.CLEAR_TIME - 0.02
+
+
+func _tut_tick_land(_t: float, _d: float) -> void:
+	if sim.state == Sim.State.LANDING and sim.state_t < Sim.LANDING_TIME * Sim.LAND_LOCK:
+		_tut_fly_to(sim.land_x(), "steer")
+	else:
+		_tut_axis = 0.0
+		_tut_press("steer", false)
+
+
+func _end_tutorial(_skipped: bool) -> void:
+	_tut = null
+	if is_instance_valid(_tut_box):
+		_tut_box.queue_free()
+	_tut_axis = 0.0
+	_tut_lift = 0.0
+	_tut_roll = false
+	_tut_bomb = false
+	_scroll_base = _scroll_w   # the ground goes on from where the demo left it
+	_clear_demo()
+	_launch_game(_tut_kind, false)
+
+
+## Nothing of the demo is left for the game: its enemies, items, wrecks,
+## effects, marks, sounds and DMD scene.
+func _clear_demo() -> void:
+	for id in _enemy_nodes.keys():
+		_free_enemy_node(id)
+	for id in _pickup_nodes.keys():
+		_free_pickup_node(id)
+	for f in _fx:
+		if is_instance_valid(f.node):
+			(f.node as Node).queue_free()
+	_fx.clear()
+	for wr in _wrecks:
+		for k in ["snd", "alarm"]:
+			var a: Variant = wr.get(k)
+			if is_instance_valid(a) and (a as AudioStreamPlayer).playing:
+				(a as AudioStreamPlayer).stop()
+		if is_instance_valid(wr.node):
+			(wr.node as Node).queue_free()
+	_wrecks.clear()
+	for sk in _sinking:
+		if is_instance_valid(sk.node):
+			(sk.node as Node).queue_free()
+	_sinking.clear()
+	for b in _burns:
+		if is_instance_valid(b.node):
+			(b.node as Node).queue_free()
+	_burns.clear()
+	_splashes.clear()
+	_stop_charge()
+	_flash_a = 0.0
+	_shake = 0.0
+	_burn = 0.0
+	_jet_shake = 0.0
+	_kick_show = [0.0, 0.0]
+	_msg_left = 0.0
+	_anim_prio = -1
+	Dmd.stop_anim()
 
 
 # --- the hangar: choosing a jet (D-769) ------------------------------------------------

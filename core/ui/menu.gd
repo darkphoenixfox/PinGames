@@ -120,11 +120,13 @@ func handle(action: StringName) -> void:
 				Audio.sfx("select")
 		refresh()
 		return
+	if CabinetInput.pad_side(action):
+		return   # D-823: a pad moves the list with up and down only
 	match action:
-		&"flip_l", &"magna_l":
+		&"flip_l", &"magna_l", &"up":   # D-822: the list runs top to bottom
 			index = posmod(index - 1, items.size())
 			Audio.sfx("move")
-		&"flip_r", &"magna_r":
+		&"flip_r", &"magna_r", &"down":
 			index = posmod(index + 1, items.size())
 			Audio.sfx("move")
 		&"launch", &"start":

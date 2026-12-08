@@ -16,6 +16,7 @@ const ACTIONS: Array[StringName] = [
 	&"flip_l", &"flip_r", &"magna_l", &"magna_r", &"launch", &"start", &"coin", &"exit",
 	&"back",   # D-260: cancel / go back in menus (a pad's Circle); never quits
 	&"gas",    # D-795: Turbo Run's accelerator on a keyboard (a pad uses R2, read as an axis)
+	&"up", &"down",   # D-822: extras for menus laid out top to bottom; no game needs them (D-007)
 ]
 
 ## One gamepad layout for every screen layout (D-560; it was two: D-019 and
@@ -35,6 +36,8 @@ const DEFAULT_BINDINGS := {
 	"exit": ["key:Backspace", "joy:3"],            # Triangle (on a single screen it asks first, D-260)
 	"back": ["key:Escape", "joy:1"],               # Circle: cancels, never quits (D-260)
 	"gas": ["key:Up"],                             # D-795: a pad's R2 is read as an axis instead
+	"up": ["key:Up", "joy:11", "axis:1-"],         # D-822: D-pad or stick up (menus only)
+	"down": ["key:Down", "joy:12", "axis:1+"],     # D-822: D-pad or stick down (menus only)
 }
 
 ## The pad's part of the defaults. On the single-screen layout the pad is
@@ -51,6 +54,8 @@ const SINGLE_PAD := {
 	"exit": ["joy:3"],
 	"back": ["joy:1"],
 	"gas": [],
+	"up": ["joy:11", "axis:1-"],
+	"down": ["joy:12", "axis:1+"],
 }
 
 ## D-284: local 2-player (single-screen landscape only). Player 2 has its own
@@ -258,6 +263,17 @@ func steer_axis(player: int = -1) -> float:
 	if absf(best) < STICK_DEAD:
 		return 0.0
 	return signf(best) * (absf(best) - STICK_DEAD) / (1.0 - STICK_DEAD)
+
+
+## D-823: a menu laid out top to bottom ignores this press: left or right
+## from a gamepad on one screen (the pad has up and down for it). Keys, touch
+## and a cabinet's buttons keep left and right (D-007: they may have no up).
+func pad_side(action: StringName) -> bool:
+	if Screens.current_layout != "single":
+		return false
+	if not StringName(String(action).trim_prefix("p2_")) in [&"flip_l", &"flip_r"]:
+		return false
+	return int(press_pad.get(action, -1)) >= 0
 
 
 ## D-701: up and down on a pad, its stick or its D-pad: -1 is up. An extra:

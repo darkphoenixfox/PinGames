@@ -496,6 +496,10 @@ func play_center() -> float:
 
 const PLAY_LEFT_GAP := 0.025   # of the window's width, left of the play area and between it and the panels
 
+## D-821: where the right-hand panels (their frames) start, as a share of the
+## window's width; 1.0 when there are none (the game's overlays may use it all).
+var panels_x := 1.0
+
 
 func want_dmd_over_play(on: bool) -> void:
 	dmd_over_play = on
@@ -790,6 +794,7 @@ func _place_single(win: Vector2) -> void:
 	_place_mirror.call_deferred()
 	_dmd_solid(d, 1.0)
 	_over_half = 0.0
+	panels_x = 1.0
 	var ratio := float(Dmd.size.x) / Dmd.size.y
 	if win.y > win.x:
 		var dh := win.x / ratio
@@ -856,6 +861,7 @@ func _place_single(win: Vector2) -> void:
 				bpos = Vector2(cx - w * 0.5, top)
 				d.position = Vector2(cx - w * 0.5, top + bsz.y + th * 2.0 + between)
 				d.size = dsz
+				panels_x = (bpos.x - th) / maxf(win.x, 1.0)   # D-821
 			if is_instance_valid(_single_bgv):
 				_single_bgv.position = bpos
 				_single_bgv.size = bsz

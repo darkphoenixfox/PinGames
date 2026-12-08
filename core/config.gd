@@ -56,6 +56,8 @@ const DEFAULTS := {
 		"volume_sfx": 8,
 		# D-387: CRT scanlines in the games' 8-BIT / 16-BIT graphics modes.
 		"scanlines": false,
+		# D-825: the games' HOW TO PLAY at the start of every game (D-824).
+		"tutorials": true,
 		# D-379: the first-run controls setup has been completed.
 		"setup_done": false,
 		# D-818: the game last started from the menu (its id), selected there next run.

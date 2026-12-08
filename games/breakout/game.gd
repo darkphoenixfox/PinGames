@@ -217,6 +217,10 @@ const SOUNDS := {
 var _portrait_req := false   # D-255
 var sim: Sim
 var _root: Node3D
+## D-821: the overlays (menus, logo, READY!, DANGER, game over) live in this
+## holder, which covers the play area: left of the panels on a landscape
+## single screen (D-806), shrunk if what it holds is wider than the room.
+var _play_ui: Control
 var _cam: Camera3D
 var _planet: Fx.Planet
 var _paddle: Node3D       # follows the sim position
@@ -320,6 +324,7 @@ func start(_players: int) -> void:
 		sim.build_rack()
 	if Config.cli.has("tb-enemy-now"):  # dev: first enemy right after firing
 		sim._enemy_timer = 0.3
+	_build_play_ui()
 	_build_world()
 	_build_bricks()
 	_build_hud()
@@ -330,11 +335,16 @@ func start(_players: int) -> void:
 	if Config.cli.has("tb-skip-intro"):  # dev: straight into play
 		_play_level_music()
 		_enter_play()
+	elif Config.cli.has("tut-step") and _tutorial_wanted():   # dev: straight into HOW TO PLAY at step N (D-XXX)
+		Audio.play_music(MUSIC_ATTRACT)
+		_begin_tutorial(_start_difficulty())
 	else:
 		_enter_attract()
 
 
 func on_action(action: StringName, pressed: bool) -> void:
+	if _phase == "tutorial":   # D-XXX: HOW TO PLAY plays itself
+		return
 	# D-264: on a single screen, LAUNCH (a pad's Cross) held is the charge shot,
 	# like both flippers; only a press made while the ball is in play counts.
 	if action == &"launch":
@@ -359,9 +369,11 @@ func on_action(action: StringName, pressed: bool) -> void:
 			&"launch", &"start":
 				_confirm_level()
 		return
+	if (_phase == "players" or _phase == "select") and CabinetInput.pad_side(action):
+		return   # D-823: these lists run top to bottom: a pad uses up and down
 	if _phase == "players":
 		match action:
-			&"flip_l", &"flip_r", &"magna_l", &"magna_r":
+			&"flip_l", &"flip_r", &"magna_l", &"magna_r", &"up", &"down":   # D-822
 				_players_sel = 1 - _players_sel
 				_sfx("move")
 				_refresh_players()
@@ -370,9 +382,9 @@ func on_action(action: StringName, pressed: bool) -> void:
 		return
 	if _phase == "select":
 		match action:
-			&"flip_l", &"magna_l":
+			&"flip_l", &"magna_l", &"up":   # D-822
 				_move_select(-1)
-			&"flip_r", &"magna_r":
+			&"flip_r", &"magna_r", &"down":
 				_move_select(1)
 			&"launch", &"start":
 				_confirm_select()
@@ -425,6 +437,9 @@ func _process(delta: float) -> void:
 	if _phase == "intro":
 		_animate(delta)
 		_intro()
+		return
+	if _phase == "tutorial":   # D-XXX
+		_tut_process(delta)
 		return
 	if _phase == "outro":
 		_animate(delta)
@@ -1122,6 +1137,8 @@ func _nuke_flash() -> void:
 
 
 func _refresh_status() -> void:
+	if _phase == "tutorial":   # D-XXX: the demo's points are not the player's
+		return
 	if _shown_score != sim.score:
 		_shown_score = sim.score
 		score_changed.emit(0, sim.score)
@@ -1166,7 +1183,7 @@ func _finale(delta: float) -> void:
 		col.add_child(UI.styled_label(tr("TB_FINAL_SCORE"), TITLE_FONT, 2))
 		col.add_child(UI.styled_label(ScoreTable.format_score(sim.score), TITLE_FONT, 2))
 		col.modulate.a = 0.0
-		add_to_table(col)
+		add_to_play(col)
 		col.create_tween().tween_property(col, "modulate:a", 1.0, 0.5)
 		_finale_text = col
 		Dmd.show_text(tr("DMD_GAME_OVER"), ScoreTable.format_score(sim.score), Dmd.RED, Dmd.YELLOW)
@@ -1188,6 +1205,7 @@ func _animate(delta: float) -> void:
 		# (16 units high, so 16 * width / height across).
 		if _cam != null:
 			_cam.h_offset = (0.5 - Screens.play_center()) * 16.0 * b.x / b.y
+	_place_play_ui()   # D-821
 	_refresh_status()  # DMD power bar changes continuously
 	_update_backglass_lights(delta)
 	# D-348: READY! blinks 3 times at the start of each life (after the
@@ -1348,7 +1366,7 @@ func _enter_level() -> void:
 	_level_info = UI.label("", 48, UI.WHITE)
 	_level_ui.add_child(_level_info)
 	_level_ui.add_child(UI.label(tr("TB_SELECT_HINT"), 36, UI.CYAN))
-	add_to_table(_level_ui)
+	add_to_play(_level_ui)
 	_refresh_level()
 
 
@@ -1402,7 +1420,7 @@ func _enter_players() -> void:
 		_players_ui.add_child(l)
 		_players_rows.append(l)
 	_players_ui.add_child(UI.label(tr("TB_SELECT_HINT"), 36, UI.CYAN))
-	add_to_table(_players_ui)
+	add_to_play(_players_ui)
 	_refresh_players()
 
 
@@ -1516,7 +1534,7 @@ func _build_p2_bars() -> void:
 		box.offset_right = 270.0 if i == 0 else -30.0
 		box.offset_top = -100.0
 		box.offset_bottom = -30.0
-		add_to_table(box)
+		add_to_play(box)
 		_p2_bars.append([box, fill, l])
 
 
@@ -1640,6 +1658,43 @@ func _stereo_frame() -> void:
 
 
 # --- construction ----------------------------------------------------------------------
+func _build_play_ui() -> void:
+	_play_ui = Control.new()
+	_play_ui.name = "PlayUI"
+	_play_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_table(_play_ui)
+	_place_play_ui()
+
+
+func add_to_play(node: Node) -> Node:
+	_play_ui.add_child(node)
+	return node
+
+
+## D-821: the holder over the play area, centred on it (`Screens.play_center()`),
+## as wide as the room between the window's left edge and the panels allows;
+## when its widest overlay needs more, it is laid out bigger and scaled down.
+const PLAY_UI_MARGIN := 0.02   # of the TABLE's width, kept clear on each side
+func _place_play_ui() -> void:
+	if not is_instance_valid(_play_ui):
+		return
+	var b := Vector2(Screens.table_base())
+	var cx := Screens.play_center() * b.x
+	var half := minf(cx, Screens.panels_x * b.x - cx) - b.x * PLAY_UI_MARGIN
+	if not Screens.side_panels or Screens.panels_x >= 1.0:
+		cx = b.x * 0.5
+		half = b.x * 0.5
+	half = maxf(half, 1.0)
+	var need := 1.0
+	for c in _play_ui.get_children():
+		if c is Control and (c as Control).visible:
+			need = maxf(need, (c as Control).get_combined_minimum_size().x)
+	var k := minf(1.0, half * 2.0 / need)
+	_play_ui.scale = Vector2(k, k)
+	_play_ui.position = Vector2(cx - half, 0.0)
+	_play_ui.size = Vector2(half * 2.0, b.y) / k
+
+
 func _build_world() -> void:
 	_root = Node3D.new()
 	_root.name = "TiltBreakerWorld"
@@ -2099,7 +2154,7 @@ func _build_hud() -> void:
 	rt.offset_bottom = h * 0.5 + base.y * 0.08
 	rt.visible = false
 	_hint = rt
-	add_to_table(_hint)
+	add_to_play(_hint)
 	_build_danger()
 
 
@@ -2152,13 +2207,13 @@ func _build_danger() -> void:
 			row.add_child(s)
 	v.add_child(UI.label(tr("TB_PROXIMITY_ALERT"), roundi(72 * k), DANGER_COL))
 	_danger.visible = false
-	add_to_table(_danger)
+	add_to_play(_danger)
 
 
 func _update_danger() -> void:
 	if _danger == null:
 		return
-	var playing := _phase == "play" and _finale_t < 0.0 and sim.state != Sim.State.OVER
+	var playing := (_phase == "play" or _phase == "tutorial") and _finale_t < 0.0 and sim.state != Sim.State.OVER
 	_danger_on = playing and sim.enemy_in_danger(DANGER_MARGIN if _danger_on else 0.0)
 	_danger.visible = _danger_on
 	if _danger_on:
@@ -2212,7 +2267,7 @@ func _enter_attract() -> void:
 	_attract_ui.add_child(logo)
 	_attract_blink = _title_art("press_start", 312.0)   # D-353: 60% (was 520)   # D-349: the director's art (was text)
 	_attract_ui.add_child(_attract_blink)
-	add_to_table(_attract_ui)
+	add_to_play(_attract_ui)
 	_build_attract_steps()
 
 
@@ -2294,7 +2349,7 @@ func _enter_select() -> void:
 		_select_ui.add_child(row)
 		_select_rows.append([name_l, info_l, row])
 	_select_ui.add_child(UI.label(tr("TB_SELECT_HINT"), 36, UI.CYAN))
-	add_to_table(_select_ui)
+	add_to_play(_select_ui)
 	_refresh_select()
 
 
@@ -2321,17 +2376,25 @@ func _refresh_select() -> void:
 
 
 func _confirm_select() -> void:
-	if _players_sel == 1 and not _two and CabinetInput.two_player_possible():   # D-388
-		_go_two()
-		_apply_level()
 	var d: String = Sim.DIFFICULTY_ORDER[_select_index]
-	sim.set_difficulty(d, int(Config.get_value("operator", "balls_per_game")))
 	# Remembered for next time (not from scripted test runs, which mustn't save).
 	if not Config.cli.has("press") and str(Config.get_value("breakout", "difficulty", "normal")) != d:
 		Config.set_value("breakout", "difficulty", d)
 		Config.save()
 	if is_instance_valid(_select_ui):
 		_select_ui.queue_free()
+	if _tutorial_wanted():   # D-XXX: HOW TO PLAY first, then the game as chosen
+		_begin_tutorial(d)
+	else:
+		_start_game(d)
+
+
+## The game as chosen in the menus: 1 or 2 players, the level, the difficulty.
+func _start_game(d: String) -> void:
+	if _players_sel == 1 and not _two and CabinetInput.two_player_possible():   # D-388
+		_go_two()
+		_apply_level()
+	sim.set_difficulty(d, int(Config.get_value("operator", "balls_per_game")))
 	_refresh_status()
 	_begin_intro()
 
@@ -2619,6 +2682,283 @@ func _enter_play() -> void:
 	_refresh_status()
 
 
+# --- HOW TO PLAY (D-XXX) -------------------------------------------------------------------
+## Before every game (after the last menu choice, before the intro): a 1P demo
+## through the real sim and view, even when two will play. The ship moves,
+## launches the plasma, breaks bricks, charges and fires the blaster, catches a
+## Triple Laser and fires it, and an enemy flies down into it. The game's own
+## sim is kept aside meanwhile and comes back untouched; the view is cleared.
+const Tutorial = preload("res://core/tutorial.gd")
+const Controls = preload("res://core/controls.gd")
+const TUT_ROWS := ["R", "Y", "G", "B"]   # a small rack of plain bricks, one colour per row
+const TUT_BALL_SPEED := 8.0     # steady, so the ship has time to stop and charge
+const TUT_CHARGE_HOLD := 1.45   # s: the plain blaster to level 2
+const TUT_TRIPLE_HOLD := 0.8    # s: an upgrade fires at level 1
+var _tut: Tutorial          # core/tutorial.gd, while it runs
+var _tut_real: Sim          # the game's own sim, kept aside
+var _tut_diff := "normal"   # the difficulty chosen, for after the demo
+var _tut_cab := false       # a cabinet: both flippers charge
+var _tut_mode := ""         # the running step's script: move, launch, goal, blaster, powerup, enemy
+var _tut_stage := 0         # where that script is
+var _tut_at := 0.0          # step time the stage began
+var _tut_shots := 0
+var _tut_launch := false    # a scripted LAUNCH for the next sim step
+var _tut_launch_lit := 0.0  # s the LAUNCH icon stays lit
+var _tut_cap := -1          # the capsule's id
+var _tut_enemy := -1        # the enemy's id
+var _tut_diving := false    # it is out of its wormhole and diving
+
+
+func _tutorial_wanted() -> bool:
+	return Tutorial.enabled() and not Config.cli.has("tb-skip-intro")
+
+
+func _begin_tutorial(d: String) -> void:
+	_tut_diff = d
+	_phase = "tutorial"
+	_phase_t = 0.0
+	if is_instance_valid(_attract_ui):
+		_attract_ui.queue_free()
+	_tut_real = sim
+	sim = Sim.new()
+	sim.setup(3, "normal")
+	sim.ball_start_speed = TUT_BALL_SPEED
+	sim.ball_max_speed = TUT_BALL_SPEED
+	sim.ball_speed = TUT_BALL_SPEED
+	sim._enemy_timer = 1.0e9   # only the scripted enemy
+	sim.bricks.clear()
+	var w: float = sim.field.size.x / sim.cols
+	for row in TUT_ROWS.size():
+		for col in sim.cols:
+			var ch: String = TUT_ROWS[row]
+			sim.bricks.append({"rect": Rect2(sim.field.position.x + col * w + Sim.BRICK_GAP * 0.5,
+				Sim.BRICK_TOP + (row + 1) * Sim.BRICK_H + Sim.BRICK_GAP * 0.5, w - Sim.BRICK_GAP, Sim.BRICK_H - Sim.BRICK_GAP),
+				"hp": 1, "alive": true, "row": row, "col": col, "colour": ch, "points": Sim.COLOUR_POINTS[ch],
+				"metal": false, "armoured": false})
+	_build_bricks()
+	_paddle.position = Vector3(sim.paddle_x, 0.0, sim.paddle_y)
+	_paddle.scale = Vector3.ONE
+	_paddle.rotation = Vector3.ZERO
+	_paddle.visible = true
+	_set_belly_thrust(0.0)
+	Dmd.play(Callable(), 0.0)
+	Dmd.show_text(tr("TUT_HOW_TO_PLAY"), tr("GAME_BREAKOUT_TITLE"), Dmd.YELLOW, Dmd.CYAN)
+	_tut_cab = Controls.device() == "cabinet"
+	var steer: Array = ["flip_l", "flip_r"] if _tut_cab else ["steer"]
+	var charge: Array = [["flip_l", "flip_r"]] if _tut_cab else ["launch"]
+	_tut = Tutorial.new()
+	_tut.font_style = TITLE_FONT
+	_tut.caption_y = 0.5
+	_tut.skip_px = 36
+	_tut.steps = [
+		{"text": "TUT_TB_MOVE", "inputs": steer, "time": 5.0, "enter": _tut_enter.bind("move")},
+		{"text": "TUT_TB_LAUNCH", "inputs": ["launch"], "time": 4.0, "enter": _tut_enter.bind("launch")},
+		{"text": ["TUT_TB_GOAL", "TUT_TB_GOAL_2"], "inputs": [], "time": 6.0, "enter": _tut_enter.bind("goal")},
+		{"text": ["TUT_TB_BLASTER_CAB" if _tut_cab else "TUT_TB_BLASTER", "TUT_TB_BLASTER_2"], "inputs": charge,
+			"time": 7.5, "enter": _tut_enter.bind("blaster")},
+		{"text": ["TUT_TB_POWERUP", "TUT_TB_POWERUP_2"], "inputs": charge, "time": 8.0,
+			"enter": _tut_enter.bind("powerup")},
+		{"text": ["TUT_TB_ENEMY", "TUT_TB_ENEMY_2"], "inputs": [], "time": 6.5, "y": 0.3,
+			"enter": _tut_enter.bind("enemy")},
+	]
+	_tut.finished.connect(_end_tutorial)
+	add_to_play(_tut)
+	var from := 0
+	if Config.cli.has("tut-step"):   # dev: start at step N, 1-based (screenshots)
+		from = clampi(int(str(Config.cli["tut-step"])) - 1, 0, _tut.steps.size() - 1)
+	_tut.begin(from)
+
+
+func _tut_enter(mode: String) -> void:
+	_tut_mode = mode
+	_tut_stage = 0
+	_tut_at = 0.0
+	_tut_shots = 0
+	sim.power = 1.0
+	sim.serve_lock = 0.0
+	if mode in ["goal", "blaster", "powerup", "enemy"] and sim.state == Sim.State.SERVE:
+		_tut_launch = true   # (a step started on its own: --tut-step)
+	if mode == "powerup":
+		sim.powerup = ""
+		_tut_cap = -1
+	if mode == "enemy":   # it comes out of a wormhole under the bricks, beside the ship
+		sim.ship_invulnerable = 0.0
+		sim.events.clear()
+		var x := clampf(sim.paddle_x + (2.2 if sim.paddle_x < 0.0 else -2.2), -3.2, 3.2)
+		_tut_enemy = sim.spawn_enemy(x, "tetra")
+		_tut_diving = false
+		var at := Vector2(x, -0.6)
+		sim.enemies[-1].pos = at
+		sim.events[-1][1][1] = at
+		_handle_events()
+
+
+## Where the demo's ship heads: under the plasma where it will come down
+## (walls folded in), or for the capsule while the plasma is high.
+func _tut_target() -> float:
+	if sim.state != Sim.State.PLAY:
+		return sim.paddle_x
+	var land := sim.ball_pos.x
+	if sim.ball_vel.y > 0.01:
+		var hw: float = sim.field.size.x * 0.5 - Sim.BALL_R
+		var span := hw * 2.0
+		var u := fposmod(sim.ball_pos.x + sim.ball_vel.x * (Sim.PADDLE_Y - sim.ball_pos.y) / sim.ball_vel.y + hw, span * 2.0)
+		land = (u if u <= span else span * 2.0 - u) - hw
+	land += 0.3 * sin(_phase_t * 0.9)   # off-centre hits vary the angle
+	for p in sim.powerups:
+		if p.id == _tut_cap and not (sim.ball_vel.y > 0.0 and sim.ball_pos.y > 1.0):
+			return p.pos.x
+	return land
+
+
+func _tut_steer(goal: float) -> float:
+	var dx := goal - sim.paddle_x
+	return 0.0 if absf(dx) < 0.06 else clampf(dx * 1.2, -1.0, 1.0)
+
+
+func _tut_process(delta: float) -> void:
+	if not is_instance_valid(_tut):
+		return
+	var t: float = _tut.t()
+	var axis := 0.0
+	var charging := _tut_stage == 1 and _tut_mode in ["blaster", "powerup"]
+	match _tut_mode:
+		"move":   # left, right, back to the middle; the plasma waits on the ship
+			sim._held_time = 0.0
+			var goal := 0.0
+			if t > 0.5 and t < 2.0:
+				goal = -2.6
+			elif t >= 2.0 and t < 3.6:
+				goal = 2.6
+			axis = _tut_steer(goal)
+		"launch":
+			sim._held_time = 0.0
+			if _tut_stage == 0 and t >= 1.3:
+				_tut_stage = 1
+				_tut_launch = true
+			axis = _tut_steer(_tut_target())
+		"enemy":   # the ship keeps playing and doesn't see it coming
+			for en in sim.enemies:
+				if en.id != _tut_enemy or not (_tut_diving or en.state != "wormhole"):
+					continue
+				# Down, homing in: it can't miss. Until it reaches the ship the sim
+				# steps it as one still in its wormhole (else the plasma could shoot
+				# it down, and the sim would move it); then it hits the ship.
+				_tut_diving = true
+				var left := maxf(Sim.PADDLE_Y - float(en.pos.y), 0.3) / 2.2
+				var dx := absf(sim.paddle_x - float(en.pos.x))
+				en.pos = Vector2(move_toward(float(en.pos.x), sim.paddle_x, maxf(3.0, dx / left) * delta),
+					float(en.pos.y) + 2.2 * delta)
+				en.state = "tut_dive" if float(en.pos.y) > Sim.PADDLE_Y - 1.0 else "wormhole"
+				en.t = 0.0
+			var near: bool = sim.enemies.any(func(en): return en.id == _tut_enemy and float(en.pos.y) > Sim.PADDLE_Y - 2.5)
+			axis = 0.0 if near else _tut_steer(_tut_target())
+		_:
+			axis = _tut_steer(_tut_target())
+	if charging:
+		axis = 0.0   # holding both flippers (or charging) keeps the ship still
+	var launch := _tut_launch
+	_tut_launch = false
+	if launch:
+		_tut_launch_lit = 0.35
+	sim.paddle_axis = axis
+	sim.charge_held = charging and not _tut_cab
+	sim.balls_left = maxi(sim.balls_left, 2)   # the demo never ends the game
+	sim._broken_count = 0   # no random capsules: only the scripted one
+	sim._since_drop = 0
+	sim.step(minf(delta, 0.05), charging and _tut_cab, charging and _tut_cab, launch, 0)
+	if _tut_diving:   # shown (and its DANGER) as out of its wormhole
+		for en in sim.enemies:
+			if en.id == _tut_enemy:
+				en.state = "tut_dive"
+	_tut_script(t)
+	_handle_events()
+	_animate(delta)
+	_tut_launch_lit = maxf(0.0, _tut_launch_lit - delta)
+	_tut.press("steer", axis != 0.0)
+	_tut.press("flip_l", (charging and _tut_cab) or axis < 0.0)
+	_tut.press("flip_r", (charging and _tut_cab) or axis > 0.0)
+	_tut.press("launch", _tut_launch_lit > 0.0 or (charging and not _tut_cab))
+
+
+## The steps' scripted moments, after each sim step (things it spawns are
+## handled with that step's events).
+func _tut_script(t: float) -> void:
+	var bounced := sim.events.any(func(e): return e[0] == "paddle")
+	# A plasma lost (or a ship) in play is launched again, as a player would.
+	if _tut_mode in ["goal", "blaster", "powerup"] and sim.state == Sim.State.SERVE and sim.serve_lock <= 0.0:
+		_tut_launch = true
+	if _tut_mode == "blaster" or (_tut_mode == "powerup" and sim.powerup == "T"):
+		var hold := TUT_TRIPLE_HOLD if _tut_mode == "powerup" else TUT_CHARGE_HOLD
+		var shots := 1 if _tut_mode == "powerup" else 2
+		var up_low := sim.ball_vel.y < 0.0 and sim.ball_pos.y > 2.5   # just sent up
+		if _tut_stage == 0 and _tut_shots < shots and sim.state == Sim.State.PLAY \
+				and (bounced or (up_low and t - _tut_at > 2.5)) and t < (7.0 if _tut_mode == "powerup" else 6.0):
+			_tut_stage = 1
+			_tut_at = t
+			sim.power = 1.0
+		elif _tut_stage == 1 and t - _tut_at >= hold:
+			_tut_stage = 0   # let go: it fires
+			_tut_at = t
+			_tut_shots += 1
+	if _tut_mode == "powerup" and _tut_cap < 0 and sim.state == Sim.State.PLAY and t > 0.3 \
+			and (bounced or (sim.ball_vel.y < 0.0 and sim.ball_pos.y > 1.0 and t > 1.5)):
+		var x := clampf(sim.paddle_x + (1.4 if sim.paddle_x < 0.0 else -1.4), -3.4, 3.4)
+		_tut_cap = sim.spawn_powerup("T", Vector2(x, Sim.PADDLE_Y - 3.8))
+
+
+## The demo is over (or skipped): the game's own sim comes back, the view
+## loses everything the demo made, and the game starts as chosen.
+func _end_tutorial(_skipped: bool) -> void:
+	_tut = null
+	_tut_mode = ""
+	for id in _enemy_nodes.keys():
+		_remove_enemy_node(id)
+	for id in _powerup_nodes.keys():
+		_remove_powerup_node(id)
+	for n in _blast_nodes:
+		n.queue_free()
+	_blast_nodes.clear()
+	for pair in _extra_ball_nodes:
+		pair[0].queue_free()
+		pair[1].queue_free()
+	_extra_ball_nodes.clear()
+	for id in _shot_nodes.keys():
+		_shot_nodes[id].node.queue_free()
+		if _shot_nodes[id].trail != null:
+			_shot_nodes[id].trail.queue_free()
+	_shot_nodes.clear()
+	for id in _dark_nodes.keys():
+		(_dark_nodes[id].root as Node).queue_free()
+	_dark_nodes.clear()
+	_stop_charge_sound()
+	sim = _tut_real
+	_tut_real = null
+	_build_bricks()
+	for n in _brick_nodes:   # the intro drops them in
+		n.visible = false
+	_paddle.visible = false
+	_trail.clear()
+	_hint.visible = false
+	_danger_on = false
+	_danger.visible = false
+	_launch = false
+	_charge_btn = false
+	_dash = 0
+	_fire_flash = 0.0
+	_recoil = 0.0
+	_dash_glow = 0.0
+	_low_power_t = 0.0
+	_recharge_flash = 0.0
+	_last_power_step = -1
+	_charge_level_shown = 0
+	_shield_age = 99.0
+	_shield_flash = 99.0
+	_shown_score = -1
+	Dmd.play(Callable(), 0.0)
+	_start_game(_tut_diff)
+
+
 # --- level complete (D-068) -------------------------------------------------------------
 const OUTRO_LIFT_AT := 0.9     # ship starts flying away (LEVEL CLEAR reads first)
 const OUTRO_LIFT_TIME := 1.4
@@ -2734,7 +3074,7 @@ static func _ease_out_bounce(x: float) -> float:
 ## Plays one of the Tilt Breaker DMD pixel animations (D-056), unless the
 ## game-over finale owns the DMD.
 func _dmd_anim(name: String) -> void:
-	if _finale_t >= 0.0 or sim.state == Sim.State.OVER:
+	if _finale_t >= 0.0 or sim.state == Sim.State.OVER or _phase == "tutorial":   # D-XXX: the DMD says HOW TO PLAY
 		return
 	_dmd_anims.texts = {
 		# Attract shows just the art: no point texts (D-066).

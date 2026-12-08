@@ -541,6 +541,7 @@ var _speeder_cars: Array = []        # D-468: a car per model for the speeder...
 var _wreck_cars: Array = []          # ...and for the wreck
 var _dispatch_msg := ""              # D-466: the police radio's message on the DMD
 var _dispatch_t := -1.0              # its start (_phase_t), -1 = none
+var _dispatch_player: AudioStreamPlayer = null   # its voice (stopped when HOW TO PLAY ends)
 const DISPATCH_SPEED := 70.0         # DMD dots per s it scrolls (D-480: was 42)          # D-464: shown once per speeder, when we reach it
 const TARGET_TAG_FAR := 300.0 / 3.281    # m: D-482: the arrow shows from 300 ft (D-485; was 200)...
 const TARGET_TAG_NEAR := 150.0 / 3.281   # ...down to 150 ft
@@ -883,11 +884,15 @@ func start(_players: int) -> void:
 		_begin_radio()
 	elif Config.cli.has("rc-skip-intro"):
 		_begin_race()
+	elif Config.cli.has("tut-step") and _tutorial_wanted():   # dev: straight into HOW TO PLAY at step N
+		_begin_tutorial()
 	else:
 		_enter_attract()
 
 
 func on_action(action: StringName, pressed: bool) -> void:
+	if _tut_on:
+		return   # HOW TO PLAY: the demo drives itself (holding a button skips it)
 	var p2_act := String(action).begins_with("p2_")
 	if p2_act:   # D-289: player 2's buttons
 		var base := StringName(String(action).substr(3))
@@ -908,13 +913,15 @@ func on_action(action: StringName, pressed: bool) -> void:
 		if action == &"start" or action == &"launch":
 			_begin_gfx()   # D-476: graphics first, then 1 PLAYER / 2 PLAYERS / PURSUIT
 		return
+	if (_phase == "players" or _phase == "gfx") and CabinetInput.pad_side(action):
+		return   # D-823: these lists run top to bottom: a pad uses up and down
 	if _phase == "players":
 		match action:
-			&"flip_l", &"magna_l":
+			&"flip_l", &"magna_l", &"up":   # D-822
 				_players_sel = posmod(_players_sel - 1, _players_keys.size())
 				_sfx("rc_shift")
 				_refresh_players()
-			&"flip_r", &"magna_r":
+			&"flip_r", &"magna_r", &"down":
 				_players_sel = posmod(_players_sel + 1, _players_keys.size())
 				_sfx("rc_shift")
 				_refresh_players()
@@ -941,9 +948,9 @@ func on_action(action: StringName, pressed: bool) -> void:
 		return
 	if _phase == "gfx":
 		match action:
-			&"flip_l", &"magna_l":
+			&"flip_l", &"magna_l", &"up":   # D-822
 				_move_gfx(maxi(_gfx_index - 1, 0))
-			&"flip_r", &"magna_r":
+			&"flip_r", &"magna_r", &"down":
 				_move_gfx(mini(_gfx_index + 1, GFX_OPTIONS.size() - 1))
 			&"launch", &"start":
 				_confirm_gfx()
@@ -989,7 +996,7 @@ func at_title() -> bool:   # D-784
 
 
 func in_play() -> bool:   # D-794: START opens QUIT GAME? on a gamepad
-	return _phase == "race" and sim != null and sim.state != Sim.State.OVER
+	return _phase == "race" and sim != null and sim.state != Sim.State.OVER and not _tut_on
 
 
 ## D-794: the one-screen controls (not the touch overlay): R2 or the
@@ -1111,7 +1118,7 @@ func _process(delta: float) -> void:
 				if is_instance_valid(_p2):
 					_p2._begin_finale()
 		else:
-			var inp := _read_input()
+			var inp := _tut_input() if _tut_on else _read_input()
 			if Config.cli.has("rc-drift-bot"):   # dev: drift into every bend (D-426)
 				inp = _drift_bot()
 			sim.step(dt, inp[0], inp[1], false, inp[2])
@@ -1816,7 +1823,8 @@ func _begin_race() -> void:
 		_anims.police_sprite = _dmd_image("res://assets/textures/racer/dmd_car_police.png")
 	if _pursuit:
 		_anims.player_sprite = _anims.police_sprite
-		_build_speeder_nodes()
+		if _speeder_cars.is_empty() or not is_instance_valid(_speeder_cars[0]):   # (built once: HOW TO PLAY's demo did)
+			_build_speeder_nodes()
 	else:
 		_anims.player_sprite = _painted(_dmd_sprite(CAR_MODELS[_chosen_car]), _car_hue(_chosen_car))   # D-243, D-244
 	_phase = "race"
@@ -1829,8 +1837,9 @@ func _begin_race() -> void:
 	_paint_hero()
 	# The start stage's song (D-226): stage 1 carries on attract's from where it
 	# is; a later start stage (testing) plays its own from the top.
-	_music(MUSIC_RACE[_song], 0.0, true)   # D-301: the radio's song, for the whole run; D-307: from its first note
-	_sfx("rc_menu_ok")
+	if not _tut_on:   # (HOW TO PLAY's demo: the radio's song plays on; the race starts it again)
+		_music(MUSIC_RACE[_song], 0.0, true)   # D-301: the radio's song, for the whole run; D-307: from its first note
+		_sfx("rc_menu_ok")
 	_hud.visible = true
 	_hud_layout()   # D-461: a pursuit's HUD sits differently in portrait
 	_show_mode()
@@ -1944,7 +1953,10 @@ func _confirm_radio() -> void:
 	if is_instance_valid(_radio_ui):
 		_radio_ui.queue_free()
 	_radio = null
-	_begin_race()
+	if _tutorial_wanted():
+		_begin_tutorial()   # HOW TO PLAY first, then the race
+	else:
+		_begin_race()
 
 
 ## A spectrum analyser on the music bus while the radio shows (D-301), for its
@@ -5202,6 +5214,9 @@ func _center_message(text: String, seconds: float, font: String = TITLE_FONT) ->
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	l.offset_bottom = -300
+	if _tut_on:   # HOW TO PLAY: under its words
+		l.offset_top = 300 if _landscape() else 500
+		l.offset_bottom = -100 if _landscape() else -300
 	_add_ui(l)
 	_center = l
 	_center_t = seconds
@@ -5291,7 +5306,7 @@ func _update_hud(delta: float) -> void:
 	if _dmd_t <= 0.0 and sim.state != Sim.State.COUNTDOWN:
 		_dmd_t = 0.12
 		_dmd_custom(_draw_dmd_dash)
-	if not _two:
+	if not _two and not _tut_on:   # (HOW TO PLAY's demo scores nothing)
 		score_changed.emit(0, sim.score)
 
 
@@ -6399,7 +6414,7 @@ func _dispatch_start() -> void:
 	_dmd_t = 0.0
 	_dmd.stop_anim()
 	_dmd.clear_flash()
-	_sfx("rc_dispatch")   # D-467: "calling all units"
+	_dispatch_player = _sfx("rc_dispatch")   # D-467: "calling all units"
 
 
 ## The paint's name, from the painted DMD picture's saturated dots.
@@ -6517,3 +6532,470 @@ static func _smoke_texture() -> Texture2D:
 			img.set_pixel(x, y, Color(1, 1, 1, a * a * (3.0 - 2.0 * a) * 0.8))
 	_smoke_tex = ImageTexture.create_from_image(img)
 	return _smoke_tex
+
+
+# --- HOW TO PLAY (D-XXX) -------------------------------------------------------------------
+## Before every race (after the last menu), a short demo of the controls for
+## this layout and controller, played by the game itself: a one-player race
+## (even when two play) with scripted presses (core/tutorial.gd shows the
+## words and the real buttons, lit as the demo presses them). Holding any
+## button 3 s skips it. Then the race starts as chosen, from a fresh sim.
+## The demo's steps: rev on the grid (a flying start), the perfect shift,
+## accelerate / brake (or the automatic throttle), steering past a slow car,
+## then the clock and a checkpoint; in a pursuit, catching and ramming a
+## reckless driver instead of the checkpoint.
+## Dev: --no-tutorial or --rc-skip-intro skip it (and the operator's HOW TO
+## PLAY setting); --tut-step=N (from 1) starts the game straight in it at
+## step N (the steps before are played out at once);
+## --tut-device=... shows another controller.
+const Tutorial = preload("res://core/tutorial.gd")
+const Controls = preload("res://core/controls.gd")
+const TUT_TSEED := 11              # the demo's traffic, the same every time
+const TUT_TOP_LAND := 150.0        # px of a landscape screen's top kept for the DMD (single screen)
+const TUT_PORTRAIT := Vector2(0.31, 0.81)   # portrait: the band it uses, below the clock, above the gauges
+const TUT_REV_PAD := 0.76          # the trigger's travel that holds the needle in the green
+const TUT_SHIFT_RPM := 0.74        # the demo shifts here (the band is PERFECT_FROM..PERFECT_TO)
+const TUT_SHIFT_BOTH_RPM := 0.6    # 2 buttons: both held from here (the shift comes SHIFT_HOLD later)
+const TUT_FADE := 0.3              # s of the dip to black when the demo jumps ahead on the road
+const TUT_SLOW_ID := 9300          # the slow car the steering step passes
+const TUT_STEER_T := 4.4           # s of the steering step
+const TUT_RAM_BY := 2.8            # s into the ramming step by which the speeder is wrecked
+var _tut: Control = null
+var _tut_box: Control = null       # its holder: over the HUD's area, clear of the DMD and the gauges
+var _tut_fade: ColorRect = null
+var _tut_on := false
+var _tut_kind := ""                # "pedal" (an accelerator: pad or keyboard), "four" (4-button cabinet), "two" (2 buttons, touch)
+var _tut_dev := ""
+var _tut_two := false              # the race chosen (the demo is for one player)
+var _tut_stage := 1
+var _tut_l := false
+var _tut_r := false
+var _tut_brake := false
+var _tut_gas := 0.0
+var _tut_shift := false            # the shifter, pressed for the next step
+var _tut_lit := 0.0                # s the shifter stays lit
+var _tut_rev_on := false
+var _tut_target := 0.0             # the lane (x) the demo keeps to
+
+
+func _tutorial_wanted() -> bool:
+	return Tutorial.enabled() and not Config.cli.has("rc-skip-intro")   # (off in the operator menu, or --no-tutorial)
+
+
+func _begin_tutorial() -> void:
+	_tut_on = true
+	_tut_two = _two
+	_two = false
+	_tut_stage = _start_stage
+	_start_stage = 1
+	_tut_dev = Controls.device()
+	match _tut_dev:
+		"cabinet":
+			_tut_kind = "four" if _four_buttons() else "two"
+		"touch":
+			_tut_kind = "two"
+		_:
+			_tut_kind = "two" if _touch_play() else "pedal"
+	_tut_l = false
+	_tut_r = false
+	_tut_brake = false
+	_tut_gas = 0.0
+	_tut_shift = false
+	_tut_lit = 0.0
+	_tut_rev_on = false
+	_begin_race()   # a one-player race (pursuit included): the demo's
+	sim.randomize_traffic(TUT_TSEED)
+	sim.tod_start = 0   # daylight
+	_tod_p = -1.0
+	for w in range(1, 400):   # dry: the first weather spell well past the demo's road
+		sim.track.weather_seed = w
+		sim.track._ensure_spells(0.0)
+		if float(sim.track.spells[0].a) > 3000.0:
+			break
+	sim.manual = _tut_kind != "two"
+	sim.pedal = _tut_kind == "pedal"
+	_tut_target = Track.LANES[2]
+	_tut_fade = UI.fill(Color(0, 0, 0, 0))
+	_tut_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_table(_tut_fade)
+	_tut_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_tut_box = Control.new()
+	_tut_box.name = "HowToPlay"
+	_tut_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_to_table(_tut_box)
+	_place_tut()
+	var t: Control = Tutorial.new()
+	t.device = _tut_dev
+	t.font_style = {"nes": "sunset_8_b", "retro": "sunset_16s"}.get(_gfx_mode, TITLE_FONT)   # D-384's pixel versions
+	t.text_px = {"nes": 46.0, "retro": 42.0}.get(_gfx_mode, 36.0)
+	t.head_px = {"nes": 69.0, "retro": 63.0}.get(_gfx_mode, 60.0)
+	t.prompt_px = 72.0
+	t.skip_px = 36
+	t.caption_y = 0.27 if _landscape() else 0.29
+	t.caption_width = (0.58 if _pursuit else 0.7) if _landscape() else 0.92   # (a pursuit's HUD reaches further in)
+	var steps := _tut_steps()
+	var from := clampi(int(str(Config.cli.get("tut-step", "1"))) - 1, 0, steps.size() - 1)   # (--tut-step counts from 1)
+	t.steps = steps
+	t.finished.connect(_end_tutorial)
+	_tut = t
+	_tut_box.add_child(t)
+	if from > 0:   # dev: the steps before, played out at once
+		_tut_fast_forward(steps, from)
+	t.begin(from)
+
+
+## The steps for this controller (and a pursuit's own end).
+func _tut_steps() -> Array:
+	var pad := Controls.is_pad(_tut_dev)
+	var pedal := _tut_kind == "pedal"
+	var brake_tok := "pad_l2" if pad else "magna_l"
+	var steps := []
+	steps.append({"text": ["TUT_RC_REV", "TUT_RC_REV_2"], "inputs": ["gas" if pedal else "steer"], "time": 3.4,
+		"tick": _tut_rev_tick})
+	steps.append({"text": ["TUT_RC_SHIFT_BOTH" if _tut_kind == "two" else "TUT_RC_SHIFT", "TUT_RC_SHIFT_2"],
+		"inputs": [["flip_l", "flip_r"]] if _tut_kind == "two" else [_tut_shift_token()], "time": 3.6,
+		"tick": _tut_shift_tick})
+	if pedal:
+		steps.append({"text": "TUT_RC_GAS", "inputs": ["gas"], "time": 2.6, "tick": _tut_gas_tick})
+	else:
+		steps.append({"text": ["TUT_RC_AUTO", "TUT_RC_AUTO_BRAKE"] if _tut_kind == "two" else ["TUT_RC_AUTO"],
+			"time": 3.0, "tick": _tut_gas_tick})
+	if _tut_kind != "two":
+		steps.append({"text": "TUT_RC_BRAKE", "inputs": [brake_tok], "time": 3.2,
+			"tick": _tut_brake_tick.bind(brake_tok)})
+	steps.append({"text": ["TUT_RC_STEER", "TUT_RC_STEER_2"], "inputs": ["steer"], "time": TUT_STEER_T,
+		"enter": _tut_steer_enter, "tick": _tut_steer_tick})
+	if _pursuit:
+		steps.append({"text": ["TUT_RC_CHASE", "TUT_RC_CHASE_2"], "time": 4.8,
+			"enter": _tut_chase_enter, "tick": _tut_chase_tick})
+		steps.append({"text": ["TUT_RC_RAM", "TUT_RC_RAM_2"], "inputs": ["steer"], "time": 6.0,
+			"enter": _tut_ram_enter, "tick": _tut_ram_tick})
+	else:
+		steps.append({"text": ["TUT_RC_TIME", "TUT_RC_TIME_2"], "time": 4.8,
+			"enter": _tut_time_enter, "tick": _tut_time_tick})
+	return steps
+
+
+func _tut_shift_token() -> String:
+	return "launch" if _tut_kind == "pedal" else "magna_r"
+
+
+## Dev (--tut-step=N): plays the steps before N out at once, at 30 steps a second.
+func _tut_fast_forward(steps: Array, n: int) -> void:
+	var dt := 1.0 / 30.0
+	for i in n:
+		var st: Dictionary = steps[i]
+		if st.get("enter") is Callable:
+			(st.enter as Callable).call()
+		var t := 0.0
+		while t < float(st.get("time", 4.0)):
+			if st.get("tick") is Callable:
+				(st.tick as Callable).call(t, dt)
+			var inp := _tut_input()
+			sim.step(dt, inp[0], inp[1], false, inp[2])
+			t += dt
+		st.erase("enter")   # (not again when the overlay starts at step N)
+	_tut_fade.color.a = 0.0
+	_cam_ready = false
+	_center_t = 0.0
+	if is_instance_valid(_center):
+		_center.queue_free()
+
+
+## The demo's controls for this step, as _read_input's [left, right, brake];
+## also keeps the demo's road clear of what it doesn't show.
+func _tut_input() -> Array:
+	_place_tut()
+	var pedal := _tut_kind == "pedal"
+	sim.pedal = pedal
+	sim.manual = _tut_kind != "two"
+	sim.steer_axis = 0.0
+	sim.gas_axis = _tut_gas if pedal else -1.0
+	if _tut_shift:
+		sim.shift_request = true
+		_tut_shift = false
+	_pad_brake = false
+	sim.pickups.clear()   # no nitro in the demo
+	var trap: Dictionary = sim.track.next_trap(sim.s - 2.0)
+	if not trap.is_empty():
+		sim._trap_passed = float(trap.s)   # nor speed cameras calling the police
+	_heli_wait = 0.0                       # nor the helicopter
+	return [_tut_l, _tut_r, _tut_brake]
+
+
+## The holder over the UI layer's area (D-254: 16:9 at most, centred), below
+## the DMD on a landscape screen; on a portrait one, the band between the
+## clock and the gauges.
+func _place_tut() -> void:
+	if not is_instance_valid(_tut_box):
+		return
+	var tb := Vector2(_table_base())
+	var ub := Vector2(_ui_base())
+	var k := minf(tb.x / ub.x, tb.y / ub.y)
+	var off := (tb - ub * k) * 0.5
+	var top := 0.0
+	var bottom := ub.y
+	if _landscape():
+		top = TUT_TOP_LAND if Screens.current_layout == "single" else 0.0
+	else:
+		top = ub.y * TUT_PORTRAIT.x
+		bottom = ub.y * TUT_PORTRAIT.y
+	_tut_box.position = off + Vector2(0.0, top * k)
+	_tut_box.scale = Vector2(k, k)
+	_tut_box.size = Vector2(ub.x, bottom - top)
+
+
+## Steering for the lane `_tut_target` (the attract autopilot's way), round
+## anything slower in it.
+func _tut_steer() -> void:
+	for t in sim.traffic:
+		var ds: float = float(t.s) - sim.s
+		if ds > 0.0 and ds < 70.0 and float(t.v) < sim.v and absf(float(t.x) - _tut_target) < 2.6:
+			_tut_target = Track.LANES[2] if _tut_target > Track.LANES[2] + 0.1 else Track.LANES[3]
+			break
+	_tut_steer_to(_tut_target)
+
+
+func _tut_steer_to(target: float) -> void:
+	var c := sim.track.curvature(sim.s + 25.0)
+	var predicted := sim.x + c * sim.v * sim.v * Sim.CENTRIFUGAL * 0.35
+	var ap := clampf((target - predicted) * 0.6, -1.0, 1.0)
+	_tut_l = ap < -0.3
+	_tut_r = ap > 0.3
+
+
+## 1: revs on the grid, held in the green (a pad's trigger part way; a key or a
+## flipper tapped), and off the line at GO.
+func _tut_rev_tick(t: float, _delta: float) -> void:
+	var pedal := _tut_kind == "pedal"
+	var tok := "gas" if pedal else "steer"
+	if sim.state == Sim.State.COUNTDOWN:
+		var on := false
+		if t >= 0.8:
+			if pedal and Controls.is_pad(_tut_dev):
+				on = true
+			else:
+				on = sim.rpm < 0.64 or (_tut_rev_on and sim.rpm < 0.84)
+		_tut_rev_on = on
+		if pedal:
+			_tut_gas = (TUT_REV_PAD if Controls.is_pad(_tut_dev) else 1.0) if on else 0.0
+		else:
+			_tut_l = on
+		_tut.press(tok, on)
+		return
+	_tut_l = false
+	_tut_r = false
+	if pedal:
+		_tut_gas = 1.0
+		_tut.press(tok, true)
+	else:
+		_tut.press(tok, false)
+
+
+## 2: the perfect shift: up to H with the needle in the green.
+func _tut_shift_tick(_t: float, delta: float) -> void:
+	if _tut_kind == "pedal":
+		_tut_gas = 1.0
+	_tut_steer()
+	if _tut_kind == "two":
+		var both := sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_BOTH_RPM
+		if both:
+			_tut_l = true
+			_tut_r = true
+		_tut.press("flip_l", both)
+		_tut.press("flip_r", both)
+		return
+	if sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_RPM and not _tut_shift:
+		_tut_shift = true
+		_tut_lit = 0.35
+	_tut_lit = maxf(0.0, _tut_lit - delta)
+	_tut.press(_tut_shift_token(), _tut_lit > 0.0)
+
+
+## 3: accelerating (the accelerator held; or the automatic throttle).
+func _tut_gas_tick(_t: float, _delta: float) -> void:
+	if sim.gear == Sim.Gear.LOW and _tut_kind != "two":
+		_tut_shift = true   # (in case the shift step missed it)
+	_tut_gas = 1.0
+	_tut_steer()
+	if _tut_kind == "pedal":
+		_tut.press("gas", true)
+
+
+## 4: a firm brake, then on again.
+func _tut_brake_tick(t: float, _delta: float, tok: String) -> void:
+	var on := t >= 0.7 and t < 1.9
+	_tut_brake = on
+	_tut_gas = 0.0 if on else 1.0
+	_tut_steer()
+	_tut.press(tok, on)
+
+
+## 5: a slow car ahead in our lane: round it and back.
+func _tut_steer_enter() -> void:
+	_tut_brake = false
+	_tut_gas = 1.0
+	var ln := 2 if absf(sim.x - Track.LANES[2]) <= absf(sim.x - Track.LANES[3]) else 3
+	for k in range(sim.traffic.size() - 1, -1, -1):
+		var t: Dictionary = sim.traffic[k]
+		var ds: float = float(t.s) - sim.s
+		if ds > -20.0 and ds < 260.0 and float(t.x) > 0.0:
+			sim.traffic.remove_at(k)
+	var v := maxf(sim.v * 0.45, 22.0)
+	sim.traffic.append({"id": TUT_SLOW_ID, "s": sim.s + 60.0, "x": Track.LANES[ln], "lane": ln, "v": v, "hue": 0.55,
+		"weave": 0.0, "last_ds": 60.0, "kind": "car", "len": Sim.CAR_LEN, "w": Sim.CAR_W})
+	_tut_target = Track.LANES[ln]
+
+
+func _tut_steer_tick(t: float, _delta: float) -> void:
+	_tut_gas = 1.0
+	var target := _tut_target   # (its own lane: the slow car's)
+	for c in sim.traffic:
+		if int(c.id) == TUT_SLOW_ID and t >= 0.5:
+			var other: float = Track.LANES[3] if float(c.x) < Track.LANES[3] - 0.1 else Track.LANES[2]
+			target = other if float(c.s) - sim.s > -8.0 else _tut_target
+	_tut_steer_to(target)
+	_tut.press("steer", _tut_l or _tut_r)
+	# The next step jumps ahead on the road: a dip to black first.
+	_tut_fade.color.a = clampf((t - (TUT_STEER_T - TUT_FADE)) / TUT_FADE, 0.0, 1.0)
+
+
+## Jumps the demo's car to `to_s` on the road (behind the dip to black).
+func _tut_jump(to_s: float) -> void:
+	sim.s = to_s
+	sim.x = _tut_target
+	sim.lat_v = 0.0
+	sim.traffic.clear()
+	sim.track.ensure(sim.s + 1500.0)
+	for k in _chunks.keys():
+		_chunks[k].queue_free()
+	_chunks.clear()
+	_cam_ready = false
+	_puff_list.clear()
+	_skid_n = 0
+	_skid_last.clear()
+	if _skids != null:
+		_skids.visible_instance_count = 0
+	if is_instance_valid(_contact):
+		_contact.clear()
+
+
+## 6: the clock low, and a checkpoint coming up that puts time back on it.
+func _tut_time_enter() -> void:
+	_tut_fade.color.a = 1.0
+	_tut_jump(sim.next_checkpoint - maxf(sim.v, 40.0) * 2.4)
+	sim.time_left = 7.5
+
+
+func _tut_time_tick(t: float, _delta: float) -> void:
+	_tut_fade.color.a = clampf(1.0 - t / TUT_FADE, 0.0, 1.0)
+	_tut_gas = 1.0
+	_tut_steer()
+
+
+## Pursuit 6: up behind the reckless driver, the clock low; reaching it
+## (the chase is on) adds time.
+func _tut_chase_enter() -> void:
+	_tut_fade.color.a = 1.0
+	if sim.speeder.is_empty():
+		return
+	_tut_target = float(sim.speeder.x)
+	_tut_jump(float(sim.speeder.s) - 200.0)
+	sim.gear = Sim.Gear.HIGH
+	sim.v = maxf(sim.v, 70.0)
+	sim.time_left = 9.0
+
+
+func _tut_chase_tick(t: float, delta: float) -> void:
+	_tut_fade.color.a = clampf(1.0 - t / TUT_FADE, 0.0, 1.0)
+	_tut_gas = 1.0
+	_tut_clear_road()
+	if sim.speeder.is_empty():
+		_tut_steer()
+		return
+	_tut_steer_to(float(sim.speeder.x))
+	_tut_close_in(18.0, 30.0, delta)
+
+
+## D-832: the pursuit steps keep the road round the demo's car clear of
+## traffic: after the bust it drove on flat out into a truck (the director).
+func _tut_clear_road() -> void:
+	for k in range(sim.traffic.size() - 1, -1, -1):
+		var ds: float = float(sim.traffic[k].s) - sim.s
+		if ds > -30.0 and ds < 400.0:
+			sim.traffic.remove_at(k)
+
+
+## The speeder eases off (the demo's time is short): the gap closes to `gap` m.
+func _tut_close_in(gap: float, rate: float, delta: float) -> void:
+	if sim.speeder.is_empty() or not sim.engaged:
+		return
+	var g := sim.speeder_gap()
+	if g > gap:
+		sim.speeder.s = float(sim.speeder.s) - minf(g - gap, rate * delta)
+
+
+## Pursuit 7: ramming it; this one is nearly wrecked already, so a hit or two
+## does it: BUSTED, the time bonus, the arrest.
+func _tut_ram_enter() -> void:
+	if not sim.speeder.is_empty():
+		sim.speeder.dmg = maxf(float(sim.speeder.dmg), 0.92)
+
+
+func _tut_ram_tick(t: float, delta: float) -> void:
+	_tut_gas = 1.0
+	_tut_clear_road()
+	if sim.speeder.is_empty():
+		_tut_l = false
+		_tut_r = false
+		_tut.press("steer", false)
+		return
+	var sx := float(sim.speeder.x)
+	_tut_steer_to(sx)
+	_tut.press("steer", _tut_l or _tut_r)
+	# Up behind it first; into its back once lined up with it.
+	_tut_close_in(-1.0 if absf(sx - sim.x) < 0.8 else 3.0, 12.0, delta)
+	if t >= TUT_RAM_BY and sim.arrest.is_empty():
+		sim._bust_speeder()   # (if it got away from the demo's rams: wrecked all the same)
+
+
+## The demo is over (or skipped): nothing of it carries over; the race starts
+## as chosen (two players, a pursuit), with a fresh sim.
+func _end_tutorial(_skipped: bool) -> void:
+	if not _tut_on:
+		return
+	_tut_on = false
+	_tut = null
+	for n in [_tut_box, _tut_fade]:
+		if is_instance_valid(n):
+			n.get_parent().remove_child(n)
+			n.queue_free()
+	_tut_box = null
+	_tut_fade = null
+	_two = _tut_two
+	_start_stage = _tut_stage
+	if is_instance_valid(_center):
+		_center.queue_free()
+	_center_t = 0.0
+	_cops_flash = false
+	_dispatch_t = -1.0
+	_dispatch_msg = ""
+	Audio.stop_sfx(_dispatch_player, "rc_dispatch")
+	_dmd.stop_anim()
+	_dmd.clear_flash()
+	_nitro_pop_t = 0.0
+	_redline_t = 0.0
+	_drift_label.modulate.a = 0.0
+	_shake = 0.0
+	_bg_flash = 0.0
+	_bg_dark = 0.0
+	_shift_smoke_t = 0.0
+	_shift_flame_t = 0.0
+	_arrest_cam = 0.0
+	_target_tag_t = 0.0
+	_target_tag_a = 0.0
+	_heli_wait = 0.0
+	if _heli != null and _heli.active():
+		_heli.phase = ""
+		_heli.visible = false
+	_begin_race()

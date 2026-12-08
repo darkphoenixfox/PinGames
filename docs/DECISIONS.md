@@ -6788,3 +6788,118 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Distribution:** `PinGames-mac-tester-<date>.zip` (the app and the README) on a GitHub pre-release, as the PC builds (D-268). Settings and scores: `~/Library/Application Support/PinGames`.
 - **Untested here:** built on Windows; no Mac to run it on.
 - **Status:** Accepted
+
+## D-821: Tilt Breaker on one screen: menus and texts over the play area, clear of the panels — 2026-12-07
+- **Problem (director):** on a narrow landscape window the BACKGLASS and DMD (on the right since D-806) covered the menus, and the logo ran under them.
+- **Cause:** the menus, the attract logo, READY!, DANGER, the 2P bars and the game over text were centred on the whole window; the play area had moved left (D-806). The logo (760 px) is also wider than the room left of the panels on a narrow window.
+- **Change:** they all go into one holder (`_play_ui`, `add_to_play()`), centred on the play area (`Screens.play_center()`), as wide as the room between the window's left edge and the panels allows (`Screens.panels_x`, set by the layout), less 2 % each side. When the widest thing in it needs more room, the holder is laid out larger and scaled down, so the logo and menus shrink to fit instead of running under the panels. Without the right-hand panels (cabinet, portrait) it covers the whole TABLE as before.
+- **Checked:** screenshots at 1450x1330 (the director's window: attract, READY!), 16:9 and 32:9 (attract: the logo is now centred over the play area, a little smaller on 16:9 and 32:9 too).
+- **Status:** Accepted
+
+## D-822: Up and down move the menus laid out top to bottom — 2026-12-07
+- **Decision (director):** gamepad users can move menus with up and down when the options are above and below each other, not only with left and right.
+- **Change:** two new actions, `up` and `down` (D-pad or left stick; Up and Down keys), extras like the magna saves: no game needs them (D-007). Only menus whose choices sit one over another listen to them: the shared settings menu list (`core/ui/menu.gd`, moving between items, not changing a value), Tilt Breaker's difficulty and 1 PLAYER / 2 PLAYERS, Redline Zero's select, Turbo Run's players and graphics choices, the well's select. Side-by-side menus (the game picker, QUIT GAME?, the hangar, stage and level pickers, the revive pick) keep left and right only.
+- **Slanted stick:** pushed on the slant it gives both a side and up or down; while left or right is held, up and down are ignored (in a list top to bottom, LEFT then DOWN would cancel out).
+- **Status:** Accepted
+
+## D-823: A gamepad moves the menus laid out top to bottom with up and down only — 2026-12-07
+- **Decision (director):** on vertical menus, don't use left and right to move them, just up and down (gamepad).
+- **Change:** in the menus D-822 lists, left and right from a gamepad on one screen (D-pad or stick) no longer move the choice (`CabinetInput.pad_side()`); up and down do. Side-by-side menus are unchanged.
+- **Kept (D-007):** the keyboard, touch and a cabinet's buttons still move them with left and right (touch and a cabinet have no up or down). L1 / R1 (the magna saves) still move them too.
+- **Also:** D-822's slanted-stick rule is gone: with left and right ignored there, a slanted push simply counts as up or down.
+- **Status:** Accepted
+
+## D-824: HOW TO PLAY: a shared tutorial player and drawn button prompts — 2026-12-07
+- **Decision (director):** every game gets a HOW TO PLAY: a non-interactive 1P demo at the start of each game (even when two play), skipped by holding any key or button for 3 seconds, showing the real keys or buttons for the layout and the controller, with text in the game's font and "hold (accept) to skip".
+- **Framework (`core/tutorial.gd`):** a full-rect overlay a game fills with steps (words as tr keys, the buttons to show, a time, `enter` / `tick` callables that drive the game's own sim). It shows HOW TO PLAY, a dot per step, the words on a dark see-through panel in the game's font, the buttons under them (lit while the demo presses them, `press()`), and HOLD (accept) TO SKIP with a bar that fills while anything is held. The press that started the game must be let go before holding counts. At the end, or on a skip, it mutes input until everything is released, so the held button doesn't reach the game.
+- **Controls (`core/controls.gd`, `core/ui/control_prompt.gd`):** the device is the cabinet (any layout but one screen), a gamepad on one screen (PlayStation shapes or Xbox letters, by the pad's name), the keyboard, or touch. Each action is drawn as that device's real control: the cabinet's round buttons with their names, the D-pad arm, ✕ / ○ / △ or A / B / Y, L1 / LB, R2 / RT, OPTIONS / MENU, or the bound keyboard key (read from the bindings, so a remapped key shows as remapped). Dev: `--tut-device=` forces one; `--no-tutorial` skips the tutorials.
+- **Status:** Accepted
+
+## D-825: The operator can turn the HOW TO PLAY tutorials off — 2026-12-07
+- **Decision (director):** an option in the operator menu disables all the tutorials; otherwise they play every time a game starts.
+- **Change:** OPERATOR > GAMEPLAY > HOW TO PLAY: ON / OFF (`operator.tutorials`, on by default). Every game asks `Tutorial.enabled()` (`core/tutorial.gd`), which is also false for a dev run with `--no-tutorial`.
+- **Status:** Accepted
+
+## D-826: Neon Maw: HOW TO PLAY — 2026-12-07
+- **Context (director):** "Maw is your game, decide yourself the tutorials needed." The framework is D-824; off with D-825.
+- **Proposal (for the director):** six steps, 36 s, a 1P demo on a well-1 ring driven through the real sim:
+  1. STEP ROUND THE RIM / YOUR GUN FIRES BY ITSELF (the flippers, 6 s)
+  2. PRESS BOTH TOGETHER / TO FLIP ACROSS THE WELL (both flippers, 5 s)
+  3. SHOOT THEM BEFORE THE RIM / ON THE RIM THEY HUNT YOU (a walker reaches the rim and takes the rider, 6 s)
+  4. SHOT THINGS DROP CORES / DIVE TO SMASH AND TAKE THEM / CORES RAISE THE MULTIPLIER (LAUNCH, x6, 6.5 s)
+  5. A DIVE NEEDS A FULL CHARGE / COMING UP CLEARS THE RIM (LAUNCH, two walkers blown away, 6 s)
+  6. CLEAR THE WELL TO WARP / HOW DEEP CAN YOU GO? (the warp, 6.5 s)
+- **Left out:** spitters, mines, darts, twins and THE WARDEN: each first appears in its own well, which introduces it.
+- **How:** the demo's well has no wave of its own; each step sets out what it needs and the demo's presses. The HUD shows only the dive charge and the multiplier; the DMD says HOW TO PLAY. The words sit over the top of the rim (the flip step's in the middle). It plays after the mode is chosen; the chosen mode then starts on a fresh sim. Skipped when the tutorials are off and with `--nm-skip-intro`. Dev: `--tut-step=N` (1-based).
+- **Framework fixes found here (D-824):** a step's old words and buttons are taken out before the panel is sized (a step without buttons kept the last one's height); `begin(from)` starts at a later step; `skip_px` sizes HOLD … TO SKIP (Neon Maw: 36).
+- **Status:** Proposed (the step choices are the director's to confirm)
+
+## D-827: Redline Zero: HOW TO PLAY — 2026-12-07
+- **Decision (director):** a HOW TO PLAY (D-824) explaining moving, the guns firing by themselves, the barrel roll (safe, throws bullets back, recharges), the bomb, the items (all in one step) and landing.
+- **Demo:** after the last menu choice (the hangar), before the take-off; one jet, even when two play. A sim of its own (stage 1 at sea, already in the air, no stage script, nothing can hurt the jet) flown by a script through the real sim and view, in seven steps, about 45 s:
+  1. moving: four directions with a pad (D-794), left and right otherwise;
+  2. YOUR GUNS FIRE BY THEMSELVES: a V of fighters shot down;
+  3. A BARREL ROLL MAKES YOU SAFE / AND THROWS BULLETS BACK: rolling (D-558) through a helicopter's aimed volleys, which bounce back (D-659);
+  4. ROLLS RECHARGE IN N SECONDS (the difficulty's real cooldown, D-661, D-664), then rolling again;
+  5. DROP A BOMB TO CLEAR THE SCREEN / YOU ONLY HAVE A FEW: two helicopters, fighters and their bullets wiped out (D-604, D-657);
+  6. all six items in a row with their names (D-679), caught one by one;
+  7. AFTER EACH BOSS YOU LAND / LINE UP WITH THE DECK FOR A BONUS: a real perfect landing on the carrier.
+- **Controls shown:** a pad: the D-pad, Cross / A rolls, Circle / B or R1 / RB bombs; the keyboard: left and right, the LAUNCH key rolls, BACK or the right magna key bombs (the bound keys); the cabinet: the flippers, START rolls (D-558), LAUNCH bombs (D-560).
+- **Words:** in the game's message font, under the DMD or the radar and over the player's panel. The demo's own big messages, landing jingle and score report are kept quiet.
+- **After:** the demo's enemies, items, effects, marks and sounds are cleared and the game starts from a new sim exactly as chosen (one or two players, their jets); the ground carries on where the demo left it.
+- **Off:** D-825, `--no-tutorial`, `--ss-skip-intro`. Dev: `--tut-step=N` (1-based).
+- **Not checked:** touch; sound (six pickup voices within about 3 s in step 6 may overlap); a whole run start to finish in one go.
+- **Status:** Accepted (texts and timings are proposals)
+
+## D-828: Turbo Run: HOW TO PLAY — 2026-12-07
+- **Decision (director):** a HOW TO PLAY before each race (D-824): rev, the perfect shift, accelerate and brake (or the automatic throttle), steering, the clock and checkpoints; in a pursuit, the clock and stopping the reckless driver.
+- **When:** after the radio (the last menu), every race, before the countdown. Off with D-825, `--no-tutorial` or `--rc-skip-intro`.
+- **Demo:** a 1P race (even when two play) through the real sim, HUD and DMD, with scripted presses that light the shown buttons. The controls shown follow the device: a pad or keyboard (accelerator, brake and shifter, D-794, D-795); a 4-button cabinet (automatic throttle, left magna save brakes, right magna save shifts, D-189); 2 buttons or touch (automatic throttle with auto-brake, both flippers held to shift, D-103).
+- **Steps:** rev on the grid (the needle held in the green: a flying start); a perfect shift; accelerate, then brake (2 buttons: the car accelerates by itself and slows in bends); steer round a slow car; then a checkpoint just ahead with the clock low, which it puts back up. A pursuit ends instead with catching the reckless driver (low clock, +30 s when the chase comes on) and ramming it (BUSTED, +60 s, the arrest). About 18 to 21 s, 28 s for a pursuit.
+- **Staging:** the same traffic every time, daylight, dry, stage 1; no nitro, speed cameras or helicopter; no score sent to the shell. The race's centre messages show lower while the words are up.
+- **After:** the race starts as chosen (2P, pursuit) from a fresh sim; the demo's messages, radio voice, helicopter and effects are cleared.
+- **Layout:** in the HUD's 16:9 area, under the DMD on a landscape screen; on a portrait TABLE between the clock and the gauges. The words are in the title font of the graphics mode (HD, 16-BIT, 8-BIT, D-384).
+- **Also (D-824):** HOLD … TO SKIP has a dark backing of its own and white words (grey on the road could not be read); touch shows each magna save's own name.
+- **Not checked:** touch; the easy and hard cars (their shift timing differs a little); a 16:9 portrait single screen; sound.
+- **Status:** Accepted
+
+## D-829: Tilt Breaker: HOW TO PLAY — 2026-12-07
+- **Decision (director, D-824):** a HOW TO PLAY showing the ship and some bricks, moving left and right, launching the plasma ball, the aim (break all the bricks), the blaster, a power-up, and enemies that fly down and destroy the ship on contact.
+- **When:** after the difficulty is confirmed, before the intro; 1P even when two play. The DMD says HOW TO PLAY / TILT BREAKER; input is ignored (the shell still handles EXIT); `in_play()` is false. Off with D-825, `--no-tutorial`, `--tb-skip-intro`.
+- **Demo:** the game's own sim is set aside; a fresh 1P sim runs the real view: a 4-row rack, a steady plasma (speed 8), no random enemies or capsules, lives that never run out, and a ship driven by scripted inputs (it goes where the plasma will land). Steps, about 37 s:
+  1. MOVE THE SHIP LEFT AND RIGHT (5 s);
+  2. LAUNCH THE PLASMA BALL TO START (4 s);
+  3. BREAK ALL THE BRICKS / KEEP THE PLASMA BALL IN PLAY (6 s);
+  4. HOLD TO CHARGE THE BLASTER / LET GO TO FIRE (7.5 s: two level-2 shots, each right after a bounce);
+  5. CATCH A CAPSULE FOR A POWER UP / TRIPLE LASER FIRES THREE BOLTS (8 s: a Triple Laser drops beside the ship, is caught, then fired);
+  6. ENEMIES FLY DOWN AT YOUR SHIP / ONE TOUCH DESTROYS IT (6.5 s: an enemy leaves a wormhole under the bricks and dives into the ship; the sim steps it as still in its wormhole until it is near the ship, so the plasma can't shoot it first; the ship explodes and comes back).
+- **Controls shown:** one screen: steer and LAUNCH (hold to charge); a cabinet: LEFT / RIGHT FLIPPER, and HOLD BOTH TO CHARGE THE BLASTER with both flippers. They light with each scripted press.
+- **After:** the demo's enemies, capsules, bolts, balls, shots, charge sound and the ship's view state are cleared; the game's sim comes back and the game starts as chosen (two players switched on only now) from a clean state. The demo's points never reach the score.
+- **Not checked:** touch; sound; a screenshot of the 2P game after the demo (traced: intro, then play).
+- **Status:** Accepted
+
+## D-830: HOW TO PLAY: the skip prompt only while a key is held, in the corner; 2 seconds — 2026-12-07
+- **Decision (director):** only show the hold-to-skip prompt when a key is pressed, in the bottom right corner of the screen; the hold to skip is 2 seconds.
+- **Change (`core/tutorial.gd`):** HOLD (accept) TO SKIP is hidden; it fades in while any key or button is held (its bar filling) and fades out after it is let go. It sits in the bottom right corner of the screen (the game's viewport, which is the whole window on one screen), whatever area or scale the game gives the tutorial. `SKIP_HOLD` is 2 s (D-824: 3).
+- **Status:** Accepted
+
+## D-831: Redline Zero: the demo's jet flies higher — 2026-12-07
+- **Decision (director):** the jet in the HOW TO PLAY (D-827) needs to be a bit higher on the screen.
+- **Change:** the demo's jet line is `TUT_JET_Y` 3.2 (about 70 % down the screen; the game's line is 4.8, 80 %), for the whole demo (the items come down to it there too). The words of the fire, roll, recharge and bomb steps sit in the middle (0.48), between the enemies above and the jet; the items and landing steps keep theirs (0.3). Play is unchanged.
+- **Status:** Accepted
+
+## D-832: Turbo Run: the pursuit demo's road is kept clear — 2026-12-07
+- **Problem (director):** at the end of the pursuit HOW TO PLAY (D-828) the police car crashed into a truck.
+- **Cause:** after the bust the demo's car drives on flat out, into the traffic ahead.
+- **Change:** in the two pursuit steps, traffic from 30 m behind to 400 m ahead of the demo's car is taken off the road each frame (the speeder is not traffic and stays).
+- **Status:** Accepted
+
+## D-833: Neon Maw: a gamepad flips with up — 2026-12-07
+- **Problem (director):** the flip across the well (left and right together, D-654) is impossible on a gamepad: a D-pad can't press both sides at once.
+- **Change:** in play, up or down (the D-pad or stick, D-822's actions; the Up and Down arrow keys too) flips across the well, as both sides together do. Left and right together still flip (keyboard, cabinet, touch; L1 + R1 on a pad). The HOW TO PLAY's flip step (D-826) says PRESS UP / TO FLIP ACROSS THE WELL with the D-pad's up on a pad; elsewhere it is unchanged.
+- **Status:** Accepted
+
+## D-834: HOW TO PLAY ends with a fade to black — 2026-12-08
+- **Decision (director):** when a tutorial ends, fade to black before fading into the game, so the player sees the tutorial is over.
+- **Change (`core/tutorial.gd`):** at the end, or on a skip, the game's screen (its viewport, on a canvas layer over its HUD) fades to black in 0.45 s while the demo plays on under it; then `finished` fires and the game sets itself up for play behind the black, which fades away in 0.6 s. Every game gets it. The DMD and BACKGLASS (their own screens or boxes) don't fade.
+- **Status:** Accepted

@@ -9,6 +9,8 @@ const Sim = preload("res://games/well/sim.gd")
 const Synth = preload("res://core/util/synth.gd")
 const ScoreTable = preload("res://core/util/score_table.gd")
 const DmdAnims = preload("res://games/well/dmd_anims.gd")
+const Tutorial = preload("res://core/tutorial.gd")
+const Controls = preload("res://core/controls.gd")
 const LANE_SHADER = preload("res://games/well/shaders/lane.gdshader")
 const SPACE_SHADER = preload("res://games/well/shaders/space.gdshader")
 
@@ -185,6 +187,10 @@ var _over_t := 0.0
 var _over_go := false
 var _bg_well: Label
 var _anims := DmdAnims.new()
+var _tut: Tutorial             # the HOW TO PLAY (D-824), while it plays
+var _tut_keys: Array = []      # the demo's presses in this step: {at, to, key ("l" | "r" | "d"), seen}
+var _tut_spawns: Array = []    # what comes up in this step: [at, kind, lane, z]
+var _tut_charge := 0.0         # > 0: the dive's charge is shown filling, this much a second
 var _anim_prio := -1
 var _song := ""
 
@@ -199,6 +205,7 @@ class Hud:
 	var mult := 1
 	var mult_k := 0.0          # how much of its time is left
 	var show := false
+	var tut := false           # the HOW TO PLAY: no riders left shown
 	var t := 0.0
 	var colour := Color(0.3, 0.95, 1.0)
 
@@ -206,7 +213,7 @@ class Hud:
 		if not show:
 			return
 		# Riders left, top left: the rider's own outline.
-		for i in mini(lives, 6):
+		for i in (0 if tut else mini(lives, 6)):
 			var o := Vector2(60 + i * 74, 150)
 			var pts := PackedVector2Array()
 			for p in [Vector2(-0.95, 0.0), Vector2(-0.62, -0.85), Vector2(-0.26, -0.34), Vector2(0.0, -0.52), Vector2(0.26, -0.34),
@@ -248,6 +255,9 @@ func start(_players: int) -> void:
 	if Config.cli.has("nm-skip-intro"):   # dev: straight into play
 		_mode = str(Config.cli.get("nm-mode", "arcade"))
 		_begin_play()
+	elif Config.cli.has("tut-step") and Tutorial.enabled():   # dev: straight into the HOW TO PLAY, at that step
+		_mode = str(Config.cli.get("nm-mode", "arcade"))
+		_begin_tutorial()
 	else:
 		_enter_attract()
 
@@ -260,10 +270,12 @@ func on_action(action: StringName, pressed: bool) -> void:
 			if action == &"start" or action == &"launch":
 				_enter_select()
 		"select":
+			if CabinetInput.pad_side(action):
+				return   # D-823: the list runs top to bottom: a pad uses up and down
 			match action:
-				&"flip_l", &"magna_l":
+				&"flip_l", &"magna_l", &"up":   # D-822
 					_move_select(-1)
-				&"flip_r", &"magna_r":
+				&"flip_r", &"magna_r", &"down":
 					_move_select(1)
 				&"launch", &"start":
 					_confirm_select()
@@ -307,6 +319,11 @@ func _process(delta: float) -> void:
 			var l := CabinetInput.is_down(&"flip_l") or CabinetInput.is_down(&"magna_l")
 			var r := CabinetInput.is_down(&"flip_r") or CabinetInput.is_down(&"magna_r")
 			var d := CabinetInput.is_down(&"launch")
+			# D-833: a pad can't press left and right at once: up or down
+			# (D-pad or stick; the arrow keys too) flips across the well.
+			if CabinetInput.is_down(&"up") or CabinetInput.is_down(&"down"):
+				l = true
+				r = true
 			if Config.cli.has("nm-auto"):   # dev: the autopilot plays
 				var a: Dictionary = sim.auto_input()
 				l = a.left
@@ -317,12 +334,13 @@ func _process(delta: float) -> void:
 		"over":
 			sim.step(dt, false, false, false)
 			_over(delta)
+		# "tutorial": the HOW TO PLAY steps the sim itself (_tut_tick).
 	_animate(delta)
 	_refresh_status(delta)
 
 
 func _sfx(sound_name: String, quiet: bool = false) -> AudioStreamPlayer:
-	if quiet and not bool(Config.get_value("operator", "attract_sounds")):
+	if quiet and _phase != "tutorial" and not bool(Config.get_value("operator", "attract_sounds")):
 		return null
 	return Audio.sfx(sound_name)
 
@@ -1028,6 +1046,7 @@ func _say(text: String, sub: String = "", seconds: float = 2.0, blink: bool = fa
 
 func _refresh_status(delta: float) -> void:
 	var playing := _phase == "play" or _phase == "over"
+	var tut := _phase == "tutorial"
 	var tb := Vector2(Screens.table_base())
 	var uk := tb.y / 1920.0
 	_ui.scale = Vector2(uk, uk)
@@ -1038,7 +1057,8 @@ func _refresh_status(delta: float) -> void:
 		a = 0.0
 	_msg.modulate.a = a
 	_sub.modulate.a = a
-	_hud.show = playing
+	_hud.show = playing or tut   # the HOW TO PLAY shows the dive's charge and the multiplier
+	_hud.tut = tut
 	_hud.lives = maxi(0, sim.lives - (1 if sim.alive else 0)) if sim.mode != "rush" else 0
 	_hud.dive = sim.dive
 	_hud.diving = sim.dive_t >= 0.0
@@ -1051,7 +1071,7 @@ func _refresh_status(delta: float) -> void:
 		_sfx("nm_ready")
 	_was_ready = ready
 	_score_label.modulate.a = 1.0 if playing else 0.0
-	_mult_label.modulate.a = 1.0 if (playing and sim.mult > 1) else 0.0
+	_mult_label.modulate.a = 1.0 if ((playing or tut) and sim.mult > 1) else 0.0
 	_well_label.modulate.a = 1.0 if playing else 0.0
 	_score_label.text = ScoreTable.format_score(sim.score)
 	_mult_label.text = "x%d" % sim.mult
@@ -1214,7 +1234,10 @@ func _confirm_select() -> void:
 	if not _dev_run():
 		Config.set_value("well", "mode", _mode)
 		Config.save()
-	_begin_play()
+	if not Tutorial.enabled() or Config.cli.has("nm-skip-intro"):   # (off in OPERATOR, or --no-tutorial)
+		_begin_play()
+	else:
+		_begin_tutorial()
 
 
 ## A dev run saves nothing (CLAUDE.md: screenshot runs use the real user:// data).
@@ -1235,6 +1258,141 @@ func _begin_play() -> void:
 	Dmd.show_custom(_dmd_draw)
 	_song = ""
 	_new_sim(_mode if Sim.MODES.has(_mode) else "arcade", int(str(Config.cli.get("nm-well", "1"))))
+
+
+# --- HOW TO PLAY (D-824) ----------------------------------------------------------------
+## A short demo before each game: the real sim and view, played by a script,
+## on a well of its own (the first). The game then starts on a fresh one.
+func _begin_tutorial() -> void:
+	if is_instance_valid(_attract_ui):
+		_attract_ui.queue_free()
+	_phase = "tutorial"
+	_phase_t = 0.0
+	Dmd.stop_anim()
+	Dmd.show_text(tr("TUT_HOW_TO_PLAY"), tr(MODE_NAMES.get(_mode, "NM_MODE_ARCADE")), Dmd.CYAN, Dmd.WHITE)
+	sim = Sim.new()
+	sim.setup(3, "arcade", 1, 20261207)
+	sim._wave = [[9999.0, "crawler", 0]]   # nothing comes up by itself, and the well is never clear (but in the last step)
+	_handle_events(true)
+	_tut = Tutorial.new()
+	_tut.font_style = MSG_FONT
+	_tut.skip_px = 36   # (24 is lost at the bottom of the well)
+	_tut.caption_y = 0.2   # over the top of the rim: the rider and its lane are at the bottom
+	_tut.steps = [
+		{"text": ["TUT_NM_MOVE_1", "TUT_NM_MOVE_2"], "inputs": ["steer"], "time": 6.0,
+			"enter": func(): _tut_stage(0), "tick": _tut_tick},
+		{"text": ["TUT_NM_FLIP_UP", "TUT_NM_FLIP_2"] if Controls.is_pad() else ["TUT_NM_FLIP_1", "TUT_NM_FLIP_2"],   # D-833
+			"inputs": ["up"] if Controls.is_pad() else [["flip_l", "flip_r"]], "time": 5.0,
+			"enter": func(): _tut_stage(1), "tick": _tut_tick, "y": 0.5},   # (it flips to the top: the words keep clear)
+		{"text": ["TUT_NM_RIM_1", "TUT_NM_RIM_2"], "inputs": [], "time": 6.0,
+			"enter": func(): _tut_stage(2), "tick": _tut_tick},
+		{"text": ["TUT_NM_DIVE_1", "TUT_NM_DIVE_2", "TUT_NM_DIVE_3"], "inputs": ["launch"], "time": 6.5,
+			"enter": func(): _tut_stage(3), "tick": _tut_tick, "y": 0.215},   # (three lines: clear of the multiplier)
+		{"text": ["TUT_NM_BURST_1", "TUT_NM_BURST_2"], "inputs": ["launch"], "time": 6.0,
+			"enter": func(): _tut_stage(4), "tick": _tut_tick},
+		{"text": ["TUT_NM_CLEAR_1", "TUT_NM_CLEAR_2"], "inputs": [], "time": 6.5,
+			"enter": func(): _tut_stage(5), "tick": _tut_tick},
+	]
+	_tut.finished.connect(_on_tutorial_done)
+	_ui.add_child(_tut)
+	var from := clampi(int(str(Config.cli.get("tut-step", "1"))), 1, _tut.steps.size()) - 1   # dev: 1 = the first
+	if from > 0:
+		sim.phase = "play"   # (no arrival: the step is seen as it plays)
+		sim.phase_t = 0.0
+		_intro = 0.0
+	_tut.begin(from)
+
+
+## Sets the well up for step `i`: the rider at the bottom with a full charge,
+## and what that step needs; its presses and what comes up later.
+func _tut_stage(i: int) -> void:
+	for list in [sim.enemies, sim.shots, sim.cores, sim.bolts]:
+		(list as Array).clear()
+	sim.alive = true
+	sim.dead_t = 0.0
+	sim.safe_t = 0.0
+	sim.dive_t = -1.0
+	sim.dive_z = 0.0
+	sim.dive = 1.0
+	sim.lives = 3
+	sim.mult = 1
+	sim.mult_t = 0.0
+	sim.lane = 0
+	sim._wave = [[9999.0, "crawler", 0]]
+	sim._wave_i = 0
+	_tut_charge = 0.0
+	_tut_keys = []
+	_tut_spawns = []
+	match i:
+		0:   # MOVE: step to a crawler on each side, then back to one coming up the middle
+			_tut_add([["crawler", 2, 0.6], ["crawler", 10, 0.75]])
+			_tut_tap([[0.7, "r"], [1.0, "r"], [2.2, "l"], [2.45, "l"], [2.7, "l"], [2.95, "l"], [4.0, "r"], [4.25, "r"]])
+			_tut_spawns = [[3.2, "crawler", 0, 1.0]]
+		1:   # FLIP: two across the well, then one back home
+			_tut_add([["crawler", 6, 0.55], ["crawler", 6, 0.8]])
+			_tut_tap([[1.0, "l"], [1.0, "r"], [3.2, "l"], [3.2, "r"]], 0.15)
+			_tut_spawns = [[2.0, "crawler", 0, 0.7]]
+		2:   # THE RIM: one is shot; one gets out three lanes over, walks round and takes the rider
+			_tut_add([["crawler", 0, 0.5], ["crawler", 3, 0.15]])
+		3:   # CORES AND THE DIVE: two shot leave cores; a brute comes up; the dive takes it all
+			_tut_add([["crawler", 0, 0.3], ["crawler", 0, 0.45]])
+			_tut_spawns = [[1.6, "brute", 0, 0.95]]
+			_tut_tap([[1.9, "d"]])
+		4:   # THE CHARGE, AND COMING UP: two walk in from both sides; the dive's surfacing blasts them
+			sim.dive = 0.3
+			_tut_charge = 0.31
+			_tut_add([["crawler", 3, 0.25], ["crawler", 10, 0.3]])
+			_tut_tap([[2.45, "d"]])
+		5:   # CLEAR: the last two go, and the warp to the next well
+			_tut_add([["crawler", 0, 0.55], ["crawler", 1, 0.75]])
+			_tut_tap([[0.9, "r"]])
+			sim._wave = []
+
+
+func _tut_add(list: Array) -> void:
+	for e in list:
+		sim._add_enemy(str(e[0]), int(e[1]), float(e[2]))
+
+
+## Short presses: [at, key], held `hold` s (each is seen at least one frame).
+func _tut_tap(list: Array, hold: float = 0.08) -> void:
+	for k in list:
+		_tut_keys.append({"at": float(k[0]), "to": float(k[0]) + hold, "key": str(k[1]), "seen": false})
+
+
+func _tut_tick(t: float, delta: float) -> void:
+	while not _tut_spawns.is_empty() and t >= float(_tut_spawns[0][0]):
+		var s: Array = _tut_spawns.pop_front()
+		sim._add_enemy(str(s[1]), int(s[2]), float(s[3]))
+	if _tut_charge > 0.0 and sim.dive_t < 0.0 and t < 2.4:
+		sim.dive = minf(1.0, maxf(sim.dive, 0.3 + t * _tut_charge))
+	var down := {"l": false, "r": false, "d": false}
+	for k in _tut_keys:
+		if t >= float(k.at) and (t < float(k.to) or not k.seen):
+			down[k.key] = true
+			k.seen = true
+	if is_instance_valid(_tut):
+		_tut.press("steer", down.l or down.r)
+		_tut.press("flip_l", down.l)
+		_tut.press("flip_r", down.r)
+		_tut.press("launch", down.d)
+		_tut.press("up", down.l and down.r)
+	sim.step(minf(delta, 0.05), down.l, down.r, down.d)
+	_handle_events(true)
+	if sim.well > 1 and sim._wave.size() > 1:
+		sim._wave = [[9999.0, "crawler", 0]]   # the next well, after the last step's warp: nothing comes up
+
+
+func _on_tutorial_done(_skipped: bool) -> void:
+	_tut = null
+	# Nothing of the demo is left: its sparks, rings and scores, the shake and the flash.
+	for c in _fx.get_children():
+		c.queue_free()
+	_shake = 0.0
+	_warp = 0.0
+	_flash.color = Color(1, 1, 1, 0)
+	_msg_left = 0.0
+	_begin_play()
 
 
 func _begin_over() -> void:
