@@ -369,8 +369,14 @@ highp vec3 city(highp vec2 q, highp vec3 t) {
 highp vec3 snow(highp vec2 q, highp vec3 t) {
 	highp float n = fbm(q * 0.45 + 90.0);
 	highp float drift = sin(q.y * 0.9 + n * 7.0 - q.x * 0.5) * 0.5 + 0.5;
-	highp vec3 col = t * mix(0.9, 1.06, drift);
+	// D-856: dimmer and a little blue (it was 0.9 to 1.06, and with the sun on it all white: the screen glared and bullets were lost on it).
+	highp vec3 col = t * mix(0.3, 0.4, drift) * vec3(0.9, 0.95, 1.0);
 	col = mix(col, col * vec3(0.78, 0.87, 1.0), smoothstep(0.55, 0.3, n));                 // hollows in shadow
+	// D-856: grass where the snow has gone: big patches, thinly snowed over at their edges.
+	highp float bare = fbm(q * 0.3 + 57.0) + 0.12 * vnoise(q * 3.0);
+	highp vec3 grass = vec3(0.05, 0.09, 0.035) * (0.75 + 0.5 * vnoise(q * 7.0));
+	grass = mix(grass, vec3(0.1, 0.08, 0.05), smoothstep(0.55, 0.8, vnoise(q * 1.7 + 9.0)) * 0.5);   // dry earth in it
+	col = mix(col, grass, smoothstep(0.5, 0.58, bare) * 0.92);
 	col = mix(col, vec3(0.3, 0.31, 0.34) * (0.8 + 0.4 * vnoise(q * 5.0)), smoothstep(0.71, 0.76, fbm(q * 0.8 + 13.0)));   // rock
 	return col;
 }

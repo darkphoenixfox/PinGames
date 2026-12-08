@@ -3578,7 +3578,7 @@ func test_racer_sim() -> void:
 func test_shmup_sim() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
 	var dt := 1.0 / 60.0
-	# D-844: with auto fire off, nothing is burst_n until the button is pressed; a press is four shots in a row.
+	# D-844: with auto fire off, nothing is fired until the button is pressed; a press is a burst (D-850: eight shots) in a row.
 	var mf = Sim.new()
 	mf.setup(3)
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
@@ -3600,7 +3600,7 @@ func test_shmup_sim() -> void:
 	for i in 120:
 		mf.step(dt, false, false)
 		burst_n += mf.events.count(["fire"])
-	check(burst_n == Sim.BURST_SHOTS, "shmup: auto fire off: a press is a burst of four shots")
+	check(burst_n == Sim.BURST_SHOTS, "shmup: auto fire off: a press is a whole burst, and no more")
 	mf.auto_fire = true
 	burst_n = 0
 	for i in 60:

@@ -64,7 +64,8 @@ const BOMB_CLIMB := 0.6            # D-604: s the jet takes to climb high with i
 const BOMB_FALL := 0.6             # D-604: s the bomb then falls to the middle of the field
 const BOMB_BLAST := 1.0            # s its blast takes to sweep the screen
 const BOMB_DESCEND := 0.6          # D-605: s the jet then takes to come back down
-const BOMB_TOTAL := BOMB_CLIMB + BOMB_FALL + BOMB_BLAST + BOMB_DESCEND
+const BOMB_EARLY := BOMB_BLAST     # D-854, D-855: the jet starts down as the bomb goes off (it stayed up to the blast's end)
+const BOMB_TOTAL := BOMB_CLIMB + BOMB_FALL + BOMB_BLAST - BOMB_EARLY + BOMB_DESCEND
 const BOMB_AT_Y := -1.0            # D-604: where it lands: the middle of what the screen shows
 
 const ROLL_TIME := 1.8             # s a barrel roll lasts: nothing can hurt the jet in it (D-558; D-562: was 0.6)
@@ -626,7 +627,7 @@ var god := false               # dev: nothing hurts the player
 ## screen): each press of the fire button is a burst of BURST_SHOTS shots, at
 ## the gun's own pace; the wingmen and the missiles fire with it.
 var auto_fire := true
-const BURST_SHOTS := 4
+const BURST_SHOTS := 8   # D-850 (D-844: 4)
 var _bomb_latched: bool:
 	get: return cur._bomb_latched
 	set(v): cur._bomb_latched = v
@@ -2919,7 +2920,7 @@ func _move_bullets(dt: float) -> void:
 			# the nearest enemy, at a shot's speed).
 			if alive and roll_t > 0.0 and alt > 0.9 and p.distance_to(Vector2(player_x, player_y)) < ROLL_REFLECT + float(b.r):   # D-691: a big one is caught by its edge
 				shots.append({"id": _id(), "pos": p, "vel": -(b.vel as Vector2) * REFLECT_SPEED, "dmg": REFLECT_DMG * (2 if b.kind == "shell" else 1), "back": true, "of": b.kind, "by": pl.index})   # D-691: it is still what it was
-				events.append(["reflect", p])
+				events.append(["reflect", p, pl.index, Vector2(player_x, player_y)])
 				gone = true
 				break
 			if alive and alt > 0.9 and safe_t <= 0.0 and roll_t <= 0.0 \

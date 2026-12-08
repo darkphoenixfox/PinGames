@@ -16,6 +16,10 @@
 ## buttons to show (a token, or an Array of tokens meaning "together", shown
 ## joined by +), "time" in seconds, "enter" / "tick" optional Callables, and
 ## optional "y" (where its words sit, 0 top .. 1 bottom of this node).
+## D-851: also optional "icons" (pictures in a row under the words: each a
+## Texture2D, or a Callable that returns a Control, e.g. a piece of the game's
+## own HUD) and "figure" (a Callable that returns a Control shown under the
+## words, e.g. the HUD with its parts named).
 extends Control
 
 const UI = preload("res://core/ui/ui.gd")
@@ -53,6 +57,7 @@ var _armed := false          # the press that started the game must be let go fi
 var _caption: VBoxContainer
 var _words: VBoxContainer
 var _prompts: HBoxContainer
+var _extras: VBoxContainer
 var _prompt_nodes := {}      # token -> [ControlPrompt]
 var _skip_fill: ColorRect
 var _skip_bar: Control
@@ -103,6 +108,11 @@ func _build() -> void:
 	_words.add_theme_constant_override("separation", 6)
 	_words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_caption.add_child(_words)
+	_extras = VBoxContainer.new()   # D-851: the step's figure and icons
+	_extras.alignment = BoxContainer.ALIGNMENT_CENTER
+	_extras.add_theme_constant_override("separation", 14)
+	_extras.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_caption.add_child(_extras)
 	_prompts = HBoxContainer.new()
 	_prompts.alignment = BoxContainer.ALIGNMENT_CENTER
 	_prompts.add_theme_constant_override("separation", 22)
@@ -216,6 +226,35 @@ func _go(i: int) -> void:
 		var l := _label(tr(str(k)), text_px)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_words.add_child(l)
+	for c in _extras.get_children():
+		_extras.remove_child(c)
+		c.queue_free()
+	var figure: Variant = st.get("figure")
+	if figure is Callable and (figure as Callable).is_valid():
+		var fig: Control = (figure as Callable).call()
+		fig.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_extras.add_child(fig)
+	var icons: Array = st.get("icons", [])
+	if not icons.is_empty():
+		var row := HBoxContainer.new()
+		row.alignment = BoxContainer.ALIGNMENT_CENTER
+		row.add_theme_constant_override("separation", 26)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for ic in icons:
+			if ic is Callable:
+				var made: Control = (ic as Callable).call()
+				made.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+				row.add_child(made)
+			elif ic is Texture2D:
+				var pic := TextureRect.new()
+				pic.texture = ic
+				pic.expand_mode = TextureRect.EXPAND_FIT_WIDTH_PROPORTIONAL
+				pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				pic.custom_minimum_size.y = prompt_px
+				pic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				row.add_child(pic)
+		_extras.add_child(row)
+	_extras.visible = _extras.get_child_count() > 0
 	for c in _prompts.get_children():
 		_prompts.remove_child(c)
 		c.queue_free()

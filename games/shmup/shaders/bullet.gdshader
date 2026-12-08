@@ -10,9 +10,10 @@ uniform float pulse = 0.0;   // enemy bullets throb
 // and a long tail drawn out to a point; 2 = a fireball: a round head and a
 // short ragged tail. The head is at the quad's -Z end (the way it flies).
 uniform int shape = 0;
-// D-611: shells flash (D-693: light and dark blue in turn).
+// D-611: the body flashes between two colours: the tint and `flash_other`
+// (D-856: the enemy's bullets, blue and red; D-693 had shells light and dark blue).
 uniform float flash = 0.0;
-uniform vec3 flash_dark : source_color = vec3(0.03, 0.12, 0.6);   // the dark one of the two (the light one is the tint)
+uniform vec3 flash_dark : source_color = vec3(1.0, 0.1, 0.08);
 // D-691: thrown back by a roll: the same bullet with its colours changed
 // over: a coloured heart, white round it (the dark rim stays).
 uniform float invert = 0.0;
@@ -39,7 +40,7 @@ void fragment() {
 	float k = 1.0 + pulse * 0.12 * sin(TIME * 18.0);
 	vec3 body = tint.rgb;
 	if (flash > 0.0) {
-		// D-693: light blue and dark blue in turn (they were red, orange and white).
+		// D-856: the tint and the other colour in turn.
 		body = fract(TIME * 5.0) < 0.5 ? tint.rgb : flash_dark;
 	}
 	vec3 core = vec3(1.0);

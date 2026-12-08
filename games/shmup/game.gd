@@ -96,7 +96,9 @@ const LAND_PROPS := {
 	"jungle": [["tree", "tree", "tree", "tree", "rock", "palm", "palm", "bunker", "temple_ruin", "watchtower"], Vector2i(4, 8), Vector2(1.0, 1.7)],
 	"forest": [["tree", "pine", "tree", "pine", "pine", "tree", "pine", "rock", "bunker", "watchtower", "watchtower", "fuel_depot"], Vector2i(8, 13), Vector2(1.0, 1.7)],
 	"city": [["ruin_a", "ruin_b", "ruin_a", "ruin_b", "ruin_c", "ruin_c", "bunker", "fuel_depot"], Vector2i(3, 5), Vector2(1.0, 1.5)],
-	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_rock", "snow_rock", "cabin", "bunker", "radar_dish", "radar_dish", "fuel_depot"], Vector2i(3, 6), Vector2(1.0, 1.6)],
+	# D-856: more trees (the forest's green pine among the snowy ones) and more buildings, all from other lands.
+	"snow": [["snow_pine", "snow_pine", "snow_pine", "snow_pine", "snow_pine", "pine", "pine", "pine", "snow_rock", "snow_rock", "cabin", "cabin",
+		"bunker", "radar_dish", "fuel_depot", "watchtower", "hangar"], Vector2i(7, 11), Vector2(1.0, 1.6)],
 }
 const DUST := {"desert": Color(0.78, 0.64, 0.4, 0.7), "city": Color(0.5, 0.5, 0.5, 0.7), "metro": Color(0.42, 0.42, 0.44, 0.7), "snow": Color(0.95, 0.97, 1.0, 0.8)}   # what a crash throws up
 const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c",
@@ -224,6 +226,11 @@ var _player: Node3D
 var _jet: Node3D
 var _flames: Array = []
 var _charge_ring: MeshInstance3D
+var _roll_bubble: MeshInstance3D   # D-852: the energy bubble of a barrel roll
+var _roll_hits: Array = []         # D-853: where bullets struck it: [the place on the sphere (unit), its age in s]
+const ROLL_HIT_TIME := 0.45
+const ROLL_HIT_MAX := 6            # (as many as the shader takes)
+const ROLL_TINTS := [Color(1.0, 0.5, 0.45), Color(0.45, 1.0, 0.55)]   # D-853: player 1's reddish, player 2's greenish
 var _charge_mat: ShaderMaterial
 var _kicks: Array = []
 var _kick_show := [0.0, 0.0]
@@ -320,7 +327,7 @@ var _vertical := false
 
 ## D-777: two players. What the view keeps for one jet is in the members named
 ## here; `_use` puts another pilot's there, and makes that pilot the sim's `cur`.
-const RIG_KEYS := ["_player", "_jet", "_flames", "_wing_fires", "_roll_lit", "_player_colours", "_charge_ring",
+const RIG_KEYS := ["_player", "_jet", "_flames", "_wing_fires", "_roll_lit", "_roll_bubble", "_roll_hits", "_player_colours", "_charge_ring",
 	"_charge_mat", "_kicks", "_kick_show", "_jet_shake", "_bomb_up_was", "_bomb_side", "_jet_kind"]
 const P2_TINT := Color(0.34, 0.42, 0.66)   # the second player's jet: muted navy
 const P2_SHOT := Color(0.25, 1.0, 0.3)    # ... and its shots
@@ -370,6 +377,8 @@ func _build_rig2() -> void:
 	_roll_lit = false
 	_charge_ring = null
 	_charge_mat = null
+	_roll_bubble = null
+	_roll_hits = []
 	_kicks = []
 	_kick_show = [0.0, 0.0]
 	_jet_shake = 0.0
@@ -1221,6 +1230,15 @@ func _handle_events() -> void:
 			"reflect":   # D-659: a bullet thrown back by the roll
 				_sfx("ss_hit")
 				_hit_fx.pieces(_to_world(e[1], 0.6), [Color(1.0, 0.3, 0.25), Color(1.0, 0.9, 0.8)], 2, 3.0)
+				# D-853: a flash and a ripple on the bubble, where the bullet is seen to strike it.
+				var who := int(e[2])
+				var flat: Vector2 = ((e[1] as Vector2) - (e[3] as Vector2)) / ROLL_BUBBLE_R
+				if flat.length() > 0.96:
+					flat = flat.normalized() * 0.96
+				var hits: Array = _roll_hits if who == _rig or who >= _rigs.size() else _rigs[who]["_roll_hits"]
+				if hits.size() >= ROLL_HIT_MAX:
+					hits.pop_front()
+				hits.append([Vector3(flat.x, sqrt(1.0 - flat.length_squared()), flat.y), 0.0])
 			"kick_hit":   # D-658: a wingman hit, still flying
 				_sfx("ss_hit")
 				_hit_fx.pieces(_to_world(e[1], 0.0), _player_colours, 3, 4.0)
@@ -1773,6 +1791,7 @@ func _build_world() -> void:
 	(_mm_back_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)
 	(_mm_back_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("invert", 1.0)
 	_mm_balls = _multimesh(Vector2(0.3, 0.42), BULLET_BLUE, 1.0, 4, 2)   # D-585: small red fireballs
+	(_mm_balls.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)   # D-856: blue and red in turn, as the shells
 	# D-611: shells are the fireball too, a quarter bigger, flashing red, orange and white.
 	_mm_shells = _multimesh(Vector2(0.3, 0.42) * 1.25, BULLET_BLUE, 1.0, 4, 2)
 	(_mm_shells.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("flash", 1.0)
@@ -1837,6 +1856,22 @@ func _build_player() -> void:
 	_charge_ring = _ring_quad(2.6, Color(1.0, 0.8, 0.2), 0.86, 0.09, 0.0)
 	_charge_mat = _charge_ring.material_override
 	_player.add_child(_charge_ring)
+	# D-852: the bubble of a barrel roll (on the jet's place, not the jet: it doesn't turn or blink with it).
+	_roll_bubble = MeshInstance3D.new()
+	var ball := SphereMesh.new()
+	ball.radius = ROLL_BUBBLE_R
+	ball.height = ROLL_BUBBLE_R * 2.0
+	ball.radial_segments = 32
+	ball.rings = 16
+	_roll_bubble.mesh = ball
+	var bubble_mat := ShaderMaterial.new()
+	bubble_mat.shader = ROLL_BUBBLE_SHADER
+	bubble_mat.render_priority = 3
+	bubble_mat.set_shader_parameter("tint", ROLL_TINTS[mini(_rig, 1)])
+	_roll_bubble.material_override = bubble_mat
+	_roll_bubble.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_roll_bubble.visible = false
+	_player.add_child(_roll_bubble)
 	for sx in [-Sim.SIDEKICK_X, Sim.SIDEKICK_X]:
 		var k := _model("drone_red")   # D-651: the director's quadcopter (they were small jets)
 		k.scale = Vector3.ONE * 1.2
@@ -2302,6 +2337,8 @@ func _fx_quad(shader: Shader, size: float, priority: int) -> MeshInstance3D:
 ## D-604: the bomb itself, from the jet (high up) down to where it goes off.
 const PICKUP_SIZE := 0.94   # D-625: the pick-ups, a quarter smaller (was 1.25)
 const GLOW_SHADER = preload("res://games/shmup/shaders/bomb_glow.gdshader")   # D-619
+const ROLL_BUBBLE_SHADER = preload("res://games/shmup/shaders/roll_bubble.gdshader")
+const ROLL_BUBBLE_R := 0.92              # D-852
 const ROLL_SHADER = preload("res://games/shmup/shaders/roll_lightning.gdshader")   # D-645
 var _roll_mat: ShaderMaterial
 var _roll_lit := false
@@ -4357,6 +4394,30 @@ func _animate_jet(delta: float, playing: bool) -> bool:
 			_roll_mat.shader = ROLL_SHADER
 		for c in _jet.find_children("*", "MeshInstance3D", true, false):
 			(c as MeshInstance3D).material_overlay = _roll_mat if rolling else null
+	# D-852: and an energy bubble round it: it swells out as the roll starts, and
+	# flickers through the last fifth of it (the jet is about to be open to hits again).
+	_roll_bubble.visible = rolling
+	if rolling:
+		var bk := 1.0 - sim.roll_t / Sim.ROLL_TIME
+		var a := smoothstep(0.0, 0.08, bk) * (1.0 - smoothstep(0.93, 1.0, bk))
+		if bk > 0.8:
+			a *= 1.0 if fmod(sim.time * 11.0, 1.0) > 0.5 else 0.45
+		_roll_bubble.scale = Vector3.ONE * (0.55 + 0.45 * smoothstep(0.0, 0.1, bk))
+		var bubble_mat := _roll_bubble.material_override as ShaderMaterial
+		bubble_mat.set_shader_parameter("alpha", a)
+		var dirs := PackedVector3Array()
+		var ages := PackedFloat32Array()
+		for hi in range(_roll_hits.size() - 1, -1, -1):
+			_roll_hits[hi][1] = float(_roll_hits[hi][1]) + delta
+			if float(_roll_hits[hi][1]) >= ROLL_HIT_TIME:
+				_roll_hits.remove_at(hi)
+		for hi in ROLL_HIT_MAX:
+			dirs.append(_roll_hits[hi][0] if hi < _roll_hits.size() else Vector3.UP)
+			ages.append(float(_roll_hits[hi][1]) / ROLL_HIT_TIME if hi < _roll_hits.size() else 1.0)
+		bubble_mat.set_shader_parameter("hit_dir", dirs)
+		bubble_mat.set_shader_parameter("hit_age", ages)
+	else:
+		_roll_hits.clear()
 	# It blinks while it can't be hurt: after a respawn or a bomb, and through a roll (D-562).
 	# (Not while it is up dropping a bomb, D-606: it is seen over the blast all the time.)
 	var safe := sim.bomb_t <= 0.0 and (sim.roll_t > 0.0 or (sim.safe_t > 0.0 and sim.state == Sim.State.PLAY))
@@ -4532,6 +4593,96 @@ func _animate_bullets() -> void:
 ## The TABLE shows only what is needed without looking away: bombs (bottom
 ## left of the field), jets left (bottom right) and the boss's health (top).
 ## Every slot is always there, lit or dark (pillar 6). The score is on the DMD.
+## D-851: HOW TO PLAY's pictures of the player's panel, painted by the HUD
+## itself (`Hud.paint_full`), so they are the panel's own icons.
+## One part of it (`part`: a rectangle of the panel), showing what the player
+## has right now, on a dark plate.
+class HudPart extends Control:
+	const PARTS := {
+		"shield": Rect2(12.0, 0.0, 278.0, 56.0), "jets": Rect2(290.0, -2.0, 132.0, 60.0),
+		"bombs": Rect2(12.0, 56.0, 136.0, 48.0), "gun": Rect2(152.0, 56.0, 120.0, 48.0), "rolls": Rect2(282.0, 56.0, 140.0, 48.0),
+	}
+	var hud: Hud
+	var part := Rect2()
+	var zoom := 1.6
+	var sample := {}   # shown when the HUD has no player yet
+
+	func _init(of: Hud, which: String, z: float = 1.6) -> void:
+		hud = of
+		part = PARTS[which]
+		zoom = z
+		custom_minimum_size = part.size * zoom + Vector2(16.0, 12.0)
+		clip_contents = true
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+	func _process(_delta: float) -> void:
+		queue_redraw()   # (it follows the game: a roll recharging, a bomb gone)
+
+	func _draw() -> void:
+		draw_style_box(_plate(), Rect2(Vector2.ZERO, size))
+		var d: Dictionary = hud.pl[0] if not hud.pl.is_empty() else sample
+		if d.is_empty():
+			return
+		draw_set_transform((size - part.size * zoom) * 0.5 - part.position * zoom, 0.0, Vector2(zoom, zoom))
+		hud.paint_full(self, d, 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+	static func _plate() -> StyleBoxFlat:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.03, 0.05, 0.1, 0.85)
+		sb.border_color = Color(0.45, 0.6, 0.85, 0.5)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(10)
+		return sb
+
+
+## D-851: the whole panel, big, each of its parts named: a line from the name to the part.
+class PanelGuide extends Control:
+	const ZOOM := 1.7
+	const TOP := 120.0      # room over the panel for the top row's names
+	const BOTTOM := 96.0    # and under it for the bottom row's
+	const NAME_PX := 36
+	const SAMPLE := {"shield": 3.0, "cap": 3, "spare": 2, "bombs": 3, "weapon": 3, "weapon_t": 0.0, "rolls": 2, "roll_max": 3, "out": false}
+	var hud: Hud
+	## [name, the part's middle on the panel, above (true) or below, the name's middle x on the panel]
+	var names: Array = []
+
+	func _init(of: Hud, texts: Dictionary) -> void:
+		hud = of
+		names = [
+			[texts.shield, Vector2(151.0, 8.0), true, 120.0], [texts.jets, Vector2(338.0, 8.0), true, 345.0],
+			[texts.bombs, Vector2(78.0, 98.0), false, 45.0], [texts.gun, Vector2(214.0, 98.0), false, 214.0], [texts.rolls, Vector2(350.0, 98.0), false, 385.0],
+		]
+		var pn := Hud.PANEL
+		custom_minimum_size = Vector2((pn.x + 28.0) * ZOOM + 160.0, TOP + (pn.y + 26.0) * ZOOM + BOTTOM)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+
+	func _draw() -> void:
+		var pn := Hud.PANEL
+		var base := Vector2((size.x - pn.x * ZOOM) * 0.5, TOP)
+		hud.paint_frame(self, base, ZOOM, pn)
+		hud.paint_full(self, SAMPLE, 1.0)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		var font: Font = hud._font
+		var yellow := Color(1.0, 0.85, 0.25)
+		for n in names:
+			var at: Vector2 = base + (n[1] as Vector2) * ZOOM
+			var above: bool = n[2]
+			var mid_x: float = base.x + float(n[3]) * ZOOM
+			var line_y := 58.0 if above else size.y - 52.0   # where the name's line starts
+			var text_y := 40.0 if above else size.y - 12.0   # the name's baseline
+			draw_line(Vector2(mid_x, line_y), at, Color(0, 0, 0, 0.8), 7.0, true)
+			draw_line(Vector2(mid_x, line_y), at, yellow, 3.0, true)
+			draw_circle(at, 7.0, Color(0, 0, 0, 0.8))
+			draw_circle(at, 5.0, yellow)
+			var w := font.get_string_size(str(n[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_PX).x
+			var pos := Vector2(clampf(mid_x - w * 0.5, 0.0, size.x - w), text_y)
+			draw_string_outline(font, pos, str(n[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_PX, 8, Color(0, 0, 0, 0.85))
+			draw_string(font, pos, str(n[0]), HORIZONTAL_ALIGNMENT_LEFT, -1, NAME_PX, Color.WHITE)
+
+
 class Hud extends Control:
 	const SIDE_COLOUR := Color(0.02, 0.03, 0.07)
 	## D-805: the director's paintings beside the field (left, right), where it
@@ -4719,22 +4870,36 @@ class Hud extends Control:
 		var lit := Color(1, 1, 1, dim)
 		var col: Color = d.col
 		# The frame, 0.3 of its picture's size; its glass is half see-through.
-		draw_set_transform(base, 0.0, Vector2(k * z * 0.3, k * z * 0.3))
 		var pn := _panel(fw)
-		draw_style_box(_frame, Rect2(Vector2(-14.0, -31.0) / 0.3, (pn + Vector2(28.0, 57.0)) / 0.3))
-		draw_set_transform(base, 0.0, Vector2(k * z, k * z))
-		# A faint grid on the glass, and for two players a bar in the player's colour.
-		var line := Color(0.3, 0.4, 0.6, 0.16)
-		var cols := int(pn.x / PANEL.x * 50.0)
-		for gx in range(1, cols):
-			draw_line(Vector2(gx * pn.x / cols, 0.0), Vector2(gx * pn.x / cols, pn.y), line, -1.0)
-		for gy in range(1, 12):
-			draw_line(Vector2(0.0, gy * pn.y / 12.0), Vector2(pn.x, gy * pn.y / 12.0), line, -1.0)
-		if two:
+		paint_frame(self, base, k * z, pn)
+		if two:   # a bar in the player's colour
 			draw_rect(Rect2(2.0, 8.0, 8.0, pn.y - 16.0), Color(col, 0.9 * dim))
 		if _compact(fw):
 			_draw_compact(d, dim, fw)
 			return
+		paint_full(self, d, dim)
+		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
+
+
+	## The panel's frame (0.3 of its picture's size; its glass is half see-through)
+	## and the faint grid on the glass, on `ci`, the panel's top left at `base`,
+	## `s` times its size. Leaves `ci` set to draw the panel's contents.
+	func paint_frame(ci: CanvasItem, base: Vector2, s: float, pn: Vector2) -> void:
+		ci.draw_set_transform(base, 0.0, Vector2(s * 0.3, s * 0.3))
+		ci.draw_style_box(_frame, Rect2(Vector2(-14.0, -31.0) / 0.3, (pn + Vector2(28.0, 57.0)) / 0.3))
+		ci.draw_set_transform(base, 0.0, Vector2(s, s))
+		var line := Color(0.3, 0.4, 0.6, 0.16)
+		var cols := int(pn.x / PANEL.x * 50.0)
+		for gx in range(1, cols):
+			ci.draw_line(Vector2(gx * pn.x / cols, 0.0), Vector2(gx * pn.x / cols, pn.y), line, -1.0)
+		for gy in range(1, 12):
+			ci.draw_line(Vector2(0.0, gy * pn.y / 12.0), Vector2(pn.x, gy * pn.y / 12.0), line, -1.0)
+
+
+	## D-851: what stands on a full panel, painted on `ci` (this HUD, or the
+	## HOW TO PLAY's pictures of it) at the panel's own size: the caller sets the transform.
+	func paint_full(ci: CanvasItem, d: Dictionary, dim: float) -> void:
+		var lit := Color(1, 1, 1, dim)
 		# The shield: a cell for each level, as full as it is; red when nearly out,
 		# its frame dark red when the level is lost.
 		var low: bool = float(d.shield) < Sim.SHIELD_LOW
@@ -4744,41 +4909,40 @@ class Hud extends Control:
 		var tex := _cell_low if low else _cell_full
 		for sl in Sim.SHIELD_LEVELS:
 			var at := Vector2(16.0 + sl * 90.0, 3.0)
-			draw_texture_rect(_cell_empty, Rect2(at, cell), false, Color(0.75, 0.2, 0.2, dim) if sl >= int(d.cap) else lit)
+			ci.draw_texture_rect(_cell_empty, Rect2(at, cell), false, Color(0.75, 0.2, 0.2, dim) if sl >= int(d.cap) else lit)
 			var fill := clampf(float(d.shield) - sl, 0.0, 1.0)
 			if fill > 0.0:
 				var u := 1.0 if fill >= 1.0 else 0.07 + fill * 0.86   # the glass is 7 % in from each end
-				draw_texture_rect_region(tex, Rect2(at, Vector2(cell.x * u, cell.y)),
+				ci.draw_texture_rect_region(tex, Rect2(at, Vector2(cell.x * u, cell.y)),
 					Rect2(Vector2.ZERO, Vector2(tex.get_width() * u, tex.get_height())), lit)
 		# The jets in reserve: the jet, and how many.
-		draw_texture_rect(_life_icon, Rect2(292.0, -2.0, 60.0, 60.0), false, lit)
+		ci.draw_texture_rect(_life_icon, Rect2(292.0, -2.0, 60.0, 60.0), false, lit)
 		var count := "x%d" % int(d.spare)
-		draw_string_outline(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 6, Color(0, 0, 0, 0.8 * dim))
-		draw_string(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 1, 1, dim) if int(d.spare) > 0 else Color(1.0, 0.3, 0.25, dim))
+		ci.draw_string_outline(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, 6, Color(0, 0, 0, 0.8 * dim))
+		ci.draw_string(_font, Vector2(356.0, 42.0), count, HORIZONTAL_ALIGNMENT_LEFT, -1, 36, Color(1, 1, 1, dim) if int(d.spare) > 0 else Color(1.0, 0.3, 0.25, dim))
 		for bi in max_bombs:
 			var br := Rect2(18.0 + bi * 25.0, 60.0, 19.8, 40.0)
 			if bi < int(d.bombs):
-				draw_texture_rect(_bomb_on, br, false, lit)
+				ci.draw_texture_rect(_bomb_on, br, false, lit)
 			else:   # an empty place: the bomb's dark shape under its outline
-				draw_texture_rect(_bomb_on, br, false, Color(0.0, 0.0, 0.04, 0.45 * dim))
-				draw_texture_rect(_bomb_off, br, false, lit)
+				ci.draw_texture_rect(_bomb_on, br, false, Color(0.0, 0.0, 0.04, 0.45 * dim))
+				ci.draw_texture_rect(_bomb_off, br, false, lit)
 		# The gun's level: steps, in flames up to it.
 		for wl in Sim.MAX_WEAPON:
 			var tall := 16.0 + wl * 6.0
 			var x := 160.0 + wl * 22.0
-			draw_texture_rect(_gun_off, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
+			ci.draw_texture_rect(_gun_off, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
 			if wl < int(d.weapon):
 				if wl == Sim.MAX_WEAPON - 1:   # D-594: the top level's time, running down
 					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
-				draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
+				ci.draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
 		# The rolls: the hurricane for each in hand, a dark dot for each that is not.
 		for ri in int(d.roll_max):
 			var c := Vector2(308.0 + ri * 42.0, 80.0)
 			if ri < int(d.rolls):
-				draw_texture_rect(_roll_icon, Rect2(c - Vector2(19, 19), Vector2(38, 38)), false, lit)
+				ci.draw_texture_rect(_roll_icon, Rect2(c - Vector2(19, 19), Vector2(38, 38)), false, lit)
 			else:
-				draw_circle(c, 12.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
-		draw_set_transform(Vector2(size.x * 0.5 - field_w * 0.5, 0.0), 0.0, Vector2(k, k))
+				ci.draw_circle(c, 12.0, Color(0.2, 0.2, 0.32, 0.65 * dim))
 
 
 	## D-808: the simpler panel: the shield's three cells and the jets in reserve
@@ -5420,18 +5584,41 @@ func _tut_steps() -> Array:
 			"enter": _tut_still, "tick": _tut_tick_move},
 		{"text": ["TUT_SS_FIRE_BTN" if _manual_fire() else "TUT_SS_FIRE", "TUT_SS_FIRE_AIM"],   # D-844
 			"inputs": ["fire"] if _manual_fire() else [], "time": 5.0, "y": 0.48,
+			"icons": [_tut_part.bind("gun")],
 			"enter": _tut_enter_fire, "tick": _tut_tick_fire},
+		# D-851: the panel, its parts named. The steps after it show the part they are about.
+		{"text": "TUT_SS_PANEL", "inputs": [], "time": 7.5, "y": 0.42, "figure": _tut_panel_guide,
+			"enter": _tut_still, "tick": _tut_tick_panel},
 		{"text": ["TUT_SS_ROLL", "TUT_SS_ROLL_BACK"], "inputs": [_tut_roll_tok], "time": 6.0, "y": 0.48,
+			"icons": [_tut_part.bind("rolls")],
 			"enter": _tut_enter_roll, "tick": _tut_tick_roll},
 		{"text": [tr("TUT_SS_RECHARGE") % int(sim.roll_cooldown()), "TUT_SS_RECHARGE_PANEL"], "inputs": [_tut_roll_tok], "time": 5.2, "y": 0.48,
+			"icons": [_tut_part.bind("rolls")],
 			"enter": _tut_enter_recharge, "tick": _tut_tick_recharge},
 		{"text": ["TUT_SS_BOMB", "TUT_SS_BOMB_FEW"], "inputs": _tut_bomb_toks, "time": 6.5, "y": 0.48,
+			"icons": [_tut_part.bind("bombs")],
 			"enter": _tut_enter_bomb, "tick": _tut_tick_bomb},
 		{"text": ["TUT_SS_ITEMS", "TUT_SS_ITEMS_LIST"], "inputs": [_tut_move], "time": 7.5, "y": 0.3,
+			"icons": [_tut_part.bind("gun", 1.25), _tut_part.bind("shield", 1.25), _tut_part.bind("bombs", 1.25), _tut_part.bind("jets", 1.25)],
 			"enter": _tut_enter_items, "tick": _tut_tick_items},
 		{"text": ["TUT_SS_LAND", "TUT_SS_LAND_LINE"], "inputs": ["steer"], "time": 8.0, "y": 0.3,
 			"enter": _tut_enter_land, "tick": _tut_tick_land},
 	]
+
+
+## D-851: a part of the player's panel, for a step's words (the HUD's own drawing of it).
+func _tut_part(which: String, zoom: float = 1.6) -> Control:
+	return HudPart.new(_hud, which, zoom)
+
+
+## D-851: the panel with its parts named.
+func _tut_panel_guide() -> Control:
+	return PanelGuide.new(_hud, {"shield": tr("TUT_SS_UI_SHIELD"), "jets": tr("TUT_SS_UI_JETS"), "bombs": tr("TUT_SS_UI_BOMBS"),
+		"gun": tr("TUT_SS_UI_GUN"), "rolls": tr("TUT_SS_UI_ROLLS")})
+
+
+func _tut_tick_panel(t: float, _d: float) -> void:
+	_tut_axis = sin(t * 1.4) * 0.2
 
 
 func _tut_still() -> void:

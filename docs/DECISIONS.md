@@ -7021,3 +7021,54 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** cap it to 60 always (no setting).
 - **Change:** `application/run/max_fps=60` in `project.godot`; vsync stays on. Turbo Run's 8-BIT mode still caps itself at 30 (D-450) and goes back to this cap, not to none. In a VR headset the cap is lifted (`core/vr_cabinet.gd`): the headset paces the frames, and 60 there would judder (Claude's exception).
 - **Status:** Accepted
+
+## D-850: Redline Zero: a press of the fire button is eight shots
+- **Date:** 2026-12-08
+- **Decision (director):** with AUTO FIRE off, each press fires eight shots, not four (D-844).
+- **Change:** `Sim.BURST_SHOTS` 4 to 8: about a second of fire to a press (1.5 s for the lance). Everything else in D-844 stands.
+- **Status:** Accepted
+
+## D-851: Redline Zero's HOW TO PLAY shows the panel and uses its icons
+- **Date:** 2026-12-08
+- **Decision (director):** during the tutorial explain what the UI's icons are (the player's panel, not the DMD) with a picture that has labels; in the other explanations use the UI's icons for what is being explained.
+- **New step, after the guns:** THIS IS YOUR PANEL: the panel, 1.7 times its size, with a line from each name to its part: SHIELD, SPARE JETS, BOMBS, GUN POWER, ROLLS (`PanelGuide`; a sample panel with something in every part).
+- **The other steps** show the part of the panel they are about, under their words, as it is at that moment in the demo (`HudPart`): the guns' step the gun's level, the two roll steps the rolls (one is seen used and recharging), the bomb's step the bombs (one goes), the items' step the gun, the shield, the bombs and the spare jets.
+- **How:** the HUD's own drawing of a panel is now two functions that paint on any canvas item (`Hud.paint_frame`, `Hud.paint_full`), so the pictures are the panel itself, not copies. The shared tutorial (`core/tutorial.gd`) takes two new optional things in a step: `icons` (textures, or Callables that make a Control) and `figure` (a Callable that makes a Control), shown between the words and the buttons.
+- **Wording (Claude's, the director's to change):** THIS IS YOUR PANEL, and the five names.
+- **Status:** Accepted
+
+## D-852: Redline Zero: an energy bubble round the jet through a barrel roll
+- **Date:** 2026-12-08
+- **Decision (director):** a shield effect like an energy bubble round the ship while it can't be hurt in a barrel roll.
+- **Change:** a sphere on the jet's place (`_roll_bubble`, one per player's jet; `shaders/roll_bubble.gdshader`): blue, bright at its rim, a faint honeycomb with a band of light running over it. It swells out as the roll starts, is there for the whole of `ROLL_TIME`, and flickers through the last fifth (Claude's: a warning that the jet is about to be open to hits again). The red lightning (D-645) and the blinking (D-562) stay. Not shown for the bomb's own roll, nor for the safe time after a respawn.
+- **Size and colour (Claude's, the director's to change):** radius 1.15, a little wider than where bullets are thrown back (D-659: 0.75).
+- **Status:** Accepted
+
+## D-853: Redline Zero: the roll's bubble in the player's colour, and struck where bullets stop
+- **Date:** 2026-12-08
+- **Decision (director):** player 1's bubble slightly reddish, player 2's greenish; show where the bullets strike it when it stops them.
+- **Colour:** `ROLL_TINTS` (1.0, 0.5, 0.45) and (0.45, 1.0, 0.55), in place of D-852's blue. One player's is player 1's.
+- **Strikes:** the sim's `reflect` event now carries the pilot and the jet's place; the view puts each strike on the sphere where the bullet is seen from above (up to six at a time, 0.45 s each), and the shader draws a white flash, a ring running out from it and the honeycomb lit round it.
+- **Size:** radius 0.92 (D-852: 1.15), so the bubble's edge is where bullets are thrown back (D-659: 0.75 plus the bullet's own size); they were seen to go into the bigger one before stopping (Claude's).
+- **Status:** Accepted
+
+## D-854: Redline Zero: the jet comes down from a bomb half a second sooner
+- **Date:** 2026-12-08
+- **Decision (director):** the jet stays a bit less time high in the air after dropping the bomb.
+- **Change:** `Sim.BOMB_EARLY` 0.5: the jet starts down half a second before the blast has swept the screen (it waited for its end, D-605). High for 1.1 s (was 1.6); the whole bomb 2.3 s (was 2.8). The time it can't be hurt after it is as long as before, counted from the same moment (`BOMB_SAFE`).
+- **Status:** Accepted
+
+## D-855: Redline Zero: the jet starts down as the bomb goes off
+- **Date:** 2026-12-08
+- **Decision (director):** when the bomb's sound happens the jet should be coming down at the same moment, not a bit after (D-854 left half a second).
+- **Change:** `Sim.BOMB_EARLY` = `BOMB_BLAST`: the descent starts with the blast (the `bomb_blast` event, its sound). High for 0.6 s (the bomb's fall); the whole bomb 1.8 s. Supersedes D-854's half second.
+- **Status:** Accepted
+
+## D-856: Redline Zero: stage 6's snow dimmer, with grass, more trees and buildings; enemy bullets blink blue and red
+- **Date:** 2026-12-08
+- **Report (director):** the snow of stage 6 makes a very bright screen and bullets hard to follow. Add grass patches, more trees, some buildings (models from other levels if possible). The blue part of bullets should blink blue and red.
+- **Snow:** its ground is about a third as bright and a little blue (lit by the sun it was all pure white), and big patches of grass and dry earth show where the snow has gone (drawn by the shader, no new texture).
+- **Scenery:** 7 to 11 things a row (was 3 to 6): more snowy pines, the forest's green pine, two cabins to the list, and the watchtower and the desert's hangar beside the bunker, the radar dish and the fuel depot. Nothing new was modelled.
+- **Bullets:** every enemy bullet's body (balls and shells, in every stage) is light blue and red in turn, five times a second; the heart still flashes white and yellow (D-789). Shells were light and dark blue (D-693), balls plain blue. The player's thrown-back ones are as before.
+- **Not checked on Android:** the land shader grew a little (D-842's Adreno fault was about its size); the director tests on the phone.
+- **Status:** Accepted
