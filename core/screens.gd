@@ -510,6 +510,10 @@ const PLAY_LEFT_GAP := 0.025   # of the window's width, left of the play area an
 ## D-821: where the right-hand panels (their frames) start, as a share of the
 ## window's width; 1.0 when there are none (the game's overlays may use it all).
 var panels_x := 1.0
+## D-843: the BACKGLASS panel at the window's right edge, frame and all, as
+## shares of the window's size; empty when there is none. (The tutorial's
+## skip prompt keeps clear of it.)
+var right_panel := Rect2()
 
 
 func want_dmd_over_play(on: bool) -> void:
@@ -793,6 +797,7 @@ func _place_single(win: Vector2) -> void:
 	_dmd_solid(d, 1.0)
 	_over_half = 0.0
 	panels_x = 1.0
+	right_panel = Rect2()
 	var ratio := float(Dmd.size.x) / Dmd.size.y
 	if win.y > win.x:
 		var dh := win.x / ratio
@@ -864,6 +869,9 @@ func _place_single(win: Vector2) -> void:
 				_single_bgv.position = bpos
 				_single_bgv.size = bsz
 				_single_bgv.visible = not dmd_over_play   # D-722: no BACKGLASS then
+				if _single_bgv.visible:
+					var framed := Rect2(bpos, bsz).grow(th)
+					right_panel = Rect2(framed.position / win, framed.size / win)
 			if panel_frame != null:
 				for pair in ([] if dmd_over_play else [[_frame_d, Rect2(d.position, dsz)], [_frame_b, Rect2(bpos, bsz)]]):
 					var fr: TextureRect = pair[0]

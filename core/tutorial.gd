@@ -25,6 +25,7 @@ const Prompt = preload("res://core/ui/control_prompt.gd")
 signal finished(skipped: bool)
 
 const SKIP_HOLD := 2.0   # D-830 (D-824: 3)
+const SKIP_Y := 0.25     # D-843: the skip prompt's top, of the screen's height
 
 
 ## D-825: whether a game should play its HOW TO PLAY: on unless the operator
@@ -168,8 +169,9 @@ func _place() -> void:
 	_place_skip()
 
 
-## D-830: the skip prompt in the bottom right corner of the screen (this
-## viewport: the TABLE, which is the whole window on one screen).
+## D-843: the skip prompt at the right edge of the screen, a quarter of the
+## way down (this viewport: the TABLE, which is the whole window on one
+## screen). The bottom right corner (D-830) is where the touch buttons are.
 func _place_skip() -> void:
 	var skip := get_node("Skip") as Control
 	skip.reset_size()
@@ -178,7 +180,12 @@ func _place_skip() -> void:
 	# D-838: left of the BACKGLASS and DMD when they stand on the right (Tilt
 	# Breaker on one screen, D-806), not under them.
 	var right := vp.x * clampf(Screens.panels_x, 0.0, 1.0)
-	skip.position = Vector2(right, vp.y) - skip.size - Vector2(m, m)
+	var at := Vector2(right - skip.size.x - m, vp.y * SKIP_Y)
+	# Not under a BACKGLASS panel that stands at the right edge: above it.
+	var panel := Rect2(Screens.right_panel.position * vp, Screens.right_panel.size * vp)
+	if panel.has_area() and Rect2(at, skip.size).grow(m * 0.5).intersects(panel):
+		at.y = maxf(m, panel.position.y - skip.size.y - m)
+	skip.position = at
 
 
 func begin(from: int = 0) -> void:
@@ -276,6 +283,8 @@ func _process(delta: float) -> void:
 	# D-830: shown while anything is held, fading out after it is let go.
 	var skip := get_node("Skip") as Control
 	skip.modulate.a = move_toward(skip.modulate.a, 1.0 if held else 0.0, delta * (8.0 if held else 2.5))
+	if Config.cli.has("tut-show-skip"):   # dev: shown without a press (screenshots)
+		skip.modulate.a = 1.0
 	if skip.modulate.a > 0.0:
 		_place_skip()
 	if _hold >= SKIP_HOLD:

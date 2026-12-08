@@ -6958,3 +6958,12 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Dev:** Android passes no command line to the game, so a dev run on a phone writes its flags to `user://dev_args.txt` (`Config._file_args`, Android only).
 - **Checked:** the director's phone: no squares. PC: sea, desert and the jungle's river look as before. Tests pass.
 - **Status:** Accepted
+
+## D-843: HOW TO PLAY: the skip prompt at the right edge, a quarter of the way down
+- **Date:** 2026-12-08
+- **Report (director):** on Android the touch buttons (A / B, bottom right) sometimes cover HOLD ... TO SKIP, which D-830 put in the bottom right corner.
+- **Decision (director):** in every game and layout the prompt goes to the top right: at the right edge, 25 % of the screen's height from the top, not right at the top.
+- **Change (`core/tutorial.gd`):** `_place_skip` puts the prompt's top at `SKIP_Y` (0.25) of the viewport's height. It still stays left of the panels when they stand on the right (Tilt Breaker on one screen, D-838).
+- **A BACKGLASS panel at the right edge (Neon Maw on one screen):** a quarter of the way down is under that panel, so there the prompt sits just above it. `Screens.right_panel` gives the panel's place (frame included, as shares of the window).
+- **Dev:** `--tut-show-skip` shows the prompt without a press, for screenshots.
+- **Status:** Accepted
