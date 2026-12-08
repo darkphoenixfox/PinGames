@@ -76,6 +76,7 @@ func _start_xr() -> bool:
 		return false
 	get_viewport().use_xr = true
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)   # the headset paces frames
+	Engine.max_fps = 0   # D-849: no 60 fps cap in a headset (it would judder)
 	var origin := XROrigin3D.new()
 	origin.position = Vector3(0, 0, STAND)
 	add_child(origin)

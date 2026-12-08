@@ -1524,7 +1524,7 @@ func _apply_gfx(mode: String) -> void:
 	_gfx_mode = mode
 	_anim_mult = {"nes": 1.0, "retro": 2.0}.get(mode, 0.0)
 	_car_mult = {"nes": CAR_MULT_NES, "retro": 2.0}.get(mode, 0.0)   # D-446
-	Engine.max_fps = NES_FPS if mode == "nes" else 0   # D-450: 8-BIT at 30 fps; others uncapped (vsync)
+	Engine.max_fps = NES_FPS if mode == "nes" else int(ProjectSettings.get_setting("application/run/max_fps", 0))   # D-450: 8-BIT at 30 fps; the others at the game's own cap (D-849)
 	_set_ui_res.call_deferred()   # D-233
 	var on := mode == "hd"
 	_gfx_hd = on
@@ -5690,7 +5690,7 @@ func _radar_beep() -> void:
 
 
 func _exit_tree() -> void:
-	Engine.max_fps = 0   # D-450: the 8-BIT frame cap ends with the game
+	Engine.max_fps = int(ProjectSettings.get_setting("application/run/max_fps", 0))   # D-450: the 8-BIT frame cap ends with the game (back to D-849's)
 	_spectrum_on(false)   # D-301
 	if _two and _main:
 		CabinetInput.set_two_player(false)   # D-289: player 2's keys go back to 1P

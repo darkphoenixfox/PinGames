@@ -164,7 +164,9 @@ const DIFFICULTIES := {
 	# D-800: normal halfway between easy and D-772's normal (damage 1.0, bullet 0.95,
 	# rate 0.95, hp 0.85, flank 1.2, roll_cd 8.0), which the director found nearer hard.
 	"normal": {"damage": 0.85, "bullet": 0.88, "rate": 0.78, "hp": 0.68, "flank": 1.5, "rolls": 2, "roll_cd": 6.5},
-	"hard": {"damage": 1.0, "bullet": 1.05, "rate": 1.15, "hp": 1.15, "flank": 0.85, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
+	# D-848: hard's enemies are armoured as normal's (hp was 1.15); they fire more often
+	# (rate was 1.15) and the side flights come sooner (flank was 0.85) to make up for it.
+	"hard": {"damage": 1.0, "bullet": 1.05, "rate": 1.3, "hp": 0.68, "flank": 0.7, "rolls": 3, "roll_cd": 10.0},   # D-661: rolls held
 }
 const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
 ## D-769: the jets to choose from. "speed": how fast it moves across and up

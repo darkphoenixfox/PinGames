@@ -13,6 +13,7 @@ config/use_custom_user_dir=true
 config/custom_user_dir_name="PinGames"
 config/features=PackedStringArray("4.7")
 run/low_processor_mode=false
+run/max_fps=60
 
 [audio]
 

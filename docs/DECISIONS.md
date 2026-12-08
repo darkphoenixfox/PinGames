@@ -7007,3 +7007,17 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **With AUTOMATIC DRIFTING off:** unchanged.
 - **Test:** a drift put on a straight unwinds and ends.
 - **Status:** Accepted
+
+## D-848: Redline Zero: hard's enemies armoured as normal's
+- **Date:** 2026-12-08
+- **Decision (director):** keep HARD hard while bringing its enemies' armour down to NORMAL's level; Claude's proposal for what makes up for it, accepted.
+- **Change (`Sim.DIFFICULTIES.hard`):** `hp` 1.15 to 0.68 (normal's; bosses are not affected). To make up for enemies that die sooner: `rate` 1.15 to 1.3 (they fire more often) and `flank` 0.85 to 0.7 (the flights from the sides come sooner). Bullet speed, the damage taken and the rolls are unchanged.
+- **Not play-tested:** the two numbers are a first guess.
+- **Status:** Accepted
+
+## D-849: 60 frames a second, always
+- **Date:** 2026-12-08
+- **Report (director):** high GPU use on some systems. The game was only limited by vsync, so it drew at the monitor's refresh rate (144 or 240 a second on such screens), and without limit where a driver turns vsync off.
+- **Decision (director):** cap it to 60 always (no setting).
+- **Change:** `application/run/max_fps=60` in `project.godot`; vsync stays on. Turbo Run's 8-BIT mode still caps itself at 30 (D-450) and goes back to this cap, not to none. In a VR headset the cap is lifted (`core/vr_cabinet.gd`): the headset paces the frames, and 60 there would judder (Claude's exception).
+- **Status:** Accepted
