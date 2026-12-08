@@ -146,6 +146,8 @@ func _ready() -> void:
 	# it never sees the "just released" frame (and the picker acts on release).
 	process_priority = -100
 	set_shown(bool(Config.get_value("display", "touch_controls")))
+	if Config.cli.has("no-touch-toggle"):   # dev (D-842)
+		toggle.visible = false
 	if overlay and not _hint_shown:   # the menu needs the flippers too
 		_hint_shown = true
 		show_hint.call_deferred()

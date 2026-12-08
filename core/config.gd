@@ -77,6 +77,7 @@ func _init() -> void:
 	var args := OS.get_cmdline_args()
 	args.append_array(OS.get_cmdline_user_args())
 	args.append_array(_url_args())
+	args.append_array(_file_args())
 	cli = CliUtil.parse(args)
 	for shortcut in CLI_SHORTCUTS:
 		if cli.has(shortcut):
@@ -84,6 +85,19 @@ func _init() -> void:
 	var err := _file.load(PATH)
 	if err != OK and err != ERR_FILE_NOT_FOUND:
 		push_warning("Config: could not read %s (error %d), using defaults" % [PATH, err])
+
+
+## D-842: Android passes no command line: a dev run there writes its flags
+## (one line, as on a command line) to user://dev_args.txt with adb run-as.
+## Only on Android, and only while the file is there.
+func _file_args() -> PackedStringArray:
+	var out := PackedStringArray()
+	if not OS.has_feature("android") or not FileAccess.file_exists("user://dev_args.txt"):
+		return out
+	for part in FileAccess.get_file_as_string("user://dev_args.txt").split(" ", false):
+		if not part.strip_edges().is_empty():
+			out.append(part.strip_edges())
+	return out
 
 
 ## Browser build: the page URL's query works like command-line flags (D-175),

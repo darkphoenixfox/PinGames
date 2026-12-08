@@ -6942,3 +6942,19 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Test:** the stick's analog value and directions, sliding the base, letting go, A to B, BACK and START.
 - **Checked:** the menu at 540x1170 and 1170x540, Tilt Breaker in play at 1170x540 (A and B sit over the corner of its DMD panel there). Not checked on a real phone.
 - **Status:** Accepted
+
+## D-841: Touch pad: BACK and START at the middle of the side edges, quieter — 2026-12-08
+- **Decision (director):** BACK and START sat at the bottom, where some games' DMDs are. Move them to the vertical middle, one on each edge of the screen, and make them more transparent. Amends D-840's placement.
+- **Change (`core/ui/touch_pad.gd`):** BACK at the middle of the left edge, START at the middle of the right edge, inside the same margin and safe area as the other controls. At rest their glass is 14 % opaque (was 30 %), the rim 16 % (was 30 %), the words 42 % (was 70 %) and the shadow fainter; held, they still fill and light up fully. The stick answers on the whole left half below its line again (the capsules no longer bound it; they are hit first).
+- **Checked:** the menu at 540x1170 and Tilt Breaker in play at 1170x540. In Tilt Breaker's landscape layout START sits over the BACKGLASS's right edge.
+- **Status:** Accepted
+
+## D-842: Redline Zero: the ground as two shaders (dark squares on a phone)
+- **Date:** 2026-12-08
+- **Report (director, Android, Samsung foldable with an Adreno 840, Vulkan):** dark squares in a pattern over the sea in Redline Zero, flickering, from a second or so after the game starts. Not on PC or the web, and in no other game.
+- **Cause (found by elimination on the phone):** the ground's one shader (the sea with its wakes and splashes, plus six kinds of land) is more than the phone's GPU driver compiles right. Blocks of the screen, the size of the GPU's own tiles, came out wrong, even a solid colour written at the shader's end. The sea's code alone draws right, so does the land's alone, and the sea with one land; the sea with two or more lands does not. Ruled out on the way: the noise and its precision, the wakes' loops, the textures, clouds, glow, the sun's shadows (off, 32-bit, sharp, split), the Forward+ renderer, the touch buttons, the wallpapers, the shader cache, and setting the shader's values every frame.
+- **Change:** the shader's code is now `games/shmup/shaders/ground.gdshaderinc`, and two shaders are made from it: `ground.gdshader` (`GROUND_LAND`) and `ground_sea.gdshader` (`GROUND_SEA`). Each has a plane of its own, the sea's 0.02 under the land's. Every pixel is one or the other: the land's shader discards the water's pixels (the sea, and the jungle's river, whose course both shaders work out with `river_at`). Under the land the sea's shader writes only a sand colour. A plane is hidden while it has nothing to show (the land's over open sea, the sea's over land with no water). The game sets both materials' values through `_gset`.
+- **Kept from the first attempt:** the shader's values are declared `highp` and the water runs on its own clock (`t_now`, set by the game) and not `TIME`. Neither was the cause.
+- **Dev:** Android passes no command line to the game, so a dev run on a phone writes its flags to `user://dev_args.txt` (`Config._file_args`, Android only).
+- **Checked:** the director's phone: no squares. PC: sea, desert and the jungle's river look as before. Tests pass.
+- **Status:** Accepted

@@ -180,7 +180,7 @@ func test_touch_pad() -> void:
 	check(not got.get(&"exit", true) and not got.get(&"start", true), "touch pad: reset lets go")
 	var e: Rect2 = pad._btn[&"exit"].rect
 	var st: Rect2 = pad._btn[&"start"].rect
-	check(e.end.x < 585.0 and st.position.x > 585.0 and not e.intersects(st), "touch pad: BACK and START either side of the middle")
+	check(e.position.x < 100.0 and st.end.x > 1070.0 and absf(e.get_center().y - 270.0) < 2.0 		and absf(st.get_center().y - 270.0) < 2.0, "touch pad: BACK and START at the middle of the left and right edges (D-841)")
 	pad.free()
 
 

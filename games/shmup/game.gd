@@ -19,7 +19,8 @@ const SFX_FALL := "res://assets/audio/sfx/shmup/jet_fall.ogg"   # D-601: the dir
 const SFX_BOOM := "res://assets/audio/sfx/shmup/boom_%s.ogg"
 const BOOMS := 3
 const BIG_BOOMS := 2
-const GROUND_SHADER = preload("res://games/shmup/shaders/ground.gdshader")
+const GROUND_SHADER = preload("res://games/shmup/shaders/ground.gdshader")          # the land
+const SEA_SHADER = preload("res://games/shmup/shaders/ground_sea.gdshader")         # D-842
 const BULLET_SHADER = preload("res://games/shmup/shaders/bullet.gdshader")
 const EXPLOSION_SHADER = preload("res://games/shmup/shaders/explosion.gdshader")
 const RING_SHADER = preload("res://games/shmup/shaders/ring.gdshader")
@@ -180,6 +181,9 @@ var _portrait_req := false
 var _root: Node3D
 var _cam: Camera3D
 var _ground_mat: ShaderMaterial
+var _sea_mat: ShaderMaterial   # D-842: the sea is a plane and a shader of its own
+var _ground: MeshInstance3D
+var _sea: MeshInstance3D
 var _scroll_w := 0.0          # how far the ground has slid, world units
 var _scroll_base := 0.0       # the part of it from before this sim's own scroll
 var _terr_a := "ocean"        # the scenery up to _edge_d along the route, and beyond it (D-552)
@@ -1649,6 +1653,17 @@ func _build_world() -> void:
 	ground.material_override = _ground_mat
 	ground.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_root.add_child(ground)
+	_ground = ground
+	# D-842: the sea (and the jungle's river): the same plane, a hair lower,
+	# seen wherever the land's shader leaves a pixel out.
+	_sea = MeshInstance3D.new()
+	_sea.mesh = pm
+	_sea.position = ground.position - Vector3(0, 0.02, 0)
+	_sea_mat = ShaderMaterial.new()
+	_sea_mat.shader = SEA_SHADER
+	_sea.material_override = _sea_mat
+	_sea.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_root.add_child(_sea)
 
 	_props = Node3D.new()
 	_root.add_child(_props)
@@ -2960,15 +2975,15 @@ func _set_wakes(delta: float) -> void:
 		while line.size() < TRAIL_MARKS:
 			line.append(Vector4())
 		marks.append_array(line)
-	_ground_mat.set_shader_parameter("wake_n", ships.size())
+	_gset("wake_n", ships.size())
 	while ships.size() < WAKE_SHIPS:
 		ships.append(Vector4())
 		info.append(Vector4())
 	while marks.size() < WAKE_SHIPS * TRAIL_MARKS:
 		marks.append(Vector4())
-	_ground_mat.set_shader_parameter("wakes", ships)
-	_ground_mat.set_shader_parameter("wake_info", info)
-	_ground_mat.set_shader_parameter("trail", marks)
+	_gset("wakes", ships)
+	_gset("wake_info", info)
+	_gset("trail", marks)
 
 
 ## D-598: an aircraft shot down falls to the ground: it rolls and noses
@@ -3181,7 +3196,7 @@ func _update_gap(delta: float, now: bool = false) -> void:
 		_gap.y = half.y
 		_gap.z = _zone_at.x + mid.x + half.x + RIVER_CLEAR
 		_gap.w = 1.0 if now else minf(1.0, _gap.w + delta / 1.5)
-	_ground_mat.set_shader_parameter("strip_gap", _gap)
+	_gset("strip_gap", _gap)
 
 
 ## D-594: fire on the ground at `at` (world): a scorched patch `radius`
@@ -3421,10 +3436,10 @@ func _set_splashes(delta: float) -> void:
 			keep.append(sp)
 			list.append(Vector4(sp[0], sp[1], sp[2], sp[3]))
 	_splashes = keep
-	_ground_mat.set_shader_parameter("splash_n", list.size())
+	_gset("splash_n", list.size())
 	while list.size() < SPLASH_MAX:
 		list.append(Vector4())
-	_ground_mat.set_shader_parameter("splashes", list)
+	_gset("splashes", list)
 
 
 ## `under` (D-606): a ring that things above it hide (the bomb's, under the jet).
@@ -3990,6 +4005,16 @@ func _wide() -> bool:
 	return b.x > b.y * 1.2
 
 
+var _water_t := 0.0
+
+
+## The ground's shader settings go through here (D-842).
+## Both its shaders get them: the land's and the sea's.
+func _gset(param: String, value: Variant) -> void:
+	_ground_mat.set_shader_parameter(param, value)
+	_sea_mat.set_shader_parameter(param, value)
+
+
 func _animate(delta: float) -> void:
 	if Screens.side_panels:   # D-267: the side panels keep clear of the field
 		var b := Vector2(Screens.table_base())
@@ -3997,11 +4022,18 @@ func _animate(delta: float) -> void:
 	sim.view_half = Sim.HALF_W if _wide() else Sim.VIEW_HALF   # D-729
 	_set_view(sim.view_x if (_phase == "play" or _phase == "over" or _phase == "tutorial") else 0.0)
 	_heli_sound(delta)
-	_ground_mat.set_shader_parameter("scroll", _scroll_w)
-	_ground_mat.set_shader_parameter("terrain_a", TERRAINS.get(_terr_a, 0))
-	_ground_mat.set_shader_parameter("terrain_b", TERRAINS.get(_terr_b, 0))
-	_ground_mat.set_shader_parameter("edge_d", _edge_d)
-	_ground_mat.set_shader_parameter("river_span", _river_span)
+	_gset("scroll", _scroll_w)
+	_water_t += delta   # D-842: the water's own clock (full precision on every GPU)
+	_gset("t_now", _water_t)
+	var kind_a: int = TERRAINS.get(_terr_a, 0)
+	var kind_b: int = TERRAINS.get(_terr_b, 0)
+	_gset("terrain_a", kind_a)
+	_gset("terrain_b", kind_b)
+	# D-842: each plane only while it has something to show (water: the sea, 0, and the jungle's river, 2).
+	_ground.visible = kind_a != 0 or kind_b != 0
+	_sea.visible = kind_a == 0 or kind_b == 0 or kind_a == 2 or kind_b == 2
+	_gset("edge_d", _edge_d)
+	_gset("river_span", _river_span)
 	_props.position.z = _scroll_w
 	_high_clouds = _high_clouds.filter(func(c): return is_instance_valid(c))
 	for c in _high_clouds:   # D-646: nearer the eye, so faster

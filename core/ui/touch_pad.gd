@@ -1,6 +1,6 @@
 ## The touch overlay as a virtual gamepad (D-840): a sliding analog stick at
-## the bottom left, A and B at the bottom right, and BACK and START side by
-## side in the horizontal middle. Frosted glass: a dark see-through fill, a
+## the bottom left, A and B at the bottom right, and BACK and START at the
+## vertical middle of the left and right edges (D-841). Frosted glass: a dark see-through fill, a
 ## thin bright rim, the letters in white; a held button fills with its colour
 ## and glows.
 ## The stick floats: a touch anywhere in the lower left of the screen puts it
@@ -123,19 +123,17 @@ func _place() -> void:
 	_btn[&"launch"].r = ra
 	_btn[&"back"].c = b_c
 	_btn[&"back"].r = ra
-	# BACK and START: small capsules either side of the middle, on the bottom
-	# row, narrowed if the stick or A would be in the way.
+	# D-841: BACK and START: small, quiet capsules at the vertical middle of
+	# the left and right edges (the bottom middle is where some DMDs are).
 	var ph := roundf(clampf(s * 0.062, 32.0, 96.0))
 	_font_px = maxi(12, int(ph * 0.5 / 12.0) * 12)
 	var text_w := 0.0
 	for act in [&"exit", &"start"]:
 		text_w = maxf(text_w, FONT.get_string_size(str(_btn[act].text), HORIZONTAL_ALIGNMENT_LEFT, -1, _font_px).x)
-	var gap := roundf(ph * 0.4)
-	var room := minf(w * 0.5 - (_rest.x + _r * 1.08), (a_c.x - ra * 1.08) - w * 0.5) - gap * 0.5
-	var pw := minf(maxf(text_w + ph * 0.9, ph * 2.4), maxf(text_w + ph * 0.4, room))
-	var py := bottom - ph * 0.5
-	_btn[&"exit"].rect = Rect2(Vector2(w * 0.5 - gap * 0.5 - pw, py - ph * 0.5), Vector2(pw, ph))
-	_btn[&"start"].rect = Rect2(Vector2(w * 0.5 + gap * 0.5, py - ph * 0.5), Vector2(pw, ph))
+	var pw := maxf(text_w + ph * 0.9, ph * 2.4)
+	var py := roundf(h * 0.5 - ph * 0.5)
+	_btn[&"exit"].rect = Rect2(Vector2(left, py), Vector2(pw, ph))
+	_btn[&"start"].rect = Rect2(Vector2(right - pw, py), Vector2(pw, ph))
 	for act in [&"exit", &"start"]:
 		_btn[act].c = (_btn[act].rect as Rect2).get_center()
 	queue_redraw()
@@ -204,8 +202,7 @@ func _button_at(pos: Vector2) -> StringName:
 ## The stick answers anywhere on the left of the bottom part of the screen.
 func _in_stick_zone(pos: Vector2) -> bool:
 	var top := size.y * (0.45 if size.y > size.x else 0.3)
-	var right := minf(size.x * 0.5, (_btn[&"exit"].rect as Rect2).position.x - _r * 0.1)
-	return pos.x < maxf(right, _rest.x + _r) and pos.y > top
+	return pos.x < size.x * 0.5 and pos.y > top
 
 
 func _start_stick(index: int, pos: Vector2) -> void:
@@ -362,16 +359,16 @@ func _draw_pill(b: Dictionary, a: float) -> void:
 		for i in 4:
 			var t := float(i + 1) / 4.0
 			_capsule(r.grow(rad * 0.35 * t), rad * (1.0 + 0.35 * t), Color(tint, 0.08 * lit * (1.0 - t * 0.8)))
-	_capsule(Rect2(r.position + Vector2(0, rad * 0.12), r.size), rad, Color(0, 0, 0, 0.14 * a))
-	_capsule(r, rad, Color(GLASS, 0.3 * a).lerp(Color(tint, 0.5), lit))
+	_capsule(Rect2(r.position + Vector2(0, rad * 0.12), r.size), rad, Color(0, 0, 0, 0.06 * a * (1.0 - lit)))
+	_capsule(r, rad, Color(GLASS, 0.14 * a).lerp(Color(tint, 0.5), lit))   # D-841: quieter at rest
 	var sb := StyleBoxFlat.new()
 	sb.draw_center = false
-	sb.border_color = Color(RIM, 0.3 * a + 0.55 * lit)
+	sb.border_color = Color(RIM, 0.16 * a + 0.69 * lit)
 	sb.set_border_width_all(int(maxf(1.0, rad * 0.09)))
 	sb.set_corner_radius_all(int(rad))
 	sb.anti_aliasing = true
 	draw_style_box(sb, r)
-	_text(str(b.text), r.get_center(), Color(1, 1, 1, 0.7 * a).lerp(Color.WHITE, lit), _font_px)
+	_text(str(b.text), r.get_center(), Color(1, 1, 1, 0.42 * a).lerp(Color.WHITE, lit), _font_px)
 
 
 func _capsule(r: Rect2, rad: float, col: Color) -> void:
