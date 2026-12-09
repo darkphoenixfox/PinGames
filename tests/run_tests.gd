@@ -4510,17 +4510,17 @@ func test_shmup_d789() -> void:
 	check(has_roofs and guns.size() == 2 and float(guns[0].pos.x) < 0.0 and float(guns[1].pos.x) > 0.0
 		and float(guns[0].pos.y) - g0 > (float(guns[0].g.y) - gg0) * 1.03 and roof_fired > 0,
 		"D-789: the metropolis has guns on its roofs, seen sliding faster than the street, firing (%d)" % roof_fired)
-	# D-789: the second time round: bullets half as fast again, enemies half as tough again; the citadel 2100.
+	# D-789: the second time round: bullets half as fast again; the citadel 2100. D-865: enemies 15 % tougher (was 50 %).
 	var l1 = Sim.new()
 	l1.setup(3, "normal", 1)
 	var l2 = Sim.new()
 	l2.setup(3, "normal", 1 + Sim.stage_count())
 	var b1: float = l1._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * 0.0)
-	var b2: float = l2._bullet_speed() / (1.0 + Sim.BULLET_PER_STAGE * Sim.stage_count())
+	var b2: float = l2._bullet_speed()   # (D-865: the stage's 2 % counts from the round's first)
 	var h1: int = l1._spawn("bomber", Vector2.ZERO, "down").hp
 	var h2: int = l2._spawn("bomber", Vector2.ZERO, "down").hp
-	check(absf(b2 / b1 - 1.5) < 0.001 and int(Sim.BOSSES[6].hp) == 2100 and absf(float(h2) / float(h1) - 1.5) < 0.02,
-		"D-789: round two: bullets x%.2f, hit points %d -> %d, the citadel %d" % [b2 / b1, h1, h2, int(Sim.BOSSES[6].hp)])
+	check(absf(b2 / b1 - 1.5) < 0.001 and int(Sim.BOSSES[6].hp) == 2100 and absf(float(h2) / float(h1) - (1.0 + Sim.LOOP_TOUGH)) < 0.03,
+		"D-789, D-865: round two: bullets x%.2f, hit points %d -> %d, the citadel %d" % [b2 / b1, h1, h2, int(Sim.BOSSES[6].hp)])
 	_test_shmup_mixed_stages()
 
 
@@ -4793,7 +4793,7 @@ func _test_shmup_mixed_stages() -> void:
 		var i: int = n7 + mi
 		var md: Dictionary = Sim.def_of(i)
 		var was: Dictionary = Sim.def_of(i - 1)
-		harder = harder and float(md.tough) > float(was.tough) and float(md.rate) > float(was.rate) and float(md.speed) > float(was.speed)
+		harder = harder and float(md.tough) <= Sim.TOUGH_MAX and float(md.rate) > float(was.rate) and float(md.speed) > float(was.speed)
 		if md.get("rush", false):
 			continue   # (D-861: the boss rush, below)
 		lands_ok = lands_ok and int(md.lands[0]) != int(md.lands[1]) and int(md.lands[0]) < n7 and int(md.lands[1]) < n7
@@ -4828,7 +4828,18 @@ func _test_shmup_mixed_stages() -> void:
 			and float(sc[-1][0]) - float(sc[-2][0]) >= Sim.BOSS_QUIET - 0.01
 	check(lands_ok and pairs.size() == Sim.MIXES.size() - 1, "D-857: each mixed stage has two different lands and its own two bosses, one flying and one on the ground or sea; a ship only at sea (D-860)")
 	check(scripts_ok, "D-857: each mixed stage's script is in order, brings its second land in, keeps each land's units on it, and ends quiet before the bosses")
-	check(harder, "D-857: from stage 8 to 16 each stage is faster, tougher and fires more than the last")
+	check(harder, "D-857, D-866: from stage 8 to 16 each stage is faster and fires more than the last; armour no more than stage 7's")
+	# D-866: armour has a ceiling on every stage and round; past stage 7 bullets and numbers grow instead.
+	var capped := true
+	var hps: Array = []
+	for st in [7, 8, 12, 15, 17, 23, 40]:
+		var ct = Sim.new()
+		ct.setup(3, "normal", st)
+		var fh: int = ct._spawn("heli", Vector2.ZERO, "hover", {"red": true}).hp   # (red: never a gold one)
+		capped = capped and fh <= roundi(9 * Sim.TOUGH_MAX * 0.68)
+		hps.append([st, fh, ct._more(), snappedf(ct._bullet_speed(), 0.01)])
+	check(capped and hps[0][2] == 0 and hps[3][2] == 2 and hps[3][3] > hps[0][3] and hps[6][2] == Sim.MORE_MAX,
+		"D-866: helicopters' armour held (stage, hp, more, bullet speed: %s)" % str(hps))
 	# The fight: two bosses, apart all the time, one beam at a time; the stage is won when both are down.
 	var apart := true
 	var inside := true
@@ -4890,6 +4901,29 @@ func _test_shmup_mixed_stages() -> void:
 					var side := -1.0 if int(p.get("pack", 0)) == 0 else 1.0
 					packs_ok = packs_ok and (float(p.pos.x) - pk.view_x) * side > 0.0
 	check(packs_ok, "D-863: the boss rush starts with two P, an H and a K for each player, each pack on its own half")
+	# D-864: a bomb takes all of a small enemy, 80 % of a big one, 10 % of a boss (of each one's own full strength).
+	var bb = Sim.new()
+	bb.setup(3, "hard", 12)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		bb.step(dt, false, false)
+	bb._wave_i = 9999
+	bb._flank_t = 9999.0
+	bb.enemies.clear()
+	var sf: Dictionary = bb._spawn("fighter", Vector2(0.0, -2.0), "line", {"skin": "ace"})
+	var sb: Dictionary = bb._spawn("bomber", Vector2(1.0, -2.0), "line")
+	var sbs: Dictionary = bb._spawn("battleship", Vector2(-2.0, -3.0), "boss", {"hp": 3000, "boss": true})
+	bb.bosses.append(sbs)
+	bb.boss = sbs
+	bb._bomb_blast()
+	check(not bb.enemies.has(sf) and int(sb.hp) == int(sb.max_hp) - ceili(int(sb.max_hp) * 0.8) and int(sbs.hp) == 2700,
+		"D-864: a bomb: a small one gone, a big one down to %d of %d, a boss %d of 3000" % [int(sb.hp), int(sb.max_hp), int(sbs.hp)])
+	# D-864: fewer gold elites in the mixed stages (0.3 of those that can be, was 0.6).
+	var el = Sim.new()
+	el.setup(3, "normal", 10)
+	var golds := 0
+	for i in 400:
+		golds += 1 if el._spawn("fighter", Vector2.ZERO, "line").get("elite", false) else 0
+	check(golds > 80 and golds < 160, "D-864: stage 10: %d of 400 fighters gold" % golds)
 	# D-862: a jet lost gives back every barrel roll.
 	var rr = Sim.new()
 	rr.setup(3, "hard")

@@ -37,6 +37,7 @@ const TAKEOFF_SPEED := 7.0         # the take-off run's top speed
 const BULLET_BOOST := 1.28         # D-590: a bit faster again (was 1.15)
 const BULLET_FASTER := 1.05        # D-721
 const BULLET_PER_STAGE := 0.02     # D-721: more, for each stage before this one
+const BULLET_PAST_7 := 0.03        # D-866: and this much more again for each stage past stage 7
 const FIRE_BOOST := 1.75           # D-609: every enemy fires this much more often (D-590: 1.4)
 const LIVES := 3                   # D-590: jets per game
 const LIVES_MAX := 5               # D-674: 1UPs can take it past that, to this many
@@ -56,8 +57,12 @@ const SIDEKICK_INTERVAL := 0.22
 const START_BOMBS := 2
 const MAX_BOMBS := 5
 const BOMB_HOLD := 1.0             # s both flippers are held to drop one (D-546; D-022 said 3)
-const BOMB_DAMAGE := 16             # D-609: was 12; it still clears everything but bombers and gunboats
-const BOMB_BOSS_DAMAGE := 45
+## D-864: a bomb takes a share of what an enemy has at full strength (its own
+## hit points: stage, round and difficulty all in), never a fixed amount: all
+## of a small one, BOMB_BIG of a big one (BOMB_SURVIVORS), BOMB_BOSS of a boss.
+## (D-609 was 16 for the big ones and 45 for a boss, whatever their armour.)
+const BOMB_BIG := 0.8
+const BOMB_BOSS := 0.1
 const BOMB_SURVIVORS := ["bomber", "raider", "gunboat"]   # D-657
 const BOMB_SAFE := 2.2             # s of invulnerability after a bomb
 const BOMB_CLIMB := 0.6            # D-604: s the jet takes to climb high with it (D-609: it loops on the way, was 0.45)
@@ -414,19 +419,20 @@ const STAGES := [
 ## fought over the second land (open sea if one of them is the battleship).
 ## D-860: always one in the air and one on the ground or the sea, so the one
 ## flying passes over the other, never into it.
-## "speed", "tough" and "rate" carry on rising from stage 7's; "boss_hp"
+## "speed" and "rate" carry on rising from stage 7's; "tough" stays at stage 7's
+## (D-866: TOUGH_MAX; D-864 had it 2.15 to 2.5, D-857 2.2 to 2.9); "boss_hp"
 ## multiplies DUO_HP's hit points.
 const MIXES := [
-	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.2, "rate": 1.5, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
-	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.3, "rate": 1.54, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
-	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.4, "rate": 1.58, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
-	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.5, "rate": 1.62, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
-	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.6, "rate": 1.66, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
-	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.7, "rate": 1.7, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
-	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.8, "rate": 1.74, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
-	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.9, "rate": 1.78, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
+	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.1, "rate": 1.5, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
+	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.1, "rate": 1.54, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
+	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.1, "rate": 1.58, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
+	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.1, "rate": 1.62, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
+	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.1, "rate": 1.66, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
+	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.1, "rate": 1.7, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
+	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.1, "rate": 1.74, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
+	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.1, "rate": 1.78, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
 	# D-861: the last stage is a boss rush (it was D-860's desert, metro: citadel, hovercraft).
-	{"rush": true, "speed": 3.15, "tough": 3.0, "rate": 1.82, "boss_hp": 1.0},   # 16: every boss of stages 1 to 7, in their order
+	{"rush": true, "speed": 3.15, "tough": 2.1, "rate": 1.82, "boss_hp": 1.0},   # 16: every boss of stages 1 to 7, in their order
 ]
 ## D-861: the boss rush: s into the stage that the first boss (the ship, at
 ## sea) is called, and s from one boss going down to the next one's WARNING;
@@ -1515,9 +1521,9 @@ func _bomb_blast() -> void:
 			# D-657: it wipes the screen. Only bosses and the big ones
 			# (BOMB_SURVIVORS) are just damaged; a stage's toughness saves nothing else.
 			if e.boss:
-				_hurt(e, BOMB_BOSS_DAMAGE)
+				_hurt(e, maxi(1, ceili(float(e.max_hp) * BOMB_BOSS)))   # D-864
 			elif BOMB_SURVIVORS.has(str(e.kind)):
-				_hurt(e, BOMB_DAMAGE)
+				_hurt(e, maxi(1, ceili(float(e.max_hp) * BOMB_BIG)))
 			else:
 				_hurt(e, int(e.hp))
 	_check_score()
@@ -1950,7 +1956,7 @@ func give(kind: String) -> void:
 # --- enemies ---------------------------------------------------------------------------
 func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> Dictionary:
 	var k: Dictionary = KINDS.get(kind, {})
-	var tough := (1.0 + 0.5 * loop()) * float(stage_def().get("tough", 1.0))
+	var tough := minf(TOUGH_MAX, (1.0 + LOOP_TOUGH * loop()) * float(stage_def().get("tough", 1.0)))   # D-866: never past TOUGH_MAX
 	var e := {"id": _id(), "kind": kind, "pos": pos, "vel": Vector2.ZERO, "path": path,
 		"hp": maxi(1, roundi(float(k.get("hp", 1)) * tough * float(DIFFICULTIES[difficulty].hp))), "half": k.get("half", Vector2(0.4, 0.4)),
 		"score": k.get("score", 100), "ground": k.get("ground", false), "medals": k.get("medals", 0),
@@ -1968,6 +1974,8 @@ func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> D
 		e.score = int(e.score) * int(SKINS[skin].score)
 	elif ELITE_KINDS.has(kind) and not e.get("red", false):
 		var odds := minf(ELITE_MAX, ELITE_STEP * stage_index() + ELITE_LOOP * loop())
+		if stage_def().get("mix", false):   # D-864: the mixed stages: fewer (it was ELITE_MAX, 0.6)
+			odds = minf(ELITE_MAX, ELITE_MIX + ELITE_LOOP * loop())
 		if odds > 0.0 and _elite_rng.randf() < odds:
 			e["elite"] = true
 			e.hp = int(e.hp) * ELITE_HP
@@ -1978,6 +1986,15 @@ func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> D
 	return e
 
 
+## D-866: how many more fighters a side flight has, and drones a swarm: one
+## more for each three stages past stage 7 and for each time round, two at most.
+const MORE_MAX := 2
+
+
+func _more() -> int:
+	return mini(MORE_MAX, maxi(0, stage_index() - (STAGES.size() - 1) + 2) / 3 + loop())
+
+
 func _group(n: int, drop: bool) -> int:
 	var gid := _id()
 	_groups[gid] = {"left": n, "escaped": false, "drop": drop}
@@ -1986,8 +2003,17 @@ func _group(n: int, drop: bool) -> int:
 
 const ELITE_KINDS := ["fighter", "heli", "tank", "artillery", "drone", "gunboat", "patrol", "sam"]   # D-681
 const ELITE_STEP := 0.1        # the odds, for each stage after the first
-const ELITE_LOOP := 0.25       # ... and for each time round
+const ELITE_LOOP := 0.1        # ... and for each time round (D-865: was 0.25)
+## D-865: enemies' hit points, each time round (D-789's 0.5 was for coming
+## round after stage 7; after 16 stages it put stage 18 above stage 9).
+const LOOP_TOUGH := 0.15
+## D-866: the director: more armour is a poor way to make it harder; it is
+## held to a hard ceiling, stage 7's, on every stage and every round. Past
+## it, it is the bullets and the numbers that grow (FLANK_MORE, DRONES_MORE).
+const TOUGH_MAX := 2.1
+const BOSS_LOOP_MAX := 2.0      # D-866: bosses' hit points, times this at the most, however many times round
 const ELITE_MAX := 0.6
+const ELITE_MIX := 0.3         # D-864: the odds in stages 8 to 15
 const ELITE_HP := 2
 const ELITE_SCORE := 2
 const ELITE_RATE := 1.5        # times as often as the ordinary kind fires
@@ -2038,7 +2064,7 @@ func _reinforce(dt: float) -> void:
 		return
 	# D-857: past stage 7 the gap's floor comes down too (3.5 s to 2.5 by stage 15).
 	var floor_t := maxf(2.5, 3.5 - FLANK_FLOOR_STEP * maxi(0, stage_index() - (STAGES.size() - 1)))
-	_flank_t = maxf(floor_t, FLANK_EVERY - 0.8 * (stage_index() + 3 * loop())) * float(DIFFICULTIES[difficulty].flank)
+	_flank_t = maxf(floor_t, FLANK_EVERY - 0.8 * (stage_index() + 3 * loop())) * float(DIFFICULTIES[difficulty].flank)   # (D-866: a round counts as three stages again, D-865 undone)
 	_flank_n += 1
 	_wave("flank", 1.0 if _flank_n % 2 == 0 else -1.0, {})
 
@@ -2081,7 +2107,7 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 		"flank":   # D-609: in from the side (x: which), in trail, turning onto the jet
 			var sd := -1.0 if x < 0.0 else 1.0
 			# D-612: well apart, and first to the middle of the field; from there they hunt.
-			for i in 3 + mini(stage_index() + loop(), 2):
+			for i in 3 + mini(stage_index() + loop(), 2) + _more():   # D-866: more past stage 7 and each round
 				_spawn("fighter", Vector2(sd * (HALF_W + 1.2 + i * 2.2), -5.2 + i * 0.4), "flank",
 					{"speed": 4.4, "side": sd, "heading": PI if sd > 0.0 else 0.0})
 		"swoop":   # four that dive, then peel away to the side
@@ -2143,7 +2169,7 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 				o.pair_side = _pair_side
 			_spawn("bomber", Vector2(bx, float(o.get("from_y", BOMBER_FROM_Y))), "bomber", o)
 		"drones":   # D-650: a loose swarm of six, from the top
-			for i in 6 + mini(loop(), 2):
+			for i in 6 + mini(loop(), 2) + _more():   # D-866
 				_spawn("drone", Vector2(clampf(x + (i % 3 - 1) * 1.3 + _rng.randf_range(-0.3, 0.3), -HALF_W + 0.6, HALF_W - 0.6),
 					top - (i / 3) * 1.4 - (i % 3) * 0.5), "ram", {"speed": DRONE_SPEED, "heading": PI * 0.5})
 		"raider":   # D-650: from behind us, clear of the jet
@@ -2203,7 +2229,7 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 ## the left / right one of a pair (0: alone), which sways `sway` either side
 ## of its place; `hp_k` times its own hit points.
 func _spawn_boss(b: Dictionary, x: float, side: float, sway: float, hp_k: float) -> void:
-	var hp := int(float(b.hp) * hp_k * (1.0 + 0.5 * loop()))
+	var hp := int(float(b.hp) * hp_k * minf(BOSS_LOOP_MAX, 1.0 + 0.5 * loop()))   # D-866: with a ceiling
 	var nb := _spawn(str(b.kind), Vector2(x, -HALF_H - float(b.half.y) - 0.5), "boss",
 		{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
 		"lane": x, "duo": side, "duo_sway": sway,
@@ -2256,7 +2282,9 @@ func _bullet_speed() -> float:
 	# D-721: 5 % faster, and 2 % more for every stage behind the jet.
 	# D-789: from the second time round, half as fast again (was 10 % each time round), then 10 % more each time.
 	var round_k := 1.0 if loop() == 0 else 1.5 + 0.1 * (loop() - 1)
-	return float(DIFFICULTIES[difficulty].bullet) * round_k * BULLET_BOOST * BULLET_FASTER * (1.0 + BULLET_PER_STAGE * (stage - 1))
+	# D-865: the 2 % a stage counts from the round's first (it ran on over every round before).
+	return float(DIFFICULTIES[difficulty].bullet) * round_k * BULLET_BOOST * BULLET_FASTER * (1.0 + BULLET_PER_STAGE * stage_index()
+		+ BULLET_PAST_7 * maxi(0, stage_index() - (STAGES.size() - 1)))
 
 
 ## D-580: an aircraft goes where its nose points. It turns towards `want`

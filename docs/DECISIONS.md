@@ -7126,3 +7126,41 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Change:** as play starts after the take-off of the boss rush (`_rush_packs`), a pack of P, H, P, K (`RUSH_PACK`) comes down from the top for each player still in the game (not out of jets). One pack: down the middle of the view. Two: one down each half, 0.55 of the view's half width out from its middle (`RUSH_PACK_SIDE`). They fall straight (not drifting side to side like other power-ups) and circle at the bottom on their own side (D-615), so they stay on their half. In a pack the four are staggered, two a little left and two a little right.
 - **Test:** one player gets 4, two get 8 (each 2 P, H, K), and each pack stays on its own half.
 - **Status:** Accepted
+
+## D-864: Redline Zero: stages 8 to 15 eased; bombs by share of armour
+- **Date:** 2026-12-08
+- **Decision (director):** stages 8 to 15 have too many golden enemies, most enemies can't be beaten with the normal guns, and bombs don't clear the screen. A bomb's damage is to be a share of the enemy's whole armour: all of it for small aircraft, 80 % for big ones, 10 % for bosses, whatever the difficulty.
+- **Change:**
+  - Bombs (supersedes D-609's 16 and 45): a bomb takes all of an ordinary enemy's hit points, 80 % of a big one's (`BOMB_SURVIVORS`: bomber, raider, gunboat; `BOMB_BIG`) and 10 % of a boss's (`BOMB_BOSS`), each of its own full strength (stage, round and difficulty included), so the share is the same on every difficulty and every stage.
+  - Gold elites (D-681) in stages 8 to 15: 0.3 of the kinds that can be (`ELITE_MIX`; they were at the 0.6 most), plus D-681's 0.25 each time round.
+  - Toughness in stages 8 to 15 (supersedes D-857's 2.2 to 2.9): 2.15 to 2.5, rising by 0.05 a stage from stage 7's 2.1. Speed and fire rate still rise as before; stage 16 (the boss rush) is unchanged.
+- **Test:** a bomb on hard, stage 12: an ace fighter gone, a bomber down to 20 % of its armour, a 3000-point boss down to 2700; stage 10: about 30 % of fighters gold.
+- **Status:** Accepted (for the director to play)
+
+## D-865: Redline Zero: the second time round eased
+- **Date:** 2026-12-08
+- **Context:** the director: stage 17 (the first after the boss rush) on normal feels impossible, barely 2 or 3 ordinary enemies downed with 10 on screen and 2 bombers. The boss rush is doable. The extras for going round again were set when a round was 7 stages (D-789, D-681, D-721, D-609); after 16 stages they stacked.
+- **Change (a proposal, for the director to play):**
+  - Enemies' hit points: 15 % more each time round (`LOOP_TOUGH`; D-789's 50 %). Stage 17's are 1.15x stage 1's (were 1.5x), stage 18's 1.73 (2.25). Bosses keep D-789's 50 %.
+  - Gold elites: 10 % more each time round (`ELITE_LOOP`; D-681's 25 %).
+  - Side flights: a round brings them as much sooner as one stage does (was three).
+  - Enemy bullets: D-721's 2 % a stage counts from the round's first stage (it had kept counting through every earlier stage, so stage 17's were about 2x stage 1's); D-789's 1.5x for the second time round stays.
+- **Status:** Accepted (for the director to play)
+
+## D-866: Redline Zero: armour has a ceiling; later stages grow bullets and numbers instead
+- **Date:** 2026-12-09
+- **Decision (director):** raising enemy armour to make it harder is a bad mechanic: it needs to be applied carefully and with a hard limit. Bullet speed and the number of enemies are more interesting.
+- **Change:**
+  - Armour ceiling: ordinary enemies' toughness is never more than stage 7's, 2.1 (`TOUGH_MAX`), on any stage and any time round. Stages 8 to 16 are all at 2.1 (supersedes D-864's 2.15 to 2.5). Going round again still adds D-865's 15 % up to the ceiling. Gold elites and the skins (D-681, D-772) still double theirs.
+  - Bosses: going round again adds D-789's 50 % a round, but never more than double (`BOSS_LOOP_MAX`).
+  - Numbers: side flights have one fighter more, and drone swarms one drone more, from stage 8, two more from stage 11 and each time round, two at most (`_more`, `MORE_MAX`). Side flights come as much sooner each round as three stages bring them again (D-865 undone).
+  - Bullets: past stage 7, 3 % faster again for each stage (`BULLET_PAST_7`, on top of D-721's 2 %): stage 15's are about 1.5x stage 1's (were 1.28x).
+- **Test:** a helicopter's hit points never pass the ceiling (stages 7 to 40); past stage 7 the flights grow and bullets are faster.
+- **Status:** Accepted (numbers for the director to play)
+
+## D-867: Redline Zero: a headless balance check
+- **Date:** 2026-12-09
+- **Context:** the director asked whether play can be simulated headless to test the difficulty.
+- **Change:** `scripts/tools/shmup_balance.gd`: a bot (the sim's `auto_dir` autopilot, always firing, a bomb when its shield is on its last level with bullets about, no rolls) plays each stage with 99 jets and a set power-up level, several seeded runs a stage, and prints per stage the jets lost, the time taken, the share of enemies shot down, how many are on screen (mean and most) and the share of gold or skinned ones. Run: `<godot> --headless --path . --script scripts/tools/shmup_balance.gd -- <first> <last> <runs> <gun 1-5> [difficulty]`. It is a dev tool, not a test: the bot is a weaker player than a person, so its numbers are for comparing stages and builds, not as targets.
+- **First results (normal, 3 runs):** before D-864 to D-866, stages 8 to 13 were mostly not cleared in 300 s, 8 to 11 jets lost each; now 3 to 7 a stage, about stage 7's, with gun 5 or 3. Stage 17 loses none, 18 about stage 8's.
+- **Status:** Accepted

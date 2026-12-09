@@ -204,7 +204,7 @@ Rules:
 - **Boss arenas and landing zones (D-552):** at the boss the scenery becomes the boss's own kind (open sea for a ship; the stage's land for a land or air boss) and repeats for as long as the fight lasts. When the boss is down a landing zone is joined on: a carrier at sea, a landing strip on land. It is a place on the ground and doesn't move: the jet races to it and brakes to a stop on it, lining up with its centre line on the way: PERFECT 10,000, GOOD 5,000, ROUGH 1,000, WAVED OFF nothing; 1,000 per bomb left (D-548). The next stage takes off from that same zone and its scenery follows on from there.
 - **Hits (D-553):** Turbo Run's crash particles: sparks, pieces of the plane in its own colours that dissolve in mid air, and smoke.
 
-**Lives and guns (D-590, D-594):** three jets, each with the three-level shield. A jet lost gives back every barrel roll (D-862). The gun has five levels from one line of shots to seven shots; the top level lasts 10 s.
+**Lives and guns (D-590, D-594):** three jets, each with the three-level shield. A jet lost gives back every barrel roll (D-862). A bomb takes all of a small enemy's armour, 80 % of a big one's and 10 % of a boss's, on every difficulty (D-864). Enemy armour never passes stage 7's; later stages and rounds get harder with faster bullets and bigger side flights and drone swarms (D-866). The gun has five levels from one line of shots to seven shots; the top level lasts 10 s.
 
 **Start menu (D-589):** difficulty, then the stage to start on (all open).
 
