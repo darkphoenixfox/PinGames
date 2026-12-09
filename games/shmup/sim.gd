@@ -37,7 +37,9 @@ const TAKEOFF_SPEED := 7.0         # the take-off run's top speed
 const BULLET_BOOST := 1.28         # D-590: a bit faster again (was 1.15)
 const BULLET_FASTER := 1.05        # D-721
 const BULLET_PER_STAGE := 0.02     # D-721: more, for each stage before this one
-const BULLET_PAST_7 := 0.03        # D-866: and this much more again for each stage past stage 7
+## D-868: past stage 7 bullets speed up half as much a stage as before it (1 %,
+## not D-721's 2 %; D-866 had it 5 %): speed is what a person cannot keep up with.
+const BULLET_PAST_7 := -0.01
 const FIRE_BOOST := 1.75           # D-609: every enemy fires this much more often (D-590: 1.4)
 const LIVES := 3                   # D-590: jets per game
 const LIVES_MAX := 5               # D-674: 1UPs can take it past that, to this many
@@ -105,7 +107,7 @@ const LANDING_TIME := 6.0
 const LANDED_TIME := 5.0
 const LAND_LOCK := 0.8             # D-609: of the approach; from there the jet is committed, no more steering
 const FLANK_TO_Y := -1.5           # D-612: the flights from the sides fly to the field's middle, here, first
-const FLANK_FLOOR_STEP := 0.125    # D-857: s off the shortest gap between them for each stage after the seventh
+const FLANK_FLOOR_STEP := 0.0625   # D-868: 3.5 s to 3.0 by stage 15 (D-857: to 2.5)
 const FLANK_EVERY := 6.5           # D-609: s between flights that come in from the sides (less each stage)
 const BEAM_CHARGE := 1.5           # D-609: s a boss's beam charges (seen coming)
 const BEAM_TIME := 1.3             # s it then burns
@@ -419,18 +421,19 @@ const STAGES := [
 ## fought over the second land (open sea if one of them is the battleship).
 ## D-860: always one in the air and one on the ground or the sea, so the one
 ## flying passes over the other, never into it.
-## "speed" and "rate" carry on rising from stage 7's; "tough" stays at stage 7's
+## "speed" and "rate" carry on rising from stage 7's ("rate" by 0.02 a stage, D-868;
+## D-857 had 0.04); "tough" stays at stage 7's
 ## (D-866: TOUGH_MAX; D-864 had it 2.15 to 2.5, D-857 2.2 to 2.9); "boss_hp"
 ## multiplies DUO_HP's hit points.
 const MIXES := [
-	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.1, "rate": 1.5, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
-	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.1, "rate": 1.54, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
-	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.1, "rate": 1.58, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
-	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.1, "rate": 1.62, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
-	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.1, "rate": 1.66, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
-	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.1, "rate": 1.7, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
-	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.1, "rate": 1.74, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
-	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.1, "rate": 1.78, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
+	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.1, "rate": 1.47, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
+	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.1, "rate": 1.49, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
+	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.1, "rate": 1.51, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
+	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.1, "rate": 1.53, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
+	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.1, "rate": 1.55, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
+	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.1, "rate": 1.57, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
+	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.1, "rate": 1.59, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
+	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.1, "rate": 1.61, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
 	# D-861: the last stage is a boss rush (it was D-860's desert, metro: citadel, hovercraft).
 	{"rush": true, "speed": 3.15, "tough": 2.1, "rate": 1.82, "boss_hp": 1.0},   # 16: every boss of stages 1 to 7, in their order
 ]
@@ -1988,7 +1991,7 @@ func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> D
 
 ## D-866: how many more fighters a side flight has, and drones a swarm: one
 ## more for each three stages past stage 7 and for each time round, two at most.
-const MORE_MAX := 2
+const MORE_MAX := 1   # D-868: (D-866: 2)
 
 
 func _more() -> int:

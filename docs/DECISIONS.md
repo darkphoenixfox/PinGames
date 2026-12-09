@@ -7164,3 +7164,15 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Change:** `scripts/tools/shmup_balance.gd`: a bot (the sim's `auto_dir` autopilot, always firing, a bomb when its shield is on its last level with bullets about, no rolls) plays each stage with 99 jets and a set power-up level, several seeded runs a stage, and prints per stage the jets lost, the time taken, the share of enemies shot down, how many are on screen (mean and most) and the share of gold or skinned ones. Run: `<godot> --headless --path . --script scripts/tools/shmup_balance.gd -- <first> <last> <runs> <gun 1-5> [difficulty]`. It is a dev tool, not a test: the bot is a weaker player than a person, so its numbers are for comparing stages and builds, not as targets.
 - **First results (normal, 3 runs):** before D-864 to D-866, stages 8 to 13 were mostly not cleared in 300 s, 8 to 11 jets lost each; now 3 to 7 a stage, about stage 7's, with gun 5 or 3. Stage 17 loses none, 18 about stage 8's.
 - **Status:** Accepted
+
+## D-868: Redline Zero: stages 8 to 15 grow gently past stage 7
+- **Date:** 2026-12-09
+- **Context:** the director: stage 15 on normal is still inhuman; review normal and hard, stages 9 to 15. The balance tool (D-867) now also measures what a person has to dodge: bullets on screen, fired a second, passing within reach of the jet a second, and their speed. With D-866, stage 15 on normal had faster bullets (1.80) than stage 7 on hard (1.58), with more of them; the bot, which dodges instantly, did not feel it.
+- **Change (supersedes D-866's bullets and numbers, D-857's fire rate and side-flight gap):**
+  - Bullets: past stage 7, 1 % faster a stage (`BULLET_PAST_7` -0.01 on D-721's 2 %; D-866 made it 5 %).
+  - Fire rate in stages 8 to 15: 1.47 to 1.61, 0.02 a stage from stage 7's 1.45 (was 1.5 to 1.78). The boss rush keeps 1.82.
+  - Side flights: the shortest gap between them comes down to 3.0 s by stage 15 (`FLANK_FLOOR_STEP` 0.0625; was 2.5 s).
+  - Extra fighters in a side flight and drones in a swarm: one at most (`MORE_MAX`; was two).
+  - Armour stays at D-866's ceiling.
+- **Measured (gun 5, 2 runs; bullet speed, bullets passing near the jet a second):** normal stage 7: 1.32, 1.7; stage 15 was 1.80, 2.0, now 1.42, 1.7. Hard stage 7: 1.58, 2.5; stage 15 was 2.15, 3.7, now 1.69, 2.6. Stage 13 (city, sea) is the busiest: 1.40, 2.0 on normal, 1.67, 3.3 on hard.
+- **Status:** Accepted (for the director to play)

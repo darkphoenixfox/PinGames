@@ -20,7 +20,7 @@ func _init() -> void:
 	var gun := int(a[3]) if a.size() > 3 else 3
 	var diff := str(a[4]) if a.size() > 4 else "normal"
 	var Sim = load("res://games/shmup/sim.gd")
-	print("stage  jets_lost  time_s  killed%%  on_screen(avg/max)  tough%%  bombs   (gun %d, %s, %d runs)" % [gun, diff, runs])
+	print("stage  jets_lost  time_s  killed%%  on_screen(avg/max)  tough%%  bombs  bullets(avg/max)  fired/s  near/s  bullet_speed   (gun %d, %s, %d runs)" % [gun, diff, runs])
 	for st in range(first, last + 1):
 		var lost := 0.0
 		var secs := 0.0
@@ -32,6 +32,12 @@ func _init() -> void:
 		var peak := 0
 		var bombs := 0.0
 		var unclear := 0
+		var bul := 0.0
+		var bul_peak := 0
+		var fired := 0.0
+		var near := 0.0
+		var play_t := 0.0
+		var bspeed := 0.0
 		for run in runs:
 			var s = Sim.new()
 			s.setup(3, diff, st)
@@ -47,6 +53,8 @@ func _init() -> void:
 			var t := 0.0
 			var bomb_wait := 0.0
 			var seen := {}
+			var bseen := {}
+			bspeed += s._bullet_speed()
 			while t < CAP + Sim.TAKEOFF_TIME:
 				var d: int = s.auto_dir()
 				var bomb := false
@@ -77,6 +85,18 @@ func _init() -> void:
 						if not en.boss and float(en.pos.y) > -Sim.HALF_H and float(en.pos.y) < Sim.HALF_H:
 							n += 1
 					crowd += n
+					bul += s.bullets.size()
+					bul_peak = maxi(bul_peak, s.bullets.size())
+					play_t += DT
+					for b in s.bullets:
+						var key := int(b.id)
+						if not bseen.has(key):
+							bseen[key] = true
+							fired += 1.0
+						# a bullet that passes within 1 unit of the jet: what a person has to dodge
+						if not b.has("near") and absf(float(b.pos.y) - s.player_y) < 0.6 and absf(float(b.pos.x) - s.player_x) < 1.0:
+							b["near"] = true
+							near += 1.0
 					crowd_n += 1.0
 					peak = maxi(peak, n)
 				if s.state == Sim.State.CLEAR or s.state == Sim.State.OVER:
@@ -84,7 +104,9 @@ func _init() -> void:
 			if s.state != Sim.State.CLEAR:
 				unclear += 1
 			secs += t
-		print("%5d  %9.1f  %6.0f  %7.0f  %8.1f / %-8d  %5.0f  %5.1f%s" % [st, lost / runs, secs / runs,
+		print("%5d  %9.1f  %6.0f  %7.0f  %8.1f / %-8d  %5.0f  %5.1f  %7.1f / %-6d  %7.1f  %6.2f  %8.2f%s" % [st, lost / runs, secs / runs,
 			100.0 * killed / maxf(1.0, spawned), crowd / maxf(1.0, crowd_n), peak,
-			100.0 * golds / maxf(1.0, spawned), bombs / runs, "" if unclear == 0 else "   (%d not cleared)" % unclear])
+			100.0 * golds / maxf(1.0, spawned), bombs / runs, bul / maxf(1.0, crowd_n), bul_peak,
+			fired / maxf(0.01, play_t), near / maxf(0.01, play_t), bspeed / runs,
+			"" if unclear == 0 else "   (%d not cleared)" % unclear])
 	quit()

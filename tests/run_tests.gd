@@ -4838,7 +4838,7 @@ func _test_shmup_mixed_stages() -> void:
 		var fh: int = ct._spawn("heli", Vector2.ZERO, "hover", {"red": true}).hp   # (red: never a gold one)
 		capped = capped and fh <= roundi(9 * Sim.TOUGH_MAX * 0.68)
 		hps.append([st, fh, ct._more(), snappedf(ct._bullet_speed(), 0.01)])
-	check(capped and hps[0][2] == 0 and hps[3][2] == 2 and hps[3][3] > hps[0][3] and hps[6][2] == Sim.MORE_MAX,
+	check(capped and hps[0][2] == 0 and hps[3][2] == Sim.MORE_MAX and hps[3][3] > hps[0][3] and hps[6][2] == Sim.MORE_MAX,
 		"D-866: helicopters' armour held (stage, hp, more, bullet speed: %s)" % str(hps))
 	# The fight: two bosses, apart all the time, one beam at a time; the stage is won when both are down.
 	var apart := true
