@@ -9,6 +9,11 @@ extends "res://shell/modes/mode.gd"
 const ScoreTable = preload("res://core/util/score_table.gd")
 const SystemChecks = preload("res://core/system_checks.gd")
 const TAP_MAX_MS := 900
+## D-874: the jukebox: last in the row of games, a record with the shell's logo on its label.
+const JUKEBOX := "jukebox"
+const VINYL := "res://assets/textures/shell/vinyl.png"
+const RECORD_2D := preload("res://shell/shaders/record_2d.gdshader")
+var _disc: TextureRect
 const QUIT_CONFIRM_SECONDS := 5.0
 
 var locked_game := ""
@@ -54,7 +59,7 @@ func enter() -> void:
 	Screens.show_single_dmd(false)   # D-858: no DMD on one screen here (shell/main.gd puts it back)
 	if not Screens.table_shape_changed.is_connected(_on_shape):
 		Screens.table_shape_changed.connect(_on_shape)
-	_ids = [locked_game] if not locked_game.is_empty() else Registry.ids()
+	_ids = [locked_game] if not locked_game.is_empty() else Registry.ids() + [JUKEBOX]
 	_index = clampi(_index, 0, _ids.size() - 1)
 	add_table(UI.fill(UI.DARK))
 	var col := UI.vstack(40)
@@ -84,6 +89,11 @@ func enter() -> void:
 	_slide = float(_index)
 	_slide_to = _slide
 	for id in _ids:
+		if id == JUKEBOX:
+			var jb := _jukebox_item()
+			list.add_child(jb)
+			_labels.append(jb)
+			continue
 		# A game's logo replaces its name in the list; otherwise its styled title.
 		var info := Registry.info(id)
 		var font: String = info.get("font", "")
@@ -171,7 +181,10 @@ func on_action(action: StringName, pressed: bool) -> void:
 		return
 	match action:
 		&"launch", &"start":
-			if shell.start_game(_ids[_index]) and locked_game.is_empty():
+			if _ids[_index] == JUKEBOX:
+				Audio.sfx("select")
+				shell.open_jukebox()
+			elif shell.start_game(_ids[_index]) and locked_game.is_empty():
 				# D-818: remembered for the next run (only a game started from the menu).
 				Config.set_value("operator", "last_game", _ids[_index])
 				Config.save()
@@ -201,6 +214,10 @@ func _lay_strip(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_lay_strip(delta)
+	if _disc != null:   # D-874: the record turns while it is the one chosen
+		_disc.pivot_offset = _disc.size * 0.5
+		if _ids[_index] == JUKEBOX:
+			_disc.rotation -= delta * 33.333 / 60.0 * TAU * 0.5
 	_idle += delta
 	if _quit_left > 0.0:
 		_quit_left -= delta
@@ -271,8 +288,62 @@ func selected_index() -> int:
 	return _index
 
 
+## D-874: the jukebox's place in the row: a record, JUKEBOX under it.
+func _jukebox_item() -> Control:
+	var item := Control.new()
+	item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# D-875: a soft glow behind it: black on the dark menu was hard to see.
+	var glow := TextureRect.new()
+	var g := Gradient.new()
+	g.offsets = PackedFloat32Array([0.0, 0.7, 1.0])
+	g.colors = PackedColorArray([Color(0.4, 0.6, 1.0, 0.9), Color(0.6, 0.35, 1.0, 0.55), Color(0.45, 0.2, 0.95, 0.0)])
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	gt.width = 256
+	gt.height = 256
+	glow.texture = gt
+	glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	glow.offset_bottom = -50
+	glow.offset_top = -20
+	glow.offset_left = -20
+	glow.offset_right = 20
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	glow.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	item.add_child(glow)
+	_disc = TextureRect.new()
+	_disc.texture = load(VINYL)
+	_disc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_disc.offset_bottom = -70
+	_disc.offset_left = 50
+	_disc.offset_right = -50
+	_disc.offset_top = 50
+	_disc.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_disc.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_disc.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var m := ShaderMaterial.new()
+	m.shader = RECORD_2D
+	var logo: Texture2D = load(UI.SHELL_LOGO)
+	m.set_shader_parameter("logo", logo)
+	var a := float(logo.get_width()) / maxf(1.0, logo.get_height())
+	var hy := 0.165 / sqrt(a * a + 1.0)
+	m.set_shader_parameter("logo_half", Vector2(hy * a, hy))
+	_disc.material = m
+	item.add_child(_disc)
+	var name_l := UI.styled_label(tr("JUKEBOX_TITLE"), UI.SHELL_TITLE_FONT, 1)
+	name_l.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	name_l.offset_top = -64
+	item.add_child(name_l)
+	return item
+
+
 func _refresh() -> void:
 	var id: String = _ids[_index]
+	if id == JUKEBOX:
+		_refresh_jukebox()
+		return
 	var info := Registry.info(id)
 	var accent: Color = info.get("color", UI.CYAN)
 	for i in _labels.size():
@@ -297,3 +368,13 @@ func _refresh() -> void:
 		Dmd.show_image(load(info.dmd_logo))
 	else:
 		Dmd.show_text(tr(info.title_key), Credits.status_text(), accent, Dmd.DIM)
+
+
+func _refresh_jukebox() -> void:
+	_hiscore.text = tr("JUKEBOX_PICKER_LINE")
+	_credits.text = Credits.status_text()
+	_bg_art.visible = false
+	_bg_logo.texture = load(VINYL)
+	_bg_title.visible = false
+	_bg_fill.color = UI.DARK
+	Dmd.show_text(tr("JUKEBOX_TITLE"), tr("JUKEBOX_PICKER_LINE"), Dmd.YELLOW, Dmd.WHITE)

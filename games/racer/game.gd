@@ -825,7 +825,10 @@ var _shake := 0.0
 func get_info() -> Dictionary:
 	return {"id": "racer", "title_key": "GAME_RACER_TITLE", "color": ACCENT, "font": TITLE_FONT, "buttons_min": 3,
 		"logo": LOGO, "dmd_logo": DMD_LOGO,   # director's logo (D-108)
-		"backglass": BG_DIR + "backglass_on.png"}   # shell screens (D-088, D-109)
+		"backglass": BG_DIR + "backglass_on.png",   # shell screens (D-088, D-109)
+		"music": [[MUSIC_ATTRACT, "JB_RC_ENGINES"], [MUSIC_RACE[0], SONG_KEYS[0]], [MUSIC_RACE[1], SONG_KEYS[1]],
+			[MUSIC_RACE[2], SONG_KEYS[2]], [MUSIC_RACE[3], SONG_KEYS[3]], [MUSIC_RACE[4], SONG_KEYS[4]],
+			[MUSIC_PURSUIT, "JB_RC_PURSUIT"], [JINGLE_GOAL, "JB_RC_GOAL"], [JINGLE_TIME_OVER, "JB_RC_TIME_OVER"]]}   # the jukebox (D-874)
 
 
 func start(_players: int) -> void:

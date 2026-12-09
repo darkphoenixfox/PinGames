@@ -147,6 +147,7 @@ func play_music(path: String, fade: float = 1.0, restart: bool = false, loop: bo
 		_music_b.stop()
 	_fade_to(func():
 		_music.stream = stream
+		_music.stream_paused = false   # (D-874: the jukebox may have left it paused)
 		_music.volume_db = -40.0
 		_music.play()
 		_tween_volume(0.0, fade), fade)
@@ -174,6 +175,7 @@ func crossfade_music(path: String, seconds: float, from: float = 0.0) -> void:
 	_music = _music_b
 	_music_b = old
 	_music.stream = stream
+	_music.stream_paused = false
 	_music.volume_db = -30.0
 	_music.play(from)
 	# D-227: no dip in the middle: the new song comes up fast (eased out, so
@@ -192,6 +194,7 @@ func crossfade_music(path: String, seconds: float, from: float = 0.0) -> void:
 
 func stop_music(fade: float = 1.0) -> void:
 	_music_path = ""
+	_music.stream_paused = false
 	if _music_b.playing:   # a crossfade's outgoing song (D-226)
 		_music_b.stop()
 	_fade_to(func(): _music.stop(), fade)
@@ -202,6 +205,20 @@ func music_playing() -> bool:
 	return _music.playing
 
 
+## D-874: the jukebox's pause. A paused song still counts as playing.
+func pause_music(on: bool) -> void:
+	_music.stream_paused = on
+
+
+func music_paused() -> bool:
+	return _music.stream_paused
+
+
+## D-874: the current song's length in seconds (0 with none).
+func music_length() -> float:
+	return _music.stream.get_length() if _music.stream != null and not _music_path.is_empty() else 0.0
+
+
 func current_music() -> String:
 	return _music_path
 
@@ -209,7 +226,7 @@ func current_music() -> String:
 ## Where the current song is, in seconds (D-363), to pick it up there later
 ## with `crossfade_music`.
 func music_position() -> float:
-	return _music.get_playback_position() if _music.playing else 0.0
+	return _music.get_playback_position() if _music.playing or _music.stream_paused else 0.0
 
 
 func _fade_to(then: Callable, fade: float) -> void:

@@ -28,7 +28,7 @@ const Prompt = preload("res://core/ui/control_prompt.gd")
 
 signal finished(skipped: bool)
 
-const SKIP_HOLD := 2.0   # D-830 (D-824: 3)
+const SKIP_HOLD := 1.5   # D-873 (D-830: 2; D-824: 3)
 const SKIP_Y := 0.25     # D-843: the skip prompt's top, of the screen's height
 
 
@@ -47,6 +47,7 @@ var prompt_px := 76.0        # the buttons' height
 var caption_y := 0.62        # default place of the words, 0 top .. 1 bottom
 var caption_width := 0.92    # of this node's width
 var skip_px := 24            # HOLD (accept) TO SKIP; the button is twice as tall
+var skip_in_box := false     # D-870: the skip prompt inside this node (the game's area), under the dots
 var device := ""             # "" = Controls.device()
 
 var index := -1
@@ -137,14 +138,14 @@ func _build() -> void:
 	skip_panel.name = "Skip"
 	# D-830: in the screen's bottom right corner (not the game's area, which
 	# may be moved or scaled), and only while a key or button is held.
-	skip_panel.top_level = true
+	skip_panel.top_level = not skip_in_box
 	skip_panel.modulate.a = 0.0
 	skip_panel.add_child(skip)
 	skip.add_child(UI.label(tr("TUT_HOLD"), skip_px, UI.WHITE))
 	skip.add_child(Prompt.make("launch", skip_px * 1.85, device))
 	skip.add_child(UI.label(tr("TUT_TO_SKIP"), skip_px, UI.WHITE))
 	_skip_bar = Control.new()
-	_skip_bar.custom_minimum_size = Vector2(160, 12)
+	_skip_bar.custom_minimum_size = Vector2(maxf(110.0, skip_px * 4.4), 12)
 	_skip_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var back := ColorRect.new()
 	back.color = Color(1, 1, 1, 0.15)
@@ -185,6 +186,12 @@ func _place() -> void:
 func _place_skip() -> void:
 	var skip := get_node("Skip") as Control
 	skip.reset_size()
+	if skip_in_box:   # D-870: in the middle, under HOW TO PLAY's dots, at the screen's pixels (as it was in the corner)
+		var k := 1.0 / maxf(get_global_transform_with_canvas().get_scale().y, 0.001)
+		k = minf(k, size.x * 0.96 / maxf(skip.size.x, 1.0))   # (never wider than the game's area)
+		skip.scale = Vector2(k, k)
+		skip.position = Vector2((size.x - skip.size.x * k) * 0.5, size.y * 0.035 + head_px * 1.35 + 44.0)
+		return
 	var vp := get_viewport_rect().size
 	var m := vp.y * 0.03
 	# D-838: left of the BACKGLASS and DMD when they stand on the right (Tilt

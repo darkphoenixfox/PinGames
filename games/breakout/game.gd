@@ -299,7 +299,9 @@ func get_info() -> Dictionary:
 	return {"id": "breakout", "title_key": "GAME_BREAKOUT_TITLE", "color": ACCENT, "font": TITLE_FONT,
 		"logo": "res://assets/textures/breakout/logo.png",
 		"dmd_logo": "res://assets/textures/breakout/dmd_logo.png", "buttons_min": 3,
-		"backglass": "res://assets/textures/breakout/backglass_on_2screen.png"}  # shell screens (D-088, D-108)
+		"backglass": "res://assets/textures/breakout/backglass_on_2screen.png",  # shell screens (D-088, D-108)
+		"music": [[MUSIC_ATTRACT, "JB_TB_DEAD_SHIP"], [MUSIC, "JB_TB_THEME"], [MUSIC_B, "JB_TB_THEME_3"],
+			[MUSIC_2, "JB_TB_THEME_2"], [MUSIC_BOSS, "JB_TB_BOSS"], [MUSIC_GAME_OVER, "JB_TB_EARTHS_END"]]}   # the jukebox (D-874)
 
 
 func start(_players: int) -> void:

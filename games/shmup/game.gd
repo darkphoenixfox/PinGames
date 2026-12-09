@@ -321,7 +321,8 @@ void fragment() {
 
 
 func get_info() -> Dictionary:
-	return {"id": "shmup", "title_key": "GAME_SHMUP_TITLE", "color": ACCENT, "font": TITLE_FONT, "buttons_min": 3, "logo": LOGO, "dmd_logo": DMD_LOGO, "backglass": BACKGLASS}
+	return {"id": "shmup", "title_key": "GAME_SHMUP_TITLE", "color": ACCENT, "font": TITLE_FONT, "buttons_min": 3, "logo": LOGO, "dmd_logo": DMD_LOGO, "backglass": BACKGLASS,
+		"music": [[MUSIC_ATTRACT, "JB_SS_REDLINE_ZERO"]] + SONGS + [[JINGLE_CLEAR, "JB_SS_MISSION"], [MUSIC_OVER, "JB_SS_GAME_OVER"]]}   # the jukebox (D-874)
 
 
 ## D-701: started with UP held on the pad, the jet flies up and down as well.
@@ -2672,6 +2673,7 @@ func _animate_enemies(delta: float) -> void:
 			size *= PLANE_SIZE
 		elif e.kind == "bomber":
 			size *= PLANE_SIZE * BOMBER_SIZE
+		size *= float(e.get("size", 1.0))   # D-869: a boss of a pair, smaller
 		# D-583: diving in from above: it starts over the camera and comes down
 		# past it (so it really is close and big), nose down.
 		var dive := clampf(float(e.get("dive", 0.0)) / Sim.DIVE_TIME, 0.0, 1.4) if e.entering and not e.boss else 0.0
@@ -4215,11 +4217,18 @@ func _darken(n: Node, shade: float) -> void:
 func _exhaust_emitter(k: float = 1.0) -> CPUParticles3D:
 	var em := _wing_emitter(false)
 	em.amount = 90
-	em.lifetime = 0.28
+	em.lifetime = 0.26
 	em.lifetime_randomness = 0.25
 	em.spread = 4.0
-	em.initial_velocity_min = 4.0
-	em.initial_velocity_max = 5.5
+	# D-871: shot back well faster than the ground scrolls by (it was 4 to 5.5,
+	# about the ground's speed: the sparks seemed to drop onto it), and they keep
+	# most of their size (shrinking to 0.15 read as falling away from the camera).
+	em.initial_velocity_min = 9.0
+	em.initial_velocity_max = 12.0
+	var keep := Curve.new()
+	keep.add_point(Vector2(0.0, 1.0))
+	keep.add_point(Vector2(1.0, 0.6))
+	em.scale_amount_curve = keep
 	em.scale_amount_min = 0.9 * k
 	em.scale_amount_max = 1.3 * k
 	em.initial_velocity_min *= k
@@ -5568,7 +5577,8 @@ func _begin_tutorial(kind: String) -> void:
 	_place_tut_box()
 	_tut = Tutorial.new()
 	_tut.font_style = MSG_FONT
-	_tut.skip_px = 36   # (24 was hard to read on a wide screen)
+	_tut.skip_px = 25   # D-870: 30% smaller (36; 24 was hard to read on a wide screen), inside the field
+	_tut.skip_in_box = true
 	_tut.device = _tut_dev
 	_tut.text_px = 46.0
 	_tut.head_px = 64.0

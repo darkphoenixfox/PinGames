@@ -25,6 +25,7 @@ func _initialize() -> void:
 	test_translation_keys()
 	test_all_scripts_compile()
 	test_system_checks()
+	test_jukebox()
 	test_ball_physics()
 	test_breakout_sim()
 	test_racer_sim()
@@ -3997,7 +3998,7 @@ func test_shmup_sim() -> void:
 	var bore := Vector2.from_angle(float(hd.boss.aims[int(hd.boss.main)]))
 	var seen: Vector2 = hd._mount(hd.boss, mm[0], bore * float(mm[1]), float(mm[3]))
 	var turret: Vector2 = hd._mount(hd.boss, mm[0], Vector2.ZERO, float(mm[3]))
-	check(tip.distance_to(seen) < 0.01 and tip.distance_to(turret) > 1.0, "it fires from the tips of its barrels, as they are seen (D-611, D-761)")
+	check(tip.distance_to(seen) < 0.01 and tip.distance_to(turret) > Sim.BOSS_SIZE, "it fires from the tips of its barrels, as they are seen (D-611, D-761)")
 	hd.boss.attacks = [3]
 	hd.boss.phase = 0
 	hd.boss.burst = 0
@@ -4847,6 +4848,8 @@ func _test_shmup_mixed_stages() -> void:
 	var two_bars := true
 	var won := true
 	var closest := 99.0
+	var small := true    # D-869
+	var crossed := 0
 	for mi in Sim.MIXES.size():
 		if Sim.def_of(n7 + mi).get("rush", false):
 			continue
@@ -4863,22 +4866,30 @@ func _test_shmup_mixed_stages() -> void:
 		var bl: Dictionary = fs.bosses[0]
 		var br: Dictionary = fs.bosses[1]
 		var need: float = float(bl.half.x) + float(br.half.x) + Sim.DUO_MIN_GAP - 0.001
+		for b2 in [bl, br]:
+			var d0: Dictionary = Sim.BOSSES.filter(func(x): return x.kind == b2.kind)[0]
+			small = small and is_equal_approx(float(b2.size), Sim.BOSS_SIZE) and (b2.half as Vector2).is_equal_approx((d0.half as Vector2) * Sim.BOSS_SIZE)
+		var over := false
 		for i in int(45.0 / dt):
 			fs.step(dt, false, false)
 			fs.shots.clear()
 			fs.player_x = sin(i * 0.013) * 5.0
 			var gap := float(br.pos.x) - float(bl.pos.x)
 			closest = minf(closest, gap - (float(bl.half.x) + float(br.half.x)))
-			apart = apart and gap >= need
+			if bl.ground and br.ground:
+				apart = apart and gap >= need
+			over = over or gap < 0.0
 			inside = inside and (fs.bosses.size() < 2 or (float(bl.pos.x) - float(bl.half.x) > -Sim.HALF_W - 0.01 and float(br.pos.x) + float(br.half.x) < Sim.HALF_W + 0.01))
 			one_beam = one_beam and not (int(bl.beam) > 0 and int(br.beam) > 0)
+		crossed += 1 if over else 0
 		two_bars = two_bars and int(bl.max_hp) > 0 and int(br.max_hp) > 0 and not bl.entering and not br.entering
 		fs._hurt(bl, 99999)
 		var still: bool = fs.state == Sim.State.PLAY and fs.boss == br and fs.bosses.size() == 1 and fs.duo.size() == 2
 		fs._hurt(br, 99999)
 		won = won and still and fs.state == Sim.State.CLEAR and fs.bosses.is_empty()
 	check(inside, "D-857: both bosses of a pair stay inside the field")
-	check(two_bars and apart and one_beam, "D-857: two bosses come in over the second land, each with its life, never closer than %.1f apart (closest %.2f), one beam at a time" % [Sim.DUO_MIN_GAP, closest])
+	check(small and crossed >= 4, "D-869: a pair's bosses are %d%% size, and the one flying crosses over the other (%d pairs of 8 did in 45 s)" % [roundi(Sim.BOSS_SIZE * 100.0), crossed])
+	check(two_bars and apart and one_beam, "D-857: two bosses come in over the second land, each with its life, the two on the ground never closer than %.1f apart (closest %.2f), one beam at a time" % [Sim.DUO_MIN_GAP, closest])
 	check(won, "D-857: with one of the two down the other fights on; the stage is won when both are")
 	# D-863: the boss rush starts with a pack (P, P, H, K) for each player; two packs keep to their own halves.
 	var packs_ok := true
@@ -4964,3 +4975,21 @@ func _test_shmup_mixed_stages() -> void:
 		want_lands.append("ocean" if str(Sim.BOSSES[bi].arena) == "sea" else str(Sim.STAGES[bi].scenery))
 	check(kinds == want_kinds and lands == want_lands and others == 0 and cleared,
 		"D-861: the boss rush: %s over %s, nothing else, then the stage is won" % [str(kinds), str(lands)])
+
+
+## D-874: the jukebox has every song in the bundle, and only songs that are there.
+func test_jukebox() -> void:
+	var Jukebox = load("res://shell/modes/jukebox.gd")
+	var listed: Array = Jukebox.all_tracks()
+	var missing: Array = []
+	var dirs := ["res://assets/audio/music"]
+	while not dirs.is_empty():
+		var d: String = dirs.pop_back()
+		for sub in DirAccess.get_directories_at(d):
+			dirs.append(d + "/" + sub)
+		for f in DirAccess.get_files_at(d):
+			if f.get_extension() == "ogg" and not listed.has(d + "/" + f):
+				missing.append(f)
+	var gone := listed.filter(func(p): return not ResourceLoader.exists(p))
+	check(missing.is_empty() and gone.is_empty() and listed.size() >= 30,
+		"D-874: the jukebox lists every song (%d; not listed: %s; not there: %s)" % [listed.size(), str(missing), str(gone)])

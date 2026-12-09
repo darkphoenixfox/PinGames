@@ -13,6 +13,7 @@ const Initials = preload("res://shell/modes/initials.gd")
 const Operator = preload("res://shell/modes/operator.gd")
 const Viewer = preload("res://shell/modes/viewer.gd")
 const Setup = preload("res://shell/modes/setup.gd")
+const Jukebox = preload("res://shell/modes/jukebox.gd")
 const Dev = preload("res://shell/dev.gd")
 const FocusPause = preload("res://shell/focus_pause.gd")
 
@@ -73,6 +74,8 @@ func _start(after_setup: bool = false) -> void:
 			switch_to(Setup.new())
 		"viewer":
 			switch_to(Viewer.new(str(Config.cli.get("model", ""))))
+		"jukebox":   # dev (D-874)
+			switch_to(Jukebox.new())
 		"initials":
 			switch_to(Initials.new(Registry.ids()[0], 123456))
 		_:
@@ -177,6 +180,12 @@ func goto_picker() -> void:
 	if _picker_index < 0:   # D-818: the first time this run
 		_picker_index = maxi(0, Registry.ids().find(str(Config.get_value("operator", "last_game"))))
 	switch_to(Picker.new(direct_game, _picker_index))
+
+
+## D-874: the jukebox (no credit needed).
+func open_jukebox() -> void:
+	CabinetInput.mute_until_release()
+	switch_to(Jukebox.new())
 
 
 func goto_attract() -> void:

@@ -450,6 +450,10 @@ const DUO_HP_BASE := 700
 const DUO_RATE := 0.75
 const DUO_GAP := 1.2
 const DUO_MIN_GAP := 0.6          # however they move (the gunship side-slips): never closer than this
+## D-869: the two of a pair are this size (their models, hulls and guns), and
+## the one flying is free to cross over the one below. D-872: every boss, alone too.
+const BOSS_SIZE := 0.8
+const DUO_EDGE := 0.4             # ... the whole field, side to side, this far in from its edges
 ## D-857: in a mixed stage the second land's ground units wait until its
 ## ground has come into view (the view puts its edge 20 world units ahead).
 const MIX_GROUND_WAIT := 4.5
@@ -2212,8 +2216,8 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 				_spawn_boss(defs[0], 0.0, 0.0, 0.0, float(stage_def().get("boss_hp", 1.0)) if stage_def().get("rush", false) else 1.0)
 			else:
 				# D-857: two, side by side, DUO_GAP apart, the pair in the middle of the field.
-				var hl := float(defs[0].half.x)
-				var hr := float(defs[1].half.x)
+				var hl := float(defs[0].half.x) * BOSS_SIZE
+				var hr := float(defs[1].half.x) * BOSS_SIZE
 				var c := (hl - hr) * 0.5
 				var d := (hl + hr + DUO_GAP) * 0.5
 				var sway := clampf(HALF_W - 0.1 - d - (hl + hr) * 0.5, 0.4, 2.0)   # (both kept inside the field)
@@ -2230,23 +2234,27 @@ func _wave(kind: String, x: float, opt: Dictionary) -> void:
 
 ## A boss comes in from above the top edge at `x`. D-857: `side` -1 / 1 for
 ## the left / right one of a pair (0: alone), which sways `sway` either side
-## of its place; `hp_k` times its own hit points.
-func _spawn_boss(b: Dictionary, x: float, side: float, sway: float, hp_k: float) -> void:
+## of its place; `hp_k` times its own hit points. D-869: `k` its size (its
+## hull, guns and their heights; the view scales its model by it).
+func _spawn_boss(b: Dictionary, x: float, side: float, sway: float, hp_k: float, k := BOSS_SIZE) -> void:
 	var hp := int(float(b.hp) * hp_k * minf(BOSS_LOOP_MAX, 1.0 + 0.5 * loop()))   # D-866: with a ceiling
-	var nb := _spawn(str(b.kind), Vector2(x, -HALF_H - float(b.half.y) - 0.5), "boss",
-		{"hp": hp, "max_hp": hp, "half": b.half, "ground": b.ground, "score": 0, "boss": true,
-		"lane": x, "duo": side, "duo_sway": sway,
+	var nb := _spawn(str(b.kind), Vector2(x, -HALF_H - float(b.half.y) * k - 0.5), "boss",
+		{"hp": hp, "max_hp": hp, "half": (b.half as Vector2) * k, "ground": b.ground, "score": 0, "boss": true,
+		"lane": x, "duo": side, "duo_sway": sway, "size": k,
 		"entering": true, "hold_y": b.hold_y, "sway": b.sway, "fire": 1.5,
-		"gun": b.gun, "reach": b.reach, "barrels": b.get("barrels", 0.0), "gside": b.side, "side_reach": b.side_reach, "attacks": b.attacks,
-		"gun_h": b.get("gun_h", 0.0), "side_h": b.get("side_h", 0.0),
-		"gun_side": b.get("gun_side", 0.0), "aim_rate": b.get("aim_rate", BOSS_TURRET_TURN), "dodge": b.get("dodge", false),
+		"gun": (b.gun as Vector2) * k, "reach": float(b.reach) * k, "barrels": float(b.get("barrels", 0.0)) * k, "gside": (b.side as Vector2) * k,
+		"side_reach": float(b.side_reach) * k, "attacks": b.attacks,
+		"gun_h": float(b.get("gun_h", 0.0)) * k, "side_h": float(b.get("side_h", 0.0)) * k,
+		"gun_side": float(b.get("gun_side", 0.0)) * k, "aim_rate": b.get("aim_rate", BOSS_TURRET_TURN), "dodge": b.get("dodge", false),
 		"side_aims": [PI * 0.5, PI * 0.5],
 		"spiral_side": b.get("spiral_side", false), "spin_side": 1.0, "spinning": false,
 		"beam_long": b.get("beam_long", 1.0), "beam_track": b.get("beam_track", false),
 		"spiral_main": b.get("spiral_main", false), "spun": 0.0,
-		"rear": b.get("rear", Vector2.ZERO), "rear_aims": [PI * 0.5, PI * 0.5], "rear_fire": REAR_GAP, "rear_k": 0})
+		"rear": (b.get("rear", Vector2.ZERO) as Vector2) * k, "rear_aims": [PI * 0.5, PI * 0.5], "rear_fire": REAR_GAP, "rear_k": 0})
 	if b.has("mounts"):
-		nb.mounts = b.mounts
+		nb.mounts = []
+		for m in b.mounts:   # [place, reach, spread, height]
+			(nb.mounts as Array).append([(m[0] as Vector2) * k, float(m[1]) * k, float(m[2]) * k, float(m[3]) * k])
 		nb.main = b.main
 		nb.aims = []
 		for i in (b.mounts as Array).size():
@@ -2827,7 +2835,11 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 	var was := pos.x
 	# D-710: it holds its course for the first BOSS_STRAIGHT s of the fight, then eases into its swaying.
 	var st := maxf(0.0, float(e.t) - BOSS_STRAIGHT)
-	if float(e.duo) != 0.0:   # D-857: one of a pair: about its own place, the two in step
+	if float(e.duo) != 0.0 and not e.ground:   # D-869: the one flying of a pair: across the whole field, over the other,
+		# against its sway, so they cross
+		var s := smoothstep(0.0, 2.5, st)
+		pos.x = lerpf(float(e.lane), 0.0, s) - sin(st * 0.55) * (HALF_W - DUO_EDGE - float(e.half.x)) * s
+	elif float(e.duo) != 0.0:   # D-857: one of a pair: about its own place, the two in step
 		pos.x = float(e.lane) + sin(st * 0.55) * float(e.duo_sway) * smoothstep(0.0, 2.5, st)
 	else:
 		pos.x = sin(st * 0.55) * float(e.sway) * XS * smoothstep(0.0, 2.5, st)
@@ -2856,7 +2868,7 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 		var nose: float = PI * 0.5 if int(e.beam) > 0 else (player - pos).angle()
 		e.heading = float(e.heading) + clampf(wrapf(nose - float(e.heading), -PI, PI), -DODGE_TURN * dt, DODGE_TURN * dt)
 	var mate := _mate(e)
-	if not mate.is_empty():   # D-857: never into its partner, nor past it
+	if not mate.is_empty() and e.ground and mate.ground:   # D-857: never into its partner, nor past it (D-869: unless one flies over)
 		var need := float(e.half.x) + float(mate.half.x) + DUO_MIN_GAP
 		if float(e.duo) < 0.0:
 			pos.x = minf(pos.x, float(mate.pos.x) - need)

@@ -7176,3 +7176,78 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
   - Armour stays at D-866's ceiling.
 - **Measured (gun 5, 2 runs; bullet speed, bullets passing near the jet a second):** normal stage 7: 1.32, 1.7; stage 15 was 1.80, 2.0, now 1.42, 1.7. Hard stage 7: 1.58, 2.5; stage 15 was 2.15, 3.7, now 1.69, 2.6. Stage 13 (city, sea) is the busiest: 1.40, 2.0 on normal, 1.67, 3.3 on hard.
 - **Status:** Accepted (for the director to play)
+
+## D-869: Redline Zero: a pair's bosses are smaller, and the one flying crosses over the other
+- **Context:** the director: on the two-boss fights (stages 8 to 15), the bosses' models 20% smaller, and the flying boss free to move on top of the other.
+- **Decision:**
+  - Each boss of a pair is `DUO_SIZE` (0.8) of its size: the view scales its model (turrets, engines and all), the sim its hull, gun places, barrel reach and gun heights, so its shots still leave from its guns. A boss alone (stages 1 to 7, the boss rush) keeps its size.
+  - The one flying (D-860: every pair has one) no longer keeps to its own half: after its first BOSS_STRAIGHT s it eases to the middle and sways across the whole field (to `DUO_EDGE` from its edges), against the other's sway, so it passes over the one on the ground or at sea. The gunship's side-slips are no longer held to its side either. D-857's "never closer than DUO_MIN_GAP" now holds only for two on the ground (none at present).
+  - Hit points, fire rate and attacks are unchanged.
+- **Status:** Accepted (for the director to play)
+
+## D-870: Redline Zero: HOW TO PLAY's skip prompt inside the play area, 30 % smaller
+- **Context:** the director: the HOLD ... TO SKIP prompt must be fully inside the gameplay area, and 30 % smaller. D-843 put it at the screen's right edge, a quarter of the way down, which on one screen is outside the play column.
+- **Decision:** `core/tutorial.gd` gets `skip_in_box`: the prompt is a child of the tutorial's own box (the game's area) instead of top level, centred under HOW TO PLAY's dots. It is drawn at the screen's pixels as before (scaled back up against the area's own scale, never wider than the area). Redline Zero turns it on and sets `skip_px` 25 (was 36). The skip bar's width follows `skip_px` (`max(110, 4.4 × skip_px)`: about 160 at 36, as before). The other games keep D-843's place.
+- **Status:** Accepted
+
+## D-871: Redline Zero: the engine sparks shoot back
+- **Context:** the director: the flying wing's exhaust sparks (D-738) looked like they fell down instead of being shot back (south).
+- **Cause:** they left at 4 to 5.5 u/s, about the ground's scroll speed, and shrank to 0.15 of their size as they went; seen from above, shrinking reads as dropping towards the ground.
+- **Decision:** `_exhaust_emitter`: 9 to 12 u/s, a lifetime of 0.26 s (was 0.28), and they shrink only to 0.6. The raider's and bomber's exhausts use the same emitter and change the same way.
+- **Status:** Accepted (for the director to look at)
+
+## D-872: Redline Zero: every boss at 80 % size
+- **Context:** the director: the bosses of one-boss stages the same size as a pair's (D-869).
+- **Decision:** D-869's size (`BOSS_SIZE`, 0.8, was `DUO_SIZE`) is every boss's default in `_spawn_boss`: stages 1 to 7, the boss rush and later rounds. Hull, guns and gun heights scale with it in the sim, and the model in the view. Hit points, sway and attacks are unchanged. A test's "barrel at least 1.0 long" became "at least BOSS_SIZE".
+- **Status:** Accepted (for the director to play)
+
+## D-873: HOW TO PLAY: hold 1.5 s to skip
+- **Context:** the director: skipping a tutorial should take holding for 1.5 s.
+- **Decision:** `SKIP_HOLD` in `core/tutorial.gd` is 1.5 s (D-830: 2 s). It applies to every game's HOW TO PLAY, and the skip bar fills over the new time.
+- **Status:** Accepted
+
+## D-874: the jukebox
+- **Context:** the director: a jukebox on the main menu, reached like the games, playing all the music in the bundle split by game. It should look like a vinyl player with a spinning record whose label is the game's logo, using the director's vinyl art (`vinyl.png`). The turntable is a low-poly, flat-shaded model made in Blender. Going to another game's song, the record comes out of that game's sleeve, with the game's backglass as its cover art.
+- **Decision:**
+  - **Menu:** the game picker's row ends with a record (the vinyl art, the shell's logo on its label, turning while chosen) named JUKEBOX. LAUNCH/START opens it with no credit taken, and it is never saved as the last game played. `shell/main.gd: open_jukebox()`; dev: `--mode=jukebox`.
+  - **The songs:** each game lists its own in `get_info()["music"]` (`[path, key]`, next to where the game uses them), and the shell adds its two (Start Menu, Legends). They are grouped under each game's name in the game's colour. A test fails if a music file in `assets/audio/music` is missing from the jukebox, or a listed song isn't there. Songs by others show "BY ..." (Legends by KLY, My Very Own Dead Ship by yd).
+  - **Song titles:** the jukebox needed names for songs the games never show. They come from the credits where those have one, otherwise they are working titles for the director to rename: Tilt Breaker 3 and Tilt Breaker Boss; Neon Maw, The Well 1 to 3, The Maw and Game Over for NEON MAW; Start Your Engines, In Pursuit, Racing Goal and Time Over for Turbo Run.
+  - **The turntable:** `assets/models/shell/turntable.glb`, built by `scripts/tools/gen_turntable.py` (1388 triangles). It has a walnut plinth, a dark top plate, an aluminium platter, a spindle, a tonearm on a pivot (with a "stylus" marker), start and speed buttons, a pitch slider and a power light that lights while a song plays.
+  - **The record:** a disc drawn with the vinyl art (`shell/shaders/record.gdshader`). Its label is the game's logo on the game's colour (darkened), with a ring in that colour. It turns at 33⅓ rpm, easing up and down. The tonearm swings on when a song starts, drops onto the record, and moves from the outer groove to the inner one over the song.
+  - **The sleeve:** a flat card with the game's backglass on its cover (its middle, cut square). The shell's own songs have the logo on a dark card. Changing game: the arm lifts, the record rises, its sleeve slides over it and away to the left. The next game's sleeve comes in with its record inside, then slides away while the record stays, and the record drops onto the platter. Within one game, only the arm lifts and comes back.
+  - **Play:** a song plays once, and at its end the next one plays (on to the next game, round again). The song playing can be paused. Flippers choose, and holding one keeps going. EXIT goes back to the picker.
+  - **Layout:** the turntable is on the left half and the list on the right on a wide screen. On a tall one, the turntable is on top and the list below. A NOW PLAYING panel shows the game, the song, its time and a progress bar in the game's colour. The BACKGLASS shows the playing game's backglass, and the DMD shows JUKEBOX and the song.
+  - **Audio:** `Audio.pause_music`, `music_paused` and `music_length` are new. Starting or stopping music always unpauses it.
+- **Status:** Accepted (for the director to try)
+
+## D-875: the jukebox: a visualizer, see-through windows, a record that shows on the menu
+- **Context:** the director: the black record on the game picker's black background was hard to see. The director also asked for a visualizer behind the jukebox, and for the song list in a see-through window.
+- **Decision:**
+  - **The picker's record:** it is drawn lighter (×1.5), with a light blue rim, on a soft blue-violet glow. The shader also no longer multiplies the art by itself, which had made it darker still.
+  - **The visualizer:** `shell/visualizer.gd` puts a spectrum analyser on the Music bus while the jukebox is open and takes it off again. It draws 48 bars, spaced as the ear hears (40 Hz to 14 kHz), across the whole TABLE, mirrored below the middle, with falling peak caps, in the playing game's colour. It sits behind the turntable: a canvas layer under 0, drawn by the 3D background (`Environment.BG_CANVAS`).
+  - **Windows:** the song list and the NOW PLAYING panel sit on see-through windows: dark glass at 58 %, a light edge, round corners.
+- **Status:** Accepted (for the director to try)
+
+## D-876: the jukebox's player keys
+- **Context:** the director: the jukebox's button instructions go, and controls like a record player's take their place: PREVIOUS, PLAY/PAUSE, NEXT, STOP, RANDOM and REPEAT.
+- **Decision:**
+  - **The keys:** a row of keys on a see-through window under the songs, each with a drawn icon and its name. PLAY shows PAUSE while a song plays. RANDOM and REPEAT light up in the game's colour while on. They can be touched or clicked (`shell/transport_key.gd`).
+  - **2+1 buttons (D-007):** one cursor runs down the songs and on along the keys (round again: past REPEAT is the first song; before the first song is REPEAT). LAUNCH plays the chosen song or uses the chosen key. START is PLAY/PAUSE wherever the cursor is.
+  - **What the keys do:**
+    - PREVIOUS: more than 3 s into a song starts it again; otherwise it goes to the song before.
+    - NEXT: the song after.
+    - STOP: the song ends and the arm goes back to its rest. The record stays on the platter.
+    - RANDOM: NEXT, PREVIOUS and the end of a song pick any other song.
+    - REPEAT: the song playing again when it ends.
+  - Songs still play on into the next when REPEAT is off. The hint line and its key `JUKEBOX_HINT` are gone.
+- **Status:** Accepted (for the director to try)
+
+## D-877: the jukebox's background follows the music
+- **Context:** the director: the jukebox's black background should change colours with the music.
+- **Decision:** the visualizer (D-875) paints the background: dark at the top and bottom, coloured through the middle. The colour turns slowly round the hues (faster when the music is loud), leaning halfway to the playing game's colour, and swells with the bass.
+- **Status:** Accepted (for the director to try)
+
+## D-878: the needle drops where the song is on the record
+- **Context:** the director: the needle should go to different places on the record depending on the song.
+- **Decision:** a game's record is its album: its songs are tracks from the edge in (the first at the outer groove, the last ending at the inner one), each with an equal band. The needle drops at the start of the song's band and runs through it over the song.
+- **Status:** Accepted (for the director to try)

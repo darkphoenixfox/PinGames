@@ -241,7 +241,9 @@ class Hud:
 
 func get_info() -> Dictionary:
 	return {"id": "well", "title_key": "GAME_WELL_TITLE", "color": ACCENT, "font": TITLE_FONT, "buttons_min": 3,
-		"logo": LOGO, "dmd_logo": DMD_LOGO, "backglass": BACKGLASS}
+		"logo": LOGO, "dmd_logo": DMD_LOGO, "backglass": BACKGLASS,
+		"music": [[MUSIC % "attract", "JB_WL_TITLE"], [MUSIC % "play_1", "JB_WL_PLAY_1"], [MUSIC % "play_2", "JB_WL_PLAY_2"],
+			[MUSIC % "play_3", "JB_WL_PLAY_3"], [MUSIC % "boss", "JB_WL_BOSS"], [MUSIC % "over", "JB_WL_OVER"]]}   # the jukebox (D-874)
 
 
 func start(_players: int) -> void:
