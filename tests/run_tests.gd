@@ -160,7 +160,7 @@ func test_touch_pad() -> void:
 	var at := Vector2(200, 400)
 	touch.call(0, at, true)
 	check(ci.touch_stick == Vector2.ZERO, "touch pad: the stick starts under the finger, centred")
-	drag.call(0, at + Vector2(r * 0.5, 0))
+	drag.call(0, at + Vector2(r * 0.35, 0))   # D-880: full is 0.8 of the rim
 	check(ci.touch_stick.x > 0.3 and ci.touch_stick.x < 0.6 and absf(ci.touch_stick.y) < 0.01, "touch pad: half a throw is part of the axis")
 	check(got.get(&"flip_r", false) == false, "touch pad: under half way no RIGHT")
 	drag.call(0, at + Vector2(r * 3.0, -r * 0.2))
@@ -261,8 +261,7 @@ func test_breakout_powerups(Sim) -> void:
 	up.step(dt, false, false, false, 0)
 	up.step(dt, false, false, false, 0)
 	check(up.ball_vel.y < 0.0, "ball rising from below passes through the ship")
-	# D-459: the ship slides into the side walls far enough that its centre
-	# (where the blasters fire from) is over the outermost brick columns.
+	# D-882 (was D-459): the ship's edge goes into each side wall by 10 % of its width.
 	var reach = Sim.new()
 	reach.setup(3)
 	reach.step(dt, false, false, true, 0)
@@ -271,9 +270,10 @@ func test_breakout_powerups(Sim) -> void:
 	var right_x: float = reach.paddle_x
 	for i in 600:
 		reach.step(dt, true, false, false, 0)
-	var col_c: float = reach.field.size.x * 0.5 - reach.field.size.x / reach.cols * 0.5
-	check(right_x >= col_c - 0.001 and reach.paddle_x <= -col_c + 0.001 and right_x <= reach.field.size.x * 0.5,
-		"the ship reaches the outermost brick columns at both walls (D-459)")
+	var half_w: float = reach.catch_half_w()
+	var into_wall: float = right_x + half_w - reach.field.size.x * 0.5
+	check(absf(into_wall - half_w * 0.2) < 0.001 and absf(reach.paddle_x + right_x) < 0.001,
+		"the ship goes into each side wall by 10 % of its width (D-882)")
 	# Capsule falls onto the ship and is collected.
 	var c = mk.call()
 	c.spawn_powerup("T", Vector2(c.paddle_x, Sim.PADDLE_Y - 2.0))
@@ -4090,7 +4090,7 @@ func test_shmup_sim() -> void:
 	for i in 20:
 		lj.step(dt, false, true)
 		top_vx = maxf(top_vx, lj.player_vx)
-	check(top_vx > Sim.PLAYER_MAX_SPEED * 1.2, "and it flies a quarter faster across (%.1f)" % top_vx)
+	check(top_vx > Sim.PLAYER_MAX_SPEED * Sim.DIGITAL_SPEED * 1.2, "and it flies a quarter faster across (%.1f)" % top_vx)
 	# D-771: every boss goes through all of its attacks, and each one fires.
 	for bs in Sim.BOSSES.size():
 		var bt = Sim.new()

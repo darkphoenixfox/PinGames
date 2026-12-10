@@ -526,9 +526,15 @@ func want_play_left(on: bool) -> void:
 		_place_single(Vector2(get_window().size))
 
 
+## D-880: on the touch pad the play area stays centred (the stick and A / B
+## need the room beside it), so the play-left layout is for pads and keys only.
+func _play_left_on() -> bool:
+	return play_left and not _single_touch_on
+
+
 ## Where the play area's middle is, as a share of the window's width (0.5: centred).
 func play_center() -> float:
-	if not (play_left and side_panels and current_layout == "single") or play_half_w <= 0.0:
+	if not (_play_left_on() and side_panels and current_layout == "single") or play_half_w <= 0.0:
 		return 0.5
 	# D-836: as far towards the middle as leaves the panels on the right their
 	# full height (centred on a wide screen; at the left on a narrow one).
@@ -877,14 +883,21 @@ func _place_single(win: Vector2) -> void:
 			# D-267: the space beside the play area as the game reports it,
 			# less a gap; each panel and its frame fit inside it.
 			var half := win.x * play_half_w if play_half_w > 0.0 else win.y * 9.0 / 32.0
-			var gap := win.x * 0.025
+			var tight := _single_touch_on and not _play_left_on()   # D-881
+			var gap := 0.0 if tight else win.x * 0.025
 			var th := maxf(8.0, win.y * 0.026)   # D-276: thicker, for the bezel
-			if play_left:
+			if tight:
+				th = 0.0
+			if _play_left_on():
 				th = maxf(4.0, win.y * 0.013)   # D-806: half as thick
 			var side_w := maxf(win.x * 0.5 - half - gap, 1.0)
 			var room := maxf(side_w - th * 2.0 - win.x * 0.02, 1.0)
+			if tight:   # D-881: no border and no empty space: the whole width beside the play area
+				room = maxf(side_w, 1.0)
 			var mid_y := win.y * 0.4
 			var lw := minf(win.x * 0.26, room)
+			if tight:
+				lw = minf(room, win.y * 0.5 * ratio)
 			var dsz := Vector2(lw, lw / ratio)
 			d.position = Vector2(side_w * 0.5 - dsz.x * 0.5, mid_y - dsz.y * 0.5)
 			d.size = dsz
@@ -899,9 +912,11 @@ func _place_single(win: Vector2) -> void:
 				_dmd_solid(d, DMD_OVER_SOLID)
 				_over_half = half
 			var bw := minf(win.x * 0.27, room)   # 10 % bigger than D-265
+			if tight:
+				bw = minf(room, win.y * 0.55 * 16.0 / 9.0)
 			var bsz := Vector2(bw, bw * 9.0 / 16.0)
 			var bpos := Vector2(win.x - side_w * 0.5 - bsz.x * 0.5, mid_y - bsz.y * 0.5)
-			if play_left and not dmd_over_play:
+			if _play_left_on() and not dmd_over_play:
 				# D-806: everything right of the play area, the BACKGLASS over the
 				# DMD, as wide as they can be (the same width), in the middle of it.
 				var x0 := win.x * (play_center() + play_half_w) + gap
@@ -924,7 +939,7 @@ func _place_single(win: Vector2) -> void:
 				if _single_bgv.visible:
 					var framed := Rect2(bpos, bsz).grow(th)
 					right_panel = Rect2(framed.position / win, framed.size / win)
-			if panel_frame != null:
+			if panel_frame != null and not tight:
 				for pair in ([] if dmd_over_play else [[_frame_d, Rect2(d.position, dsz)], [_frame_b, Rect2(bpos, bsz)]]):
 					var fr: TextureRect = pair[0]
 					var r: Rect2 = pair[1]

@@ -24,7 +24,7 @@ const HALF_H := 8.0
 const PLAYER_Y := 4.8              # D-557: 80 % of the way down the screen (5.6 at first, then 4.0 in D-551)
 const PLAYER_REACH := 6.25         # how far from the centre the jet flies
 const FIRE_LOW := PLAYER_Y - 3.4   # nothing fires from below this line
-const PLAYER_MAX_SPEED := 9.5      # u/s: crosses its reach in under a second
+const PLAYER_MAX_SPEED := 8.075    # u/s: D-882 15 % slower than 9.5
 const PLAYER_ACCEL := 70.0
 const PLAYER_STOP := 90.0
 const PLAYER_HIT := Vector2(0.17, 0.22)    # the hit box: far smaller than the jet (half sizes)
@@ -483,6 +483,8 @@ class Pilot:
 	var player_y: float = PLAYER_Y
 	var player_vy: float = 0.0
 	var axis: float = 0.0                # analog steer (-1..1), added to the buttons
+	var axis_digital := false            # D-883: the axis comes from the touch pad's digital stick
+	var lift_digital := false            # D-883: up and down come from a D-pad or the touch stick
 	var alive: bool = true
 	var respawn_t: float = 0.0
 	var safe_t: float = 0.0              # invulnerable while > 0
@@ -582,7 +584,8 @@ var player_vx: float:
 ## D-701: up and down too, when the game was started with UP held on the pad.
 const LIFT_TOP := -HALF_H + 1.0      # D-768: as far up the screen as the jet goes: the top edge (D-701: about its middle, PLAYER_Y - 4.5)
 const LIFT_LOW := PLAYER_Y + 1.3   # ... and down: clear of the HUD
-const LIFT_SPEED := 7.5
+const LIFT_SPEED := 6.375   # D-882: 15 % slower than 7.5
+const DIGITAL_SPEED := 0.9   # D-883: the jet's speed from buttons, a D-pad or the touch stick (an analog stick keeps all of it)
 const TAKEOFF_PART := 3.0            # D-790 (D-788: 1.4): how far each of two jets moves aside through the take-off loop
 const TANDEM := 1.3                # D-777: how far astern of the first jet the second stands, takes off and lands
 const LIFT_HOME := 5.0             # u/s back to its line, when it is not the player's to fly
@@ -600,6 +603,12 @@ var player_vy: float:
 var axis: float:
 	get: return cur.axis
 	set(v): cur.axis = v
+var axis_digital: bool:
+	get: return cur.axis_digital
+	set(v): cur.axis_digital = v
+var lift_digital: bool:
+	get: return cur.lift_digital
+	set(v): cur.lift_digital = v
 var alive: bool:
 	get: return cur.alive
 	set(v): cur.alive = v
@@ -1321,7 +1330,7 @@ func _set_state(s: State) -> void:
 ## back to its line.
 func _move_lift(dt: float) -> void:
 	if vertical and alive and state == State.PLAY and bomb_t <= 0.0:
-		var want := clampf(lift, -1.0, 1.0) * LIFT_SPEED * float(JETS[jet].speed)
+		var want := clampf(lift, -1.0, 1.0) * LIFT_SPEED * float(JETS[jet].speed) * (DIGITAL_SPEED if lift_digital else 1.0)
 		player_vy = move_toward(player_vy, want, (PLAYER_ACCEL if absf(want) > 0.01 else PLAYER_STOP) * dt)
 		player_y = clampf(player_y + player_vy * dt, LIFT_TOP, LIFT_LOW)
 		if player_y == LIFT_TOP or player_y == LIFT_LOW:
@@ -1350,8 +1359,9 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 	if not alive:
 		dir = 0.0
 	cur.steer = dir
+	var k := DIGITAL_SPEED if (axis_digital or ((left or right) and absf(axis) < 0.01)) else 1.0   # D-883
 	if absf(dir) > 0.01:
-		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED * float(JETS[jet].speed), PLAYER_ACCEL * float(JETS[jet].speed) * dt)
+		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED * k * float(JETS[jet].speed), PLAYER_ACCEL * float(JETS[jet].speed) * dt)
 	else:
 		player_vx = move_toward(player_vx, 0.0, PLAYER_STOP * dt)
 	player_x += player_vx * dt

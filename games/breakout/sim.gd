@@ -948,7 +948,9 @@ func _move_paddle(dt: float, left: bool, right: bool, dash: int) -> void:
 	paddle_x += paddle_vx * dt
 	# D-459: the ship may slide into the side walls far enough that its
 	# centre (where the blasters fire from) lines up with the outer columns.
-	var limit := maxf(field.size.x * 0.5 - catch_half_w(), field.size.x * 0.5 - field.size.x / cols * 0.5)
+	# D-882: now only 10 % of the ship's whole width goes into them (its
+	# edge may pass the wall by 0.2 of its half width).
+	var limit := field.size.x * 0.5 - catch_half_w() * 0.8
 	if absf(paddle_x) > limit:
 		paddle_x = clampf(paddle_x, -limit, limit)
 		paddle_vx = 0.0
