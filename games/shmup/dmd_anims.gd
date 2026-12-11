@@ -329,6 +329,17 @@ func pickup(p, t: float, kind: String, text: String, col: Color) -> void:
 					for n in 5:
 						var bx := jx + 32.0 + fposmod(k * 150.0 + n * 19.0, 92.0)
 						p.block(bx, jy + 4.0 + dy * (bx - jx - 30.0) / 60.0, 4, 1, WHITE if n % 2 else RED)   # D-718: the jet's fire is red (D-693)
+			"D":   # D-884: the blue gun: one thick line
+				for n in 5:
+					var bx := jx + 32.0 + fposmod(k * 150.0 + n * 19.0, 92.0)
+					p.block(bx, jy + 3.0, 5, 3, col if n % 2 else WHITE)
+			"G":   # D-884: the green gun: shots that curve in towards a target
+				for i in 3:
+					var side := float(i - 1)
+					for n in 4:
+						var bx := jx + 32.0 + fposmod(k * 150.0 + n * 23.0, 92.0)
+						var curve := (bx - jx - 30.0) / 60.0
+						p.block(bx, jy + 4.0 + side * 6.0 * (1.0 - clampf(curve, 0.0, 1.0)), 3, 1, col if n % 2 else WHITE)
 			"S":   # the shield closes round it
 				var a1 := minf(k / 0.4, 1.0) * TAU
 				for i in 44:
