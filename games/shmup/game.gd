@@ -2718,8 +2718,11 @@ func _update_reticles() -> void:
 		var half: Vector2 = e.half
 		var sz := maxf(half.x, half.y) * 2.0 + 0.5
 		(r.mesh as PlaneMesh).size = Vector2(sz, sz)
-		var at: Vector3 = (_enemy_nodes[e.id].root as Node3D).position
-		r.position = Vector3(at.x, 0.4, at.z)
+		# At the enemy's own height, so the camera's perspective can't shift it off the hull.
+		var ry := float(_enemy_nodes[e.id].y) + 0.05
+		sz *= (CAM_HEIGHT - ry) / CAM_HEIGHT
+		(r.mesh as PlaneMesh).size = Vector2(sz, sz)
+		r.position = _to_world(e.pos, ry)
 		r.rotation.y = Time.get_ticks_msec() / 1000.0 * 2.5
 	for id in _reticles.keys():
 		if not live.has(id):
