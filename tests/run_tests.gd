@@ -36,6 +36,7 @@ func _initialize() -> void:
 	test_racer_police_backup()
 	test_racer_roadblock()
 	test_shmup_sim()
+	test_shmup_guns()
 	test_shmup_d789()
 	test_shmup_beam_turns()
 	test_shmup_shared_view()
@@ -3576,6 +3577,122 @@ func test_racer_sim() -> void:
 
 
 ## Redline Zero (D-545): the pure simulation, played by its own autopilot.
+## D-884: the three main guns are pick-ups.
+func test_shmup_guns() -> void:
+	const Sim = preload("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var g = Sim.new()
+	g.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		g.step(dt, false, false)
+	g._wave_i = 9999
+	g._flank_t = 9999.0
+	g.enemies.clear()
+	check(g.gun == "P" and g.weapon == 1, "the eagle starts with the red gun")
+	var lance = Sim.new()
+	lance.jet = "lance"
+	check(lance.gun == "D", "the lance starts with the blue gun")
+	g.give("P")
+	g.give("P")
+	g.give("P")
+	check(g.gun == "P" and g.weapon == 4, "red pick-ups raise the red gun")
+	g.give("G")
+	check(g.gun == "G" and g.weapon == 1 and g.levels.P == 4, "another gun: Smart at level 1, and Vulkan keeps its 4")
+	g.give("G")
+	check(g.gun == "G" and g.weapon == 2, "the same gun again raises it")
+	g.give("P")
+	check(g.gun == "P" and g.weapon == 5 and g.levels.G == 2, "back to Vulkan: 5, and Smart keeps its 2")
+	g.give("D")
+	g.give("D")
+	check(g.gun == "D" and g.weapon == 2 and g.levels.P == 5 and g.levels.G == 2, "each gun has its own level")
+	var dying = Sim.new()
+	dying.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		dying.step(dt, false, false)
+	for k in ["P", "P", "P", "G", "G", "D"]:
+		dying.give(k)
+	var lv_before: Dictionary = dying.levels.duplicate()
+	dying.safe_t = 0.0
+	dying._player_hit(99.0)
+	check(not dying.alive and dying.levels.P == int(lv_before.P) - 1 and dying.levels.G == int(lv_before.G) - 1 and dying.levels.D == 1,
+		"a lost jet takes a level off every gun (%s, then %s)" % [str(lv_before), str(dying.levels)])
+	var lance2 = Sim.new()
+	lance2.jet = "lance"
+	check(lance2.levels.D == 1 and lance2.levels.P == 0, "the lance holds the Laser at 1 and nothing else")
+	var low = Sim.new()
+	low.setup(3)
+	low.give("G")
+	check(low.gun == "G" and low.weapon == 1 and low.levels.P == 1, "a first Smart is level 1")
+	# The green gun: weak shots that turn towards an enemy.
+	g.give("G")
+	g.give("G")
+	g.give("G")
+	check(g.gun == "G", "green")
+	g.enemies.clear()
+	g.shots.clear()
+	g._fire_t = 0.0
+	g._spawn("fighter", Vector2(g.player_x + 3.0, g.player_y - 8.0), "cork", {"speed": 0.0, "hp": 999})
+	g.step(dt, false, false)
+	check(g.shots.size() >= 3 and g.shots.all(func(s): return s.has("home") and is_equal_approx(float(s.dmg), Sim.GREEN_DMG)), "green shots are weak (half a point) and home")
+	check(is_equal_approx(g._fire_t, Sim.FIRE_INTERVAL * Sim.GREEN_GAP - dt), "and come half as often")
+	var vx0 := 0.0
+	for s in g.shots:
+		vx0 += float(s.vel.x)
+	for i in 3:
+		g.step(dt, false, false)
+		g.enemies[0].pos = Vector2(g.player_x + 3.0, g.player_y - 8.0)
+	var vx_far := 0.0
+	for s in g.shots:
+		vx_far += float(s.vel.x)
+	check(absf(vx_far - vx0) < 0.001, "an enemy far off does not draw them (radius %.1f)" % (g.view_half * 2.0 * Sim.HOME_RADIUS))
+	# D-886: near one, they turn towards it.
+	g.shots.clear()
+	g._fire_t = 0.0
+	g.enemies[0].pos = Vector2(g.player_x + 1.2, g.player_y - 2.2)
+	g.step(dt, false, false)
+	vx0 = 0.0
+	for s in g.shots:
+		vx0 += float(s.vel.x)
+	for i in 3:
+		g.enemies[0].pos = Vector2(g.player_x + 1.2, g.player_y - 2.2)
+		g.step(dt, false, false)
+	var vx1 := 0.0
+	for s in g.shots:
+		vx1 += float(s.vel.x)
+	check(vx1 > vx0 + 0.5, "near an enemy they turn towards it (%.1f then %.1f across)" % [vx0, vx1])
+	# Two half points make one.
+	var hp0: int = int(g.enemies[0].hp)
+	g.shots.clear()
+	g.shots.append({"id": 99001, "pos": g.enemies[0].pos, "vel": Vector2(0, -1), "dmg": 0.5, "by": 0})
+	g.shots.append({"id": 99002, "pos": g.enemies[0].pos, "vel": Vector2(0, -1), "dmg": 0.5, "by": 0})
+	g._move_shots(dt)
+	check(int(g.enemies[0].hp) == hp0 - 1, "two half hits do one point (%d, %d)" % [hp0, int(g.enemies[0].hp)])
+	check(Sim.DROP_CYCLE.has("D") and Sim.DROP_CYCLE.has("G") and Sim.DROP_CYCLE.has("S"), "the guns and the shield all drop")
+	# D-885: a gun capsule turns through the three guns while it is out.
+	var cyc = Sim.new()
+	cyc.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		cyc.step(dt, false, false)
+	cyc._wave_i = 9999
+	cyc._flank_t = 9999.0
+	cyc.spawn_pickup("P", Vector2(cyc.player_x + 3.0, -3.0))
+	cyc.pickups[0].vel = Vector2.ZERO   # (it hangs where it is, out of the jet's reach)
+	var seen := {}
+	var first := str(cyc.pickups[0].kind)
+	for i in int((Sim.GUN_CYCLE - 0.3) / dt):
+		cyc.step(dt, false, false)
+	var before := str(cyc.pickups[0].kind)
+	for i in int(0.6 / dt):
+		cyc.step(dt, false, false)
+	check(first == "P" and before == "P" and str(cyc.pickups[0].kind) == "D", "an uncollected gun capsule changes gun every %.0f s" % Sim.GUN_CYCLE)
+	for i in int(2.0 * Sim.GUN_CYCLE / dt):
+		if cyc.pickups.is_empty():
+			break
+		seen[str(cyc.pickups[0].kind)] = true
+		cyc.step(dt, false, false)
+	check(seen.size() == 3, "and goes through all three (%s)" % str(seen.keys()))
+
+
 func test_shmup_sim() -> void:
 	var Sim = load("res://games/shmup/sim.gd")
 	var dt := 1.0 / 60.0
@@ -3934,9 +4051,9 @@ func test_shmup_sim() -> void:
 	hd.setup(3)
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
 		hd.step(dt, false, false)
-	hd._drop_i = 2   # the cycle's first S
+	hd._drop_i = 1   # the cycle's first S
 	check(hd._next_drop() == "P", "a full shield: the S capsule is a P")
-	hd._drop_i = 2
+	hd._drop_i = 1
 	hd.shield = 1.5
 	hd.shield_cap = 2
 	check(hd._next_drop() == "S", "a worn shield still gets its S")

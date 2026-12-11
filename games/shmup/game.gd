@@ -106,10 +106,11 @@ const BUILDINGS := ["bunker", "hangar", "cabin", "ruin_a", "ruin_b", "ruin_c",
 const CAM_NEAR := 2.0
 const FIELD_PX := 9.0 / 16.0  # the field's width as a share of the TABLE's height
 
-const PU_COLOURS := {"P": Color(1.0, 0.25, 0.2), "S": Color(0.25, 0.6, 1.0), "K": Color(0.7, 0.35, 1.0),
+const PU_COLOURS := {"P": Color(1.0, 0.25, 0.2), "S": Color(0.55, 0.9, 1.0), "K": Color(0.7, 0.35, 1.0),
+	"D": Color(0.2, 0.5, 1.0), "G": Color(0.25, 0.95, 0.3),   # D-884: the blue and green guns; S, the shield, is light blue
 	"B": Color(0.95, 0.1, 0.25), "H": Color(1.0, 0.5, 0.1), "L": Color(0.8, 0.95, 1.0)}   # D-627: H is orange, like its canister
-const VOICES := {"P": "ss_voice_power_up", "S": "ss_voice_shields_up", "H": "ss_voice_missiles", "B": "ss_voice_plasma_bomb", "K": "ss_voice_drones"}   # D-637, D-638: the director's voice, by pick-up
-const PU_NAMES := {"P": "SS_PU_P", "S": "SS_PU_S", "K": "SS_PU_K", "B": "SS_PU_B", "H": "SS_PU_H", "L": "SS_PU_L"}
+const VOICES := {"P": "ss_voice_power_up", "D": "ss_voice_power_up", "G": "ss_voice_power_up", "S": "ss_voice_shields_up", "H": "ss_voice_missiles", "B": "ss_voice_plasma_bomb", "K": "ss_voice_drones"}   # D-637, D-638: the director's voice, by pick-up
+const PU_NAMES := {"P": "SS_PU_P", "D": "SS_PU_D", "G": "SS_PU_G", "S": "SS_PU_S", "K": "SS_PU_K", "B": "SS_PU_B", "H": "SS_PU_H", "L": "SS_PU_L"}
 const SCENERY_NAMES := {"ocean": "SS_SCENERY_OCEAN", "desert": "SS_SCENERY_DESERT", "jungle": "SS_SCENERY_JUNGLE",
 	"forest": "SS_SCENERY_FOREST", "city": "SS_SCENERY_CITY", "snow": "SS_SCENERY_SNOW", "metro": "SS_SCENERY_METRO"}   # D-652
 const BOSS_NAMES := {"battleship": "SS_BOSS_BATTLESHIP", "fortress": "SS_BOSS_FORTRESS", "desert_tank": "SS_BOSS_DESERT_TANK", "mecha_tank": "SS_BOSS_MECHA_TANK", "hovertank": "SS_BOSS_HOVERTANK", "flying_wing": "SS_BOSS_WING", "heli_boss": "SS_BOSS_HELI", "citadel": "SS_BOSS_CITADEL"}
@@ -239,6 +240,7 @@ var _pickup_nodes := {}
 var _flash_mat: StandardMaterial3D
 var _mm_shots: MultiMesh
 var _mm_lance: MultiMesh
+var _mm_home: MultiMesh   # D-884: the green gun's shots
 var _impact_spark_at := 0
 var _mm_balls: MultiMesh
 var _mm_back: MultiMesh
@@ -1050,7 +1052,7 @@ func _on_debug_action(action: StringName) -> void:
 		&"powerup":
 			sim.spawn_pickup(sim._next_drop(), Vector2(sim.player_x, -2.0))
 		&"all_powerups":   # D-669: one of each, in a row above the jet
-			var kinds := ["P", "S", "K", "B", "H", "L"]
+			var kinds := ["P", "D", "G", "S", "K", "B", "H", "L"]
 			for i in kinds.size():
 				sim.spawn_pickup(kinds[i], Vector2(_view_x + (i - (kinds.size() - 1) * 0.5) * 1.2, -2.0))
 		&"clear_level", &"skip_stage":
@@ -1151,6 +1153,9 @@ func _handle_events() -> void:
 				_spawn_pickup_node(e[1], e[2])
 			"pickup_gone":
 				_free_pickup_node(e[1])
+			"pickup_kind":   # D-885: a gun capsule turned into the next gun
+				_free_pickup_node(e[1])
+				_spawn_pickup_node(e[1], e[2])
 			"pickup":
 				_free_pickup_node(e[1])
 				_on_pickup(e[2], e[3], e[4])
@@ -1494,7 +1499,7 @@ func _on_pickup(kind: String, pos: Vector2, gain: int) -> void:
 	var text: String = tr(PU_NAMES.get(kind, "SS_PU_P"))
 	if gain > 0:
 		text = ScoreTable.format_score(gain)
-	elif kind == "P" and sim.weapon >= Sim.MAX_WEAPON:
+	elif kind in Sim.GUNS and sim.weapon >= Sim.MAX_WEAPON and gain > 0:
 		text = tr("SS_MAX_POWER")
 	_popup(text, pos, col)
 	_scene("pickup", [kind if kind != "L" else "1", text, col])
@@ -1566,7 +1571,7 @@ func warmup_nodes() -> Array[Node]:
 		out.append(rec.root)
 		n += 1
 	# Every pick-up.
-	for kind in ["M", "P", "S", "L", "H", "B", "K"]:
+	for kind in ["M", "P", "D", "G", "S", "L", "H", "B", "K"]:
 		var id := -2000 - n
 		_spawn_pickup_node(id, kind)
 		var pu: Node3D = _pickup_nodes[id]
@@ -1812,6 +1817,7 @@ func _build_world() -> void:
 	_build_player()
 	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
 	_mm_lance = _multimesh(Vector2(0.16, 1.1), LANCE_BLUE, 0.0, 2, 1)   # D-769: the lance's: blue, long
+	_mm_home = _flame_multimesh(0.39)   # D-884, D-885: round spinning flames
 	_mm_shots2 = _multimesh(Vector2(0.16, 0.8), P2_SHOT, 0.0, 2, 1)     # D-777: the second player's: green
 	_mm_lance2 = _multimesh(Vector2(0.16, 1.1), P2_SHOT, 0.0, 2, 1)
 	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
@@ -1881,6 +1887,28 @@ func _multimesh(size: Vector2, tint: Color, pulse: float, priority: int, shape: 
 	return mm
 
 
+## D-885: the Smart gun's shots: the director's green flame, round and spinning.
+func _flame_multimesh(diameter: float) -> MultiMesh:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(diameter, diameter)
+	var mat := ShaderMaterial.new()
+	mat.shader = FLAME_SHADER
+	mat.set_shader_parameter("flame", load("res://assets/textures/shmup/smart_flame.png"))
+	mat.render_priority = 2
+	pm.material = mat
+	mm.mesh = pm
+	mm.instance_count = 200
+	mm.visible_instance_count = 0
+	var mmi := MultiMeshInstance3D.new()
+	mmi.multimesh = mm
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.custom_aabb = AABB(Vector3(-40, -10, -40), Vector3(80, 20, 80))
+	_root.add_child(mmi)
+	return mm
+
+
 func _build_player() -> void:
 	_player = Node3D.new()
 	_root.add_child(_player)
@@ -1924,6 +1952,9 @@ const JET_INFO := {"eagle": "SS_JET_EAGLE_INFO", "lance": "SS_JET_LANCE_INFO"}
 ## What the hangar shows of each: speed, armour, firepower, spread (of 5).
 const JET_STATS := {"eagle": [3, 4, 3, 5], "lance": [5, 2, 5, 1]}
 const LANCE_BLUE := Color(0.25, 0.75, 1.0)   # its shots
+const RETICLE_SHADER := preload("res://games/shmup/shaders/reticle.gdshader")   # D-887
+var _reticles := {}   # enemy id -> its lock-on reticle
+const FLAME_SHADER := preload("res://games/shmup/shaders/flame_shot.gdshader")   # D-885
 var _jet_kind := "eagle"
 
 
@@ -2666,7 +2697,41 @@ func _free_enemy_node(id: int) -> void:
 		_enemy_nodes.erase(id)
 
 
+## D-887: a reticle round each enemy a Smart shot is chasing.
+func _update_reticles() -> void:
+	var live := {}
+	for e in sim.enemies:
+		if not sim.chased.has(e.id) or not _enemy_nodes.has(e.id):
+			continue
+		live[e.id] = true
+		var r: MeshInstance3D = _reticles.get(e.id)
+		if r == null:
+			r = MeshInstance3D.new()
+			r.mesh = PlaneMesh.new()
+			var mat := ShaderMaterial.new()
+			mat.shader = RETICLE_SHADER
+			mat.render_priority = 4
+			r.material_override = mat
+			r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_root.add_child(r)
+			_reticles[e.id] = r
+		var half: Vector2 = e.half
+		var sz := maxf(half.x, half.y) * 2.0 + 0.5
+		(r.mesh as PlaneMesh).size = Vector2(sz, sz)
+		# At the enemy's own height, so the camera's perspective can't shift it off the hull.
+		var ry := float(_enemy_nodes[e.id].y) + 0.05
+		sz *= (CAM_HEIGHT - ry) / CAM_HEIGHT
+		(r.mesh as PlaneMesh).size = Vector2(sz, sz)
+		r.position = _to_world(e.pos, ry)
+		r.rotation.y = Time.get_ticks_msec() / 1000.0 * 2.5
+	for id in _reticles.keys():
+		if not live.has(id):
+			(_reticles[id] as Node3D).queue_free()
+			_reticles.erase(id)
+
+
 func _animate_enemies(delta: float) -> void:
+	_update_reticles()
 	for e in sim.enemies:
 		if not _enemy_nodes.has(e.id):
 			continue
@@ -2803,6 +2868,7 @@ func _lay_track(rec: Dictionary, at: Vector3, width: float) -> void:
 
 
 const CAPSULE_SKINS := {"H": "res://assets/textures/shmup/capsule_h.png", "K": "res://assets/textures/shmup/capsule_k.png",
+	"S": "res://assets/textures/shmup/capsule_s.png",   # D-884: the shield, a light blue one
 	"B": "res://assets/textures/shmup/capsule_b.png"}   # D-715 (scripts/tools/make_capsule_hues.py)
 var _capsule_mats := {}
 
@@ -2812,12 +2878,24 @@ func _spawn_pickup_node(id: int, kind: String) -> void:
 	if kind == "M":
 		n = _model("medal")
 		n.scale = Vector3.ONE * 0.98   # D-625: a quarter smaller (was 1.3)
-	elif kind == "P" or kind == "S":   # D-622: the director's spheres, their letter on them
-		n = _model("powerup" if kind == "P" else "shieldup")
+	elif kind in Sim.GUNS:   # D-622: the director's spheres, their letter on them; D-884: red, blue, green
+		n = _model("shieldup" if kind == "D" else "powerup")
 		n.scale = Vector3.ONE * PICKUP_SIZE * 0.9   # D-626: P and S a tenth smaller again
 		# D-647: the letter is on the sphere's far shoulder, turned away from
 		# the eye: the sphere leans back so the letter faces up.
 		n.rotation.x = PICKUP_LEAN
+		if kind == "G":   # D-884: the red sphere's texture, its hue turned (scripts/tools/make_sphere_hues.py)
+			if not _capsule_mats.has(kind):
+				var gskin: BaseMaterial3D = null
+				for c in n.find_children("*", "MeshInstance3D", true, false):
+					gskin = (c as MeshInstance3D).get_active_material(0) as BaseMaterial3D
+				if gskin != null:
+					gskin = gskin.duplicate()
+					gskin.albedo_texture = load("res://assets/textures/shmup/sphere_g.png")
+				_capsule_mats[kind] = gskin
+			if _capsule_mats[kind] != null:
+				for c in n.find_children("*", "MeshInstance3D", true, false):
+					(c as MeshInstance3D).set_surface_override_material(0, _capsule_mats[kind])
 		_flat_lit(n)
 	elif kind == "L":   # D-629: the director's toy jet: a 1UP
 		n = _model("toy_jet")
@@ -2955,7 +3033,7 @@ func _animate_pickups(_delta: float) -> void:
 				n.rotation.z = t * 1.1
 			n.scale = Vector3.ONE * (PICKUP_SIZE + 0.09 * sin(t * 7.0))
 		else:
-			var s := (PICKUP_SIZE + 0.09 * sin(t * 7.0)) * (0.9 if p.kind in ["P", "S"] else 1.0)   # a slow throb, so it is seen
+			var s := (PICKUP_SIZE + 0.09 * sin(t * 7.0)) * (0.9 if p.kind in Sim.GUNS else 1.0)   # a slow throb, so it is seen
 			n.scale = Vector3.ONE * s
 
 
@@ -4568,6 +4646,7 @@ func _animate_bullets() -> void:
 	var back := 0
 	var back_shells := 0
 	var lances := 0
+	var homes := 0
 	var n2 := 0
 	var lances2 := 0
 	for s in sim.shots:
@@ -4591,6 +4670,10 @@ func _animate_bullets() -> void:
 			elif n2 < _mm_shots2.instance_count:
 				_mm_shots2.set_instance_transform(n2, tf)
 				n2 += 1
+		elif s.has("home"):   # D-884
+			if homes < _mm_home.instance_count:
+				_mm_home.set_instance_transform(homes, tf)
+				homes += 1
 		elif s.has("lance"):   # D-769: wider the harder it hits
 			if lances < _mm_lance.instance_count:
 				tf.basis = tf.basis.scaled(Vector3(0.7 + 0.3 * float(s.dmg), 1.0, 1.0))
@@ -4601,6 +4684,7 @@ func _animate_bullets() -> void:
 			n += 1
 	_mm_shots.visible_instance_count = n
 	_mm_lance.visible_instance_count = lances
+	_mm_home.visible_instance_count = homes
 	_mm_shots2.visible_instance_count = n2
 	_mm_lance2.visible_instance_count = lances2
 	_mm_back.visible_instance_count = back
@@ -4761,7 +4845,24 @@ class Hud extends Control:
 	var _cell_low: Texture2D
 	var _cell_empty: Texture2D
 	var _gun_on: Texture2D
+	var _gun_tex := {}   # D-884: the steps' flames in each gun's colour
 	var _gun_off: Texture2D
+
+
+	## D-884: the picture with its hue turned to `hue` (orange flames to blue or green).
+	func _hued(tex: Texture2D, hue: float) -> Texture2D:
+		var img := tex.get_image()
+		if img == null:
+			return tex
+		if img.is_compressed():
+			img.decompress()
+		for y in img.get_height():
+			for x in img.get_width():
+				var c := img.get_pixel(x, y)
+				if c.s > 0.05:
+					c.h = fposmod(c.h + hue - 0.07, 1.0)
+					img.set_pixel(x, y, c)
+		return ImageTexture.create_from_image(img)
 	var _bomb_on: Texture2D
 	var _bomb_off: Texture2D
 	var _font: Font
@@ -4806,6 +4907,7 @@ class Hud extends Control:
 		_cell_low = load(dir + "cell_low.png")
 		_cell_empty = load(dir + "cell_empty.png")
 		_gun_on = load(dir + "gun_on.png")
+		_gun_tex = {"P": _gun_on, "D": _hued(_gun_on, 0.6), "G": _hued(_gun_on, 0.33)}
 		_gun_off = load(dir + "gun_off.png")
 		_bomb_on = load(dir + "bomb_on.png")
 		_bomb_off = load(dir + "bomb_off.png")
@@ -4981,7 +5083,7 @@ class Hud extends Control:
 			if wl < int(d.weapon):
 				if wl == Sim.MAX_WEAPON - 1:   # D-594: the top level's time, running down
 					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
-				ci.draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
+				ci.draw_texture_rect(_gun_tex.get(d.get("gun", "P"), _gun_on), Rect2(x, 100.0 - tall, 17.0, tall), false, lit)
 		# The rolls: the hurricane for each in hand, a dark dot for each that is not.
 		for ri in int(d.roll_max):
 			var c := Vector2(308.0 + ri * 42.0, 80.0)
@@ -5019,7 +5121,7 @@ class Hud extends Control:
 			if wl < int(d.weapon):
 				if wl == Sim.MAX_WEAPON - 1:
 					tall *= clampf(float(d.weapon_t) / Sim.TOP_WEAPON_TIME, 0.1, 1.0)
-				draw_texture_rect(_gun_on, Rect2(x, 100.0 - tall, 12.0, tall), false, lit)
+				draw_texture_rect(_gun_tex.get(d.get("gun", "P"), _gun_on), Rect2(x, 100.0 - tall, 12.0, tall), false, lit)
 		var rc := Vector2(218.0, 80.0)
 		if int(d.rolls) > 0:
 			draw_texture_rect(_roll_icon, Rect2(rc - Vector2(17, 17), Vector2(34, 34)), false, lit)
@@ -5163,7 +5265,7 @@ func _refresh_status(delta: float) -> void:
 	_hud.pl.clear()
 	for q in sim.pilots:   # D-778: one panel a player, for one player too
 		_hud.pl.append({"shield": q.shield, "cap": q.shield_cap, "bombs": q.bombs, "rolls": q.rolls if q.alive else 0,
-			"roll_max": sim.roll_max(), "weapon": q.weapon, "weapon_t": q.weapon_t, "out": q.out,
+			"roll_max": sim.roll_max(), "weapon": q.weapon, "gun": q.gun, "weapon_t": q.weapon_t, "out": q.out,
 			"spare": maxi(0, q.lives - 1) if q.alive else q.lives, "col": P_COLOURS[q.index]})
 	_hud.spare = maxi(0, sim.lives - 1) if sim.alive else sim.lives
 	_hud.bosses.clear()   # D-857: a bar for each boss of the fight, left first (an empty one once it is down)
@@ -5240,7 +5342,7 @@ func _dmd_draw(p: Variant) -> void:
 		var c: Color = Dmd.ORANGE if i < sim.bombs else Color(0.12, 0.12, 0.14)
 		p.disc(40.0 + i * 6.0, y + 4.0, 2.0, c)
 	for i in Sim.MAX_WEAPON:
-		var c: Color = Dmd.RED if i < sim.weapon else Color(0.12, 0.12, 0.14)
+		var c: Color = {"P": Dmd.RED, "D": Dmd.CYAN, "G": Dmd.GREEN}.get(sim.gun, Dmd.RED) if i < sim.weapon else Color(0.12, 0.12, 0.14)
 		var tall := 6.0
 		if i == Sim.MAX_WEAPON - 1 and sim.weapon >= Sim.MAX_WEAPON:   # D-594: the top level's time, running down
 			c = Dmd.YELLOW
@@ -5531,7 +5633,7 @@ func _launch_game(kind: String, tutorial: bool = true) -> void:
 ## starts as chosen (one player or two, their jets) from a new sim.
 const Tutorial = preload("res://core/tutorial.gd")
 const Controls = preload("res://core/controls.gd")
-const TUT_ITEMS := ["P", "S", "K", "H", "B", "L"]
+const TUT_ITEMS := ["P", "D", "G", "S", "K", "H", "B", "L"]
 var _tut: Control
 var _tut_box: Control
 var _tut_kind := "eagle"
@@ -5830,7 +5932,7 @@ func _tut_enter_items() -> void:
 	_tut_row_x = sim.view_x
 	sim.events.clear()
 	for i in TUT_ITEMS.size():
-		sim.spawn_pickup(TUT_ITEMS[i], Vector2(sim.view_x + (i - 2.5) * _tut_gap(), TUT_JET_Y - 3.2))
+		sim.spawn_pickup(TUT_ITEMS[i], Vector2(sim.view_x + (i - (TUT_ITEMS.size() - 1) * 0.5) * _tut_gap(), TUT_JET_Y - 3.2))
 	for i in sim.pickups.size():
 		var p: Dictionary = sim.pickups[i]
 		p.left = true   # (held where they are by the script, not drifting)

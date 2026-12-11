@@ -26,6 +26,7 @@ HUES = {
     "h": (0.07, 1.1, 1.05),   # homing missiles: orange
     "k": (0.78, 1.0, 1.0),    # drones: purple
     "b": (0.0, 1.2, 0.95),    # bomb: red
+    "s": (0.53, 0.5, 1.25),   # D-884: shield: light blue (a pale, bright blue)
 }
 
 

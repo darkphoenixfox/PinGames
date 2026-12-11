@@ -162,7 +162,13 @@ const BOMB_BONUS := 1000
 
 const MEDAL_VALUES := [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000]
 const EXTRA_LIFE_AT := [50000, 150000, 400000]
-const DROP_CYCLE := ["P", "P", "S", "P", "H", "K", "B", "P", "S"]
+## D-884: the main guns are pick-ups: P red (the spread: wider with each level),
+## D blue (the lance's: one harder line), G green (shots that chase the enemies,
+## each one weak). S is the shield, in its own capsule.
+const GUNS := ["P", "D", "G"]
+const DROP_CYCLE := ["P", "S", "D", "H", "K", "G", "B", "P", "S"]
+## D-885: a gun capsule turns Vulkan, Laser, Smart in turn while it is out: s each one shows.
+const GUN_CYCLE := 4.0
 
 ## D-611: hard is what normal was in D-609. "hp": the enemies' hit points
 ## (not the bosses'); "flank": how much longer between the flights from the sides.
@@ -182,10 +188,25 @@ const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
 ## the screen; "hurt": how much of each hit it takes; "gap": s between its
 ## shots, times FIRE_INTERVAL; "focus": its gun is one narrow line that hits
 ## harder with each level, not wider (LANCE_DMG, per shot).
+## D-884: "gun": what it starts with (a pick-up changes it).
 const JETS := {
-	"eagle": {"speed": 1.0, "hurt": 1.0, "gap": 1.0, "focus": false},
-	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.5, "focus": true},
+	"eagle": {"speed": 1.0, "hurt": 1.0, "gap": 1.0, "focus": false, "gun": "P"},
+	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.0, "focus": true, "gun": "D"},
 }
+const BLUE_GAP := 1.5          # D-884: the blue gun's shots come this much slower (was the lance's "gap")
+const GREEN_GAP := 2.0         # D-886: Smart fires half as often
+const GREEN_DMG := 0.5         # D-886: and each shot does half the damage (the halves add up on an enemy)
+const HOME_RADIUS := 0.23      # D-886: a Smart shot only turns towards an enemy this near: this share of the play area's width
+const HOME_TURN := 4.0         # D-884: rad/s a green shot can turn, plus HOME_TURN_LEVEL for each level
+const HOME_TURN_LEVEL := 0.9
+## The green gun at each weapon level: [across from its nose, degrees off straight].
+const GREEN_SHOTS := [
+	[[0.0, 0.0]],
+	[[-0.14, -6.0], [0.14, 6.0]],
+	[[-0.2, -10.0], [0.0, 0.0], [0.2, 10.0]],
+	[[-0.3, -16.0], [-0.1, -5.0], [0.1, 5.0], [0.3, 16.0]],
+	[[-0.36, -22.0], [-0.18, -10.0], [0.0, 0.0], [0.18, 10.0], [0.36, 22.0]],
+]
 const JET_ORDER := ["eagle", "lance"]
 ## The lance's shots at each weapon level: [across from its nose, damage]. A
 ## shot every 0.183 s: 11, 16, 27, 44 and 66 a second (the eagle's 8, 16, 25,
@@ -476,7 +497,11 @@ class Pilot:
 	var burst: int = 0           # D-844: shots still to come from the last press
 	var score: int = 0                 # D-785: its own (the sim's `score` is everyone's together)
 	var lives: int = 1                 # one jet (D-563): its shield is what there is to lose
-	var jet: String = "eagle"             # D-769: which of JETS is flown (set before `setup`)
+	var jet: String = "eagle":            # D-769: which of JETS is flown (set before `setup`)
+		set(v):
+			jet = v
+			levels = {"P": 0, "D": 0, "G": 0}   # D-884: and the gun it starts with, at level 1
+			gun = str(JETS[v].gun) if JETS.has(v) else "P"
 	var player_x: float = 0.0
 	var player_vx: float = 0.0
 	var lift: float = 0.0                # the pad's up and down (-1..1; -1 is up the screen)
@@ -488,7 +513,17 @@ class Pilot:
 	var alive: bool = true
 	var respawn_t: float = 0.0
 	var safe_t: float = 0.0              # invulnerable while > 0
-	var weapon: int = 1
+	# D-884, D-886: the main gun in hand (P Vulkan, D Laser, G Smart) and the level
+	# of each: 0 is one never taken. `weapon` is the level of the one in hand.
+	var levels := {"P": 1, "D": 0, "G": 0}
+	var gun: String = "P":
+		set(v):
+			gun = v
+			if int(levels[v]) < 1:
+				levels[v] = 1
+	var weapon: int:
+		get: return int(levels[gun])
+		set(v): levels[gun] = v
 	var weapon_t: float = 0.0            # D-594: s of the top level left
 	var shield: float = float(SHIELD_LEVELS)   # 0..3: what is left, in levels
 	var shield_cap: int = SHIELD_LEVELS      # the levels not lost: it recovers up to here
@@ -575,6 +610,12 @@ var time := 0.0
 var jet: String:
 	get: return cur.jet
 	set(v): cur.jet = v
+var gun: String:
+	get: return cur.gun
+	set(v): cur.gun = v
+var levels: Dictionary:
+	get: return cur.levels
+	set(v): cur.levels = v
 var player_x: float:
 	get: return cur.player_x
 	set(v): cur.player_x = v
@@ -1571,10 +1612,14 @@ func _fire(dt: float) -> void:
 		return
 	_fire_t -= dt
 	if _fire_t <= 0.0:
-		_fire_t += FIRE_INTERVAL * float(JETS[jet].gap)
+		_fire_t += FIRE_INTERVAL * float(JETS[jet].gap) * (BLUE_GAP if gun == "D" else (GREEN_GAP if gun == "G" else 1.0))
 		cur.burst = maxi(cur.burst - 1, 0)
 		var y := player_y - 0.55
-		match (0 if JETS[jet].focus else weapon):   # D-594: one line of shots to begin with
+		match (-1 if gun == "G" else (0 if gun == "D" else weapon)):   # D-594: one line of shots to begin with
+			-1:   # D-884: the green gun: weak shots that turn towards the enemies
+				for gs in GREEN_SHOTS[clampi(weapon, 1, MAX_WEAPON) - 1]:
+					_shot(float(gs[0]), y - 0.1, float(gs[1]), GREEN_DMG)
+					shots[-1]["home"] = true
 			0:   # D-769: the lance: straight ahead, harder with each level
 				for ls in LANCE_SHOTS[clampi(weapon, 1, MAX_WEAPON) - 1]:
 					_shot(float(ls[0]), y - 0.1, 0.0, int(ls[1]))
@@ -1620,16 +1665,22 @@ func _fire(dt: float) -> void:
 			events.append(["missile_fire"])
 
 
-func _shot(dx: float, y: float, deg: float, dmg: int) -> void:
+func _shot(dx: float, y: float, deg: float, dmg: float) -> void:
 	var a := deg_to_rad(deg)
 	shots.append({"id": _id(), "pos": Vector2(player_x + dx, y),
 		"vel": Vector2(sin(a), -cos(a)) * SHOT_SPEED, "dmg": dmg, "by": cur.index})
 
 
+var chased := {}   # D-887: ids of the enemies a Smart shot is turning towards this step
+
+
 func _move_shots(dt: float) -> void:
+	chased.clear()
 	var keep: Array = []
 	for s in shots:
 		var from: Vector2 = s.pos
+		if s.has("home"):
+			_steer_shot(s, dt)
 		if s.has("back"):
 			# D-700: thrown back, it hangs by the jet for a moment, then is gone:
 			# very slow at first, then quickly up to its speed.
@@ -1651,7 +1702,13 @@ func _move_shots(dt: float) -> void:
 					continue   # not on screen yet
 				events.append(["shot_hit", Vector2(s.pos.x, minf(from.y, e.pos.y + h.y)), e.id])
 				_credit = int(s.get("by", 0))
-				_hurt(e, int(s.dmg))
+				var whole := int(s.dmg)
+				if float(s.dmg) < 1.0:   # D-886: a half does nothing alone: two make a point
+					var acc := float(e.get("frac", 0.0)) + float(s.dmg)
+					whole = int(acc)
+					e["frac"] = acc - float(whole)
+				if whole > 0:
+					_hurt(e, whole)
 				hit = true
 				break
 		if not hit:
@@ -1793,6 +1850,30 @@ func _group_lost(e: Dictionary, shot_down: bool) -> void:
 		_groups.erase(e.group)
 
 
+## D-884: a green shot turns towards the nearest enemy on the screen ahead of it.
+func _steer_shot(s: Dictionary, dt: float) -> void:
+	var target: Dictionary = {}
+	var best := view_half * 2.0 * HOME_RADIUS   # D-886: only an enemy this near
+	for e in enemies:
+		if e.entering and not e.boss:
+			continue
+		var d: Vector2 = (e.pos as Vector2) - (s.pos as Vector2)
+		if e.pos.y < -HALF_H or d.y > 0.5:
+			continue   # (not on the screen yet, or behind it)
+		var dist := d.length()
+		if dist < best:
+			best = dist
+			target = e
+	if target.is_empty():
+		return
+	chased[target.id] = true
+	var v: Vector2 = s.vel
+	var want := ((target.pos as Vector2) - (s.pos as Vector2)).angle()
+	var turn := (HOME_TURN + HOME_TURN_LEVEL * float(weapon)) * dt
+	var diff := wrapf(want - v.angle(), -PI, PI)
+	s.vel = v.rotated(clampf(diff, -turn, turn))
+
+
 func _next_drop() -> String:
 	# D-631: a capsule may be a 1UP instead: never with every jet left, 1 in
 	# 10 with one lost, 3 in 10 with two lost.
@@ -1806,6 +1887,8 @@ func _next_drop() -> String:
 		return "L"
 	var k: String = DROP_CYCLE[_drop_i % DROP_CYCLE.size()]
 	_drop_i += 1
+	if GUNS.has(k):   # D-887: a gun capsule starts as any of the three
+		k = GUNS[_rng.randi() % GUNS.size()]
 	# D-609: no shield capsule for a full shield: firepower in its place.
 	if k == "S" and full:
 		k = "P"
@@ -1876,6 +1959,12 @@ func spawn_pickup(kind: String, pos: Vector2) -> void:
 func _move_pickups(dt: float) -> void:
 	var keep: Array = []
 	for p in pickups:
+		if GUNS.has(p.kind):   # D-885
+			p["cyc"] = float(p.get("cyc", 0.0)) + dt
+			if float(p.cyc) >= GUN_CYCLE:
+				p.cyc = 0.0
+				p.kind = GUNS[(GUNS.find(p.kind) + 1) % GUNS.size()]
+				events.append(["pickup_kind", p.id, p.kind])
 		# D-615: a power-up (not a medal) that has come down to the bottom of
 		# the screen stays there, going round in circles, for ORBIT_STAY s;
 		# then it falls away.
@@ -1925,13 +2014,16 @@ func _collect(p: Dictionary) -> void:
 			gain = int(MEDAL_VALUES[mini(medal_chain, MEDAL_VALUES.size() - 1)])
 			medal_chain += 1
 			stage_medals += 1
-		"P":
-			if weapon < MAX_WEAPON:
-				weapon += 1
+		"P", "D", "G":
+			# D-886: each gun has its own level; a capsule takes that gun in hand and raises it.
+			var had := int(cur.levels[str(p.kind)])
+			gun = str(p.kind)
+			if had < MAX_WEAPON:
+				weapon = had + 1
 			else:
 				gain = 2000
 			if weapon >= MAX_WEAPON:
-				weapon_t = TOP_WEAPON_TIME   # (another P at the top starts its time again)
+				weapon_t = TOP_WEAPON_TIME   # (another one at the top starts its time again)
 		"S":
 			if not _shield_up():
 				gain = 2000
@@ -3306,7 +3398,9 @@ func _player_hit(amount: float = DMG_BULLET) -> void:
 	respawn_t = RESPAWN_DELAY
 	player_vx = 0.0
 	bomb_hold = 0.0
-	weapon = maxi(1, weapon - 1)
+	for k in GUNS:   # D-886: a lost jet takes a level off every gun it has
+		if int(cur.levels[k]) > 0:
+			cur.levels[k] = maxi(1, int(cur.levels[k]) - 1)
 	sidekicks = false
 	missiles = false
 	roll_t = 0.0

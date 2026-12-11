@@ -7281,3 +7281,36 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **How** (`games/shmup/sim.gd`): `DIGITAL_SPEED` 0.9 multiplies the sideways speed when it comes from the buttons (the keyboard, a D-pad, a cabinet's flippers) or from the touch stick (`axis_digital`, set by the game), and the up and down speed from the touch stick. A pad's analog stick keeps all of it. So across: 8.075 u/s analog, 7.27 digital; up and down on the touch stick 5.74.
 - **Up and down:** `lift_digital` (touch stick, or a pad's D-pad up or down, `CabinetInput.lift_dpad`) takes the same 10 % off; the axis flags are per pilot, so player 2's D-pad counts too.
 - **Status:** Accepted (for the director to try)
+
+## D-884: Redline Zero: three main guns as pick-ups; the shield in its own capsule
+- **Date:** 2026-12-11
+- **Decision (director):** three main weapons as power-ups. Red (the current main gun): more spread with each level. Blue (the lance's gun): more damage with each level. Green: lower damage, but it chases the enemies. The blue sphere was the shield: the shield pick-up becomes a capsule like the drones' and the missiles', in light blue. The weapon-level panel changes colour with the weapon. Taking another gun costs a level (4 red, then 3 green).
+- **Pick-ups** (`games/shmup/sim.gd`): `P` red (the director's red sphere), `D` blue (the director's blue sphere, which was the shield's), `G` green (the red sphere's texture with its hue turned, `scripts/tools/make_sphere_hues.py` to `textures/shmup/sphere_g.png`), `S` the shield, now the director's capsule in light blue (`make_capsule_hues.py`, `capsule_s.png`). Names under them: RED GUN, BLUE GUN, GREEN GUN.
+- **Rules:** the same gun again: a level up, 5 at most, the top level's 10 s as before (D-594), 2000 points past it. Another gun: it replaces the gun and takes a level (never under 1). A hit still takes a level (D-563). The drop cycle is now P, S, D, H, K, G, B, P, S, D, G.
+- **Guns:** red as it was (the eagle's spread, 1 to 5 levels). Blue as the lance's was (`LANCE_SHOTS`: one harder line, then two and three), slower: `BLUE_GAP` 1.5 times the interval, which was the lance jet's own "gap" (now 1.0), so the blue gun is as slow on the eagle. Green: `GREEN_SHOTS`, 1 to 5 shots of 1 damage in a fan; each turns towards the nearest enemy on the screen ahead of it (`HOME_TURN` 4 rad/s plus 0.9 for each level).
+- **Jets:** each starts with its own gun (`JETS[..].gun`): the eagle red, the lance blue. The "focus" flag no longer decides the gun.
+- **Look:** green shots (`HOME_GREEN`); the HUD's gun steps (the panel and the DMD bar) in red, blue or green; DMD pick-up scenes for the blue and green guns; HOW TO PLAY shows all eight items.
+- **Check:** the blue sphere still carries the shield's letter S in its texture (the letter is part of the director's picture), and the red sphere's P shows on the green one.
+- **Status:** Accepted (for the director to try)
+
+## D-885: the guns are Vulkan, Laser and Smart; Smart's shots are spinning flames; a gun capsule changes gun every 4 s
+- **Date:** 2026-12-11
+- **Decision (director):** name the three weapons Vulkan, Laser and Smart. The Smart bullets are round, spinning flames (the director's picture of a ball of green fire). The weapon power-ups cycle through all three every 4 seconds if they are not picked up, 4 s for each one. Amends D-884's names and look.
+- **Names:** P is VULKAN (red, the spread), D is LASER (blue, damage), G is SMART (green, homing). The strings, the jets' descriptions and the HOW TO PLAY list use them.
+- **Smart's shot:** `textures/shmup/smart_flame.png` from the director's picture (`scripts/tools/ref/smart_flame_reference.webp`, `scripts/tools/prepare_smart_flame.py`: the dark green ground taken to black and the picture faded to a circle: colour only, no alpha). `games/shmup/shaders/flame_shot.gdshader` draws it additively on a round quad that spins (7 rad/s, each shot from its own angle). 0.78 across.
+- **Cycling** (`Sim._move_pickups`): a gun capsule's kind goes P, D, G, P ... every `GUN_CYCLE` (4 s) while it is out (it stays up to 12 s at the bottom, D-615), with a `pickup_kind` event: the game swaps its sphere and name. Collecting it takes whichever gun it is then.
+- **Drops:** the cycle is back to nine capsules with four of them guns (P, D, G, P); the guns' colours no longer matter at the drop.
+- **Status:** Accepted (for the director to try)
+
+## D-886: Smart is slower, weaker and short-sighted; each gun keeps its own level
+- **Date:** 2026-12-11
+- **Decision (director):** the Smart bullets: half the size, half the fire rate, half the damage. They don't track the whole screen like the missiles: an enemy must be near the bullet, within 20 % of the play area's width. And instead of losing a level on changing gun, each gun's level is remembered on its own; a lost jet takes one level off all three. Amends D-884 (the level lost on a change) and D-885 (the flame's size).
+- **Smart** (`games/shmup/sim.gd`): `GREEN_GAP` 2.0 (the interval doubled), `GREEN_DMG` 0.5 (a shot's damage; the halves of an enemy's hits add up in `e.frac`, so two make a point), `HOME_RADIUS` 0.2: a shot turns only towards the nearest enemy within `view_half * 2 * 0.2` of it (1.8 units on the usual 9 wide screen), and flies straight with none. The flame is 0.39 across (was 0.78).
+- **Levels:** `levels` `{P, D, G}` for each pilot: 0 is a gun never taken, and the jet's own starts at 1 (`JETS[..].gun`). A capsule takes its gun in hand and raises that gun's level by one (a first one is level 1; 2000 points past 5, the top level's 10 s as before). `weapon` is the level of the gun in hand, so the HUD and the guns read it as before. A lost jet takes one off every level above 0, to 1 at the least.
+- **Status:** Accepted (for the director to try)
+
+## D-887: random start colour, Smart range +15 %, a lock-on reticle
+- **Date:** 2026-12-11
+- **Decision (director):** a dropped gun capsule starts as a random one of the three (then goes on turning every 4 s, D-885); Smart's range is 15 % wider; a reticle is shown round each enemy Smart is chasing.
+- **How:** `Sim._next_drop` picks the gun at random (the cycle only decides that this drop is a gun). `HOME_RADIUS` 0.2 to 0.23 (D-886). `Sim.chased` holds the ids of enemies a Smart shot turned towards in the last step; `game.gd _update_reticles` draws `shaders/reticle.gdshader` (a green ring broken in four, with ticks, spinning, sized to the enemy) round each and frees it when the chase ends.
+- **Status:** Accepted (for the director to try)
