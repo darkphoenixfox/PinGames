@@ -2881,6 +2881,28 @@ func _hud_layout() -> void:
 		_radar_bar.size = Vector2(w, _radar_bar.custom_minimum_size.y)
 		_radar_bar.center_gap = 520.0 if land else 0.0
 		_radar_bar.queue_redraw()
+	_hud_touch_lift()
+
+
+## D-880: on the touch pad the stick (bottom left) and A / B (bottom right)
+## cover the corners where the tacho and the speedo sit: they go smaller
+## and higher, above the controls (the pad reaches about a third of the
+## short side up from the bottom).
+const TOUCH_HUD_SCALE := 0.7
+const TOUCH_HUD_LIFT := 380.0   # TABLE base px
+const HUD_BOTTOM_TOP := -390.0
+const HUD_BOTTOM_FOOT := -24.0
+
+
+func _hud_touch_lift() -> void:
+	if _hud_bottom == null:
+		return
+	var on := _touch_play() and not _two
+	var w := float(_ui_base().x) - 48.0
+	_hud_bottom.offset_bottom = HUD_BOTTOM_FOOT - (TOUCH_HUD_LIFT if on else 0.0)
+	_hud_bottom.offset_top = HUD_BOTTOM_TOP - (TOUCH_HUD_LIFT if on else 0.0)
+	_hud_bottom.pivot_offset = Vector2(w * 0.5, HUD_BOTTOM_FOOT - HUD_BOTTOM_TOP)
+	_hud_bottom.scale = Vector2.ONE * (TOUCH_HUD_SCALE if on else 1.0)
 
 
 ## D-283: phones and browsers only; cabinets and the PC build keep full quality.

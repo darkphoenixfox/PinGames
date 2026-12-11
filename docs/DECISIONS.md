@@ -7251,3 +7251,33 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Context:** the director: the needle should go to different places on the record depending on the song.
 - **Decision:** a game's record is its album: its songs are tracks from the edge in (the first at the outer groove, the last ending at the inner one), each with an equal band. The needle drops at the start of the song's band and runs through it over the song.
 - **Status:** Accepted (for the director to try)
+
+## D-880: Android fixes: Redline Zero loading, Turbo Run gauges, Tilt Breaker centred on touch
+- **Date:** 2026-12-10
+- **Report (director, Fold 8 APK):** Redline Zero stops loading at 5 to 10 %. The touch pad sometimes covers Turbo Run's tacho and speedo. In Tilt Breaker the play area is off centre and the stick sits where the paddle is. Suggested: the gauges higher and smaller on touch, and Tilt Breaker centred on touchscreens.
+- **Turbo Run:** on the touch pad (`_touch_play()`, one player) the bottom HUD is drawn at 0.7 size and lifted 380 px of the TABLE (`_hud_touch_lift`), above the stick and A / B, which reach about a third of the short side up.
+- **Tilt Breaker:** on touch the D-806 play-left layout is off (`Screens._play_left_on()`): the play area is centred and the BACKGLASS and DMD go either side of it as in D-265. Pads and keys keep D-806.
+- **Redline Zero loading (not reproduced, no device attached):** the loader asked for every asset at once (~270 files, 261 MB of models). On Android it now keeps 6 loads in flight (`ANDROID_LOADS_AT_ONCE`), without sub-threads; other platforms are unchanged (D-278). A load that sits without progress for 8 s logs the files it waits on (`adb logcat`, tag Godot), and a file that fails to load is logged. If it still freezes, that log says where.
+- **Status:** Accepted (for the director to try on the phone)
+
+## D-881: Touch follow-ups: a smaller stick, Redline as a digital pad, Tilt Breaker's panels as big as they go
+- **Date:** 2026-12-10
+- **Decision (director):** the virtual stick is smaller: its range was too wide to reach the full directions. Redline Zero treats it as a digital pad, with a small dead zone. In Tilt Breaker on touch, drop the border round the DMD and BACKGLASS and the empty space round them: as big as they can be without touching the play area.
+- **Stick** (`core/ui/touch_pad.gd`): the base's radius is 0.10 of the short side upright, 0.092 across (was 0.14 / 0.13), and a throw of 0.8 of the radius counts as full (`FULL`).
+- **Redline Zero** (`games/shmup/game.gd`, `_digital`): the touch stick's axes are -1, 0 or 1, from just past the stick's own dead zone (0.12 of the rescaled value). A pad's stick stays analog.
+- **Tilt Breaker** (`core/screens.gd`, `tight`): on touch, no frames and no gaps; each panel is as wide as the space beside the play area (the DMD at most half the height, the BACKGLASS 0.55 of it). The pad and keyboard layout is unchanged.
+- **Status:** Accepted (for the director to try on the phone)
+
+## D-882: Redline Zero's jet 15 % slower; Tilt Breaker's ship goes less far into the side walls
+- **Date:** 2026-12-10
+- **Decision (director):** reduce the jet's speed in Redline Zero by 15 %. In Tilt Breaker the ship goes too deep into the level's side shields: it should go in by 10 % of its whole width.
+- **Redline Zero** (`games/shmup/sim.gd`): `PLAYER_MAX_SPEED` 9.5 to 8.075 and `LIFT_SPEED` 7.5 to 6.375 (the up and down flight, D-701). The acceleration is unchanged. Every platform.
+- **Tilt Breaker** (`games/breakout/sim.gd`): the ship's centre stops at half the field's width less 0.8 of its half width (with the sidekicks, their reach counts as the ship's). It was half the field less one column's half width (D-459), which let the ship in by about a quarter of its width, so that its centre could line up with the outer columns. Now the blasters' centre cannot reach the outer columns.
+- **Status:** Accepted (for the director to try)
+
+## D-883: Redline Zero: digital controls fly 10 % slower than an analog stick
+- **Date:** 2026-12-10
+- **Decision (director):** the jet's speed from a digital control should be 10 % lower than D-882's; an analog stick keeps that range.
+- **How** (`games/shmup/sim.gd`): `DIGITAL_SPEED` 0.9 multiplies the sideways speed when it comes from the buttons (the keyboard, a D-pad, a cabinet's flippers) or from the touch stick (`axis_digital`, set by the game), and the up and down speed from the touch stick. A pad's analog stick keeps all of it. So across: 8.075 u/s analog, 7.27 digital; up and down on the touch stick 5.74.
+- **Up and down:** `lift_digital` (touch stick, or a pad's D-pad up or down, `CabinetInput.lift_dpad`) takes the same 10 % off; the axis flags are per pilot, so player 2's D-pad counts too.
+- **Status:** Accepted (for the director to try)

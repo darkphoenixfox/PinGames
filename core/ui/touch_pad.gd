@@ -24,6 +24,7 @@ const FONT = preload("res://assets/fonts/pinpixel.ttf")   # solid, crisp at mult
 const DEAD := 0.15        # the stick's dead zone (a share of its throw)
 const ON := 0.5           # a direction is pressed past this ...
 const OFF := 0.4          # ... and let go under this
+const FULL := 0.8         # D-880: the throw that counts as full (a share of the base's radius)
 const KNOB := 0.46        # the knob's radius, a share of the base's
 const RIM := Color(1, 1, 1)
 const GLASS := Color(0.04, 0.06, 0.1)
@@ -111,7 +112,7 @@ func _place() -> void:
 	var left: float = m + ins[0]
 	var right: float = w - m - ins[2]
 	var bottom: float = h - m - ins[3]
-	_r = roundf(clampf(s * (0.14 if portrait else 0.13), 48.0, 260.0))
+	_r = roundf(clampf(s * (0.1 if portrait else 0.092), 40.0, 190.0))   # D-880: smaller, so a short slide reaches the full throw
 	_rest = Vector2(left + _r * 1.1, bottom - _r * 1.1)
 	if _stick_finger == -1000:
 		_base = _rest
@@ -252,7 +253,9 @@ func _clamp_base(p: Vector2) -> Vector2:
 ## The knob's place as the pad's stick: the analog value (dead zone taken
 ## out, rescaled), and the four directions as buttons.
 func _stick_value() -> void:
-	var v := _knob / _r
+	var v := _knob / (_r * FULL)   # D-880: full deflection a little before the rim
+	if v.length() > 1.0:
+		v = v.normalized()
 	var l := v.length()
 	var out := Vector2.ZERO
 	if l > DEAD:

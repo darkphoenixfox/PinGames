@@ -304,6 +304,15 @@ func lift_axis(player: int = -1) -> float:
 	return signf(best) * (absf(best) - STICK_DEAD) / (1.0 - STICK_DEAD)
 
 
+## D-883: a D-pad up or down is held on a pad (lift_axis gives -1 or 1 for it,
+## as for a stick pushed to the end).
+func lift_dpad(player: int = -1) -> bool:
+	for dev in _pads_of(player):
+		if Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_UP) or Input.is_joy_button_pressed(dev, JOY_BUTTON_DPAD_DOWN):
+			return true
+	return false
+
+
 func trigger(right: bool, player: int = -1) -> float:
 	var best := 0.0
 	for dev in _pads_of(player):

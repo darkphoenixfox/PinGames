@@ -448,6 +448,9 @@ func _scan(dir: String, out: Array[String]) -> void:
 				out.append(p)
 
 
+const ANDROID_LOADS_AT_ONCE := 6   # D-880
+
+
 func _preload() -> void:
 	var paths := _asset_paths()
 	_build_overlay()
@@ -460,11 +463,22 @@ func _preload() -> void:
 		# D-278: every file loads on the worker threads at once, so loading
 		# uses all the cores and the loading animation never waits for a file.
 		var pending: Array[String] = []
-		for p in paths:
-			if ResourceLoader.load_threaded_request(p, "", true) == OK:
-				pending.append(p)
-		var total := maxf(1.0, pending.size())
-		while not pending.is_empty():
+		var queue: Array[String] = paths.duplicate()
+		queue.reverse()   # (popped from the back: the first file goes first)
+		var total := maxf(1.0, queue.size())
+		# D-880: a phone loads a few files at a time (Redline Zero asks for ~270
+		# at once, and the loading stopped at 5 to 10 % on a foldable); the PC
+		# and the cabinet still ask for everything at once.
+		var cap := ANDROID_LOADS_AT_ONCE if OS.has_feature("android") else 1 << 20
+		var done := 0
+		var stall_t := Time.get_ticks_msec()
+		while not queue.is_empty() or not pending.is_empty():
+			while pending.size() < cap and not queue.is_empty():
+				var p: String = queue.pop_back()
+				if ResourceLoader.load_threaded_request(p, "", not OS.has_feature("android")) == OK:
+					pending.append(p)
+				else:
+					total -= 1.0
 			for i in range(pending.size() - 1, -1, -1):
 				var st := ResourceLoader.load_threaded_get_status(pending[i])
 				if st == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
@@ -473,11 +487,19 @@ func _preload() -> void:
 					var res := ResourceLoader.load_threaded_get(pending[i])
 					if res != null:
 						kept.append(res)
+				else:
+					print("Shell: could not load %s (status %d)" % [pending[i], st])
 				pending.remove_at(i)
-			_bar.size.x = _bar_w * (1.0 - pending.size() / total)
-			_anim.progress = 1.0 - pending.size() / total
-			if pending.is_empty():
+				done += 1
+				stall_t = Time.get_ticks_msec()
+			var k := minf(1.0, done / maxf(1.0, total))
+			_bar.size.x = _bar_w * k
+			_anim.progress = k
+			if queue.is_empty() and pending.is_empty():
 				break
+			if Time.get_ticks_msec() - stall_t > 8000:   # (shows in `adb logcat`)
+				stall_t = Time.get_ticks_msec()
+				print("Shell: loading '%s' is stuck at %d of %d: %s" % [game_id, done, int(total), pending.slice(0, 6)])
 			await get_tree().process_frame
 			if not is_inside_tree():
 				Synth.finish_many(sfx_job)

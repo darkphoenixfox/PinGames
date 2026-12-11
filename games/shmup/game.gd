@@ -886,13 +886,16 @@ func _process(delta: float) -> void:
 			_music_tick(delta)
 			_dev_hooks()
 			_use(0)
-			sim.axis = CabinetInput.steer_axis(0 if CabinetInput.two_player else -1)   # (D-801: player 2 may be choosing a jet)
+			sim.axis = _digital(CabinetInput.steer_axis(0 if CabinetInput.two_player else -1), 0)   # (D-801: player 2 may be choosing a jet)
 			sim.vertical = _vertical or _two   # D-701, D-777
-			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else CabinetInput.lift_axis(0 if CabinetInput.two_player else -1)
+			sim.lift = float(str(Config.cli.get("ss-lift", "0"))) if Config.cli.has("ss-lift") else _digital(CabinetInput.lift_axis(0 if CabinetInput.two_player else -1), 1)
+			sim.axis_digital = CabinetInput.touch_stick != Vector2.ZERO   # D-883: 10 % slower than an analog stick
+			sim.lift_digital = sim.axis_digital or CabinetInput.lift_dpad(0 if CabinetInput.two_player else -1)
 			if _two:
 				var p2: Sim.Pilot = sim.pilots[1]
 				p2.axis = CabinetInput.steer_axis(1)
 				p2.lift = CabinetInput.lift_axis(1)
+				p2.lift_digital = CabinetInput.lift_dpad(1)
 				if Config.cli.has("ss-auto2"):   # dev: it weaves about by itself
 					p2.axis = sin(sim.time * 0.9) * 0.8
 					p2.lift = sin(sim.time * 0.55) * 0.7
@@ -1502,6 +1505,15 @@ func _stop_charge() -> void:
 	if is_instance_valid(_charge_sound):
 		Audio.stop_sfx(_charge_sound, "ss_charge")
 	_charge_sound = null
+
+
+## D-880: the touch stick flies the jet as a digital pad: each way is all or
+## nothing (a pad's stick stays analog).
+func _digital(v: float, axis: int) -> float:
+	var ts := CabinetInput.touch_stick
+	if ts == Vector2.ZERO or absf(ts[axis]) <= 0.0 or v != ts[axis]:
+		return v
+	return signf(v) if absf(v) > 0.12 else 0.0   # (just past the stick's own dead zone)
 
 
 # --- warm-up --------------------------------------------------------------------------
