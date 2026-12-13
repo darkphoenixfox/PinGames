@@ -1,7 +1,8 @@
 # Builds the browser version (D-173) and deploys it to the NAS web server as a
-# subpath: https://web.phoenixfox.net/pingames/ (LAN: http://192.168.1.150:8086/pingames/).
-# The HeroAR stack's NGINX serves K:\heroar\www statically; the HeroAR client
-# deploy (robocopy /E) adds files but never deletes, so www\pingames survives it.
+# subpath: https://web.phoenixfox.net/pingames/.
+# The NAS's static web server (Arcane project "web") serves K:\web\www\web as
+# web.phoenixfox.net; its rules for /pingames/ (gzip_static, MIME types) are in
+# K:\web\conf\sites\web.conf. This folder is owned by PinGames, so it is mirrored.
 # No server restart needed. Non-threaded build: no COOP/COEP headers required.
 $ErrorActionPreference = 'Stop'
 $godot = $env:GODOT_BIN
@@ -26,7 +27,7 @@ for ($i = 0; $i -lt 300 -and -not $p.HasExited; $i++) {
 }
 if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
 if (-not (Test-Path $pck)) { Write-Error 'Web export failed: no index.pck'; exit 1 }
-# Pre-compressed copies: the NAS NGINX serves them with gzip_static (HeroAR DEC-0275).
+# Pre-compressed copies: the NAS NGINX serves them with gzip_static.
 foreach ($name in @('index.wasm', 'index.pck', 'index.js')) {
     $src = Join-Path $out $name
     $in = [System.IO.File]::OpenRead($src)
@@ -35,7 +36,7 @@ foreach ($name in @('index.wasm', 'index.pck', 'index.js')) {
     $in.CopyTo($gz)
     $gz.Dispose(); $outStream.Dispose(); $in.Dispose()
 }
-$dest = 'K:\heroar\www\pingames'
+$dest = 'K:\web\www\web\pingames'
 New-Item -ItemType Directory -Force $dest | Out-Null
 robocopy $out $dest /MIR /R:1 /W:1 | Out-Null
 if ($LASTEXITCODE -ge 8) { exit $LASTEXITCODE }

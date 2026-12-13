@@ -7314,3 +7314,11 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** a dropped gun capsule starts as a random one of the three (then goes on turning every 4 s, D-885); Smart's range is 15 % wider; a reticle is shown round each enemy Smart is chasing.
 - **How:** `Sim._next_drop` picks the gun at random (the cycle only decides that this drop is a gun). `HOME_RADIUS` 0.2 to 0.23 (D-886). `Sim.chased` holds the ids of enemies a Smart shot turned towards in the last step; `game.gd _update_reticles` draws `shaders/reticle.gdshader` (a green ring broken in four, with ticks, spinning, sized to the enemy) round each and frees it when the chase ends.
 - **Status:** Accepted (for the director to try)
+
+## D-888: the browser build and the Android APK moved to the NAS's static web server
+- **Date:** 2026-12-13
+- **Context:** the NAS was rebuilt after a ransomware attack. Arcane replaced Portainer, and HeroAR's NGINX no longer answers for web.phoenixfox.net (HeroAR is at hero.phoenixfox.net now). The old `K:\heroar\www\pingames` and `pingames-apk` folders were lost.
+- **Decision:** the same addresses, served by the NAS's static web server (Arcane project `web`, read-only NGINX, folder `K:\web\www\web`): the browser build in `K:\web\www\web\pingames` (https://web.phoenixfox.net/pingames/) and the flat-screen APK in `K:\web\www\web\pingames-apk` (https://web.phoenixfox.net/pingames-apk/PinGames-android.apk). Supersedes the hosting parts of D-173 and D-181.
+- **How:** `scripts/deploy_web.ps1` mirrors to the new folder. The NGINX rules (gzip_static from the `.gz` copies, MIME types for `.wasm`, `.pck`, `.json`, `.apk`, `no-cache`) are in `K:\web\conf\sites\web.conf` on the NAS; after changing that file, send NGINX a HUP (`arcane.mjs signal web HUP --confirm`). The APK is copied by hand, as before.
+- **Access:** web.phoenixfox.net is reachable from the home network and Tailscale only, unless the director makes it public through the Cloudflare Tunnel.
+- **Status:** Accepted
