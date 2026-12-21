@@ -44,7 +44,7 @@ const PLANE_SIZE := 1.1          # D-627: every aircraft is drawn this much bigg
 const BOMBER_SIZE := 1.1         # and bombers this much on top of that
 const MODELS := "res://assets/models/shmup/%s.glb"
 ## D-572: the director's jets stand in for these placeholders.
-const MODEL_OF := {"player": "hero", "lance": "lance",   # (lance: until its own model is in)
+const MODEL_OF := {"player": "hero", "lance": "lance",
 	 "fighter": "bandit", "heli": "attack_heli", "gunboat": "small_gunboat",
 	"bomber": "heavy_bomber",   # D-608
 	"carrier": "hero_carrier",   # D-610
@@ -547,6 +547,8 @@ func on_action(action: StringName, pressed: bool) -> void:
 					_move_hangar(-1)
 				&"flip_r", &"magna_r", &"p2_flip_r", &"p2_magna_r":
 					_move_hangar(1)
+				&"up", &"down":
+					_move_hangar(-1 if action == &"up" else 1)
 				&"launch", &"start", &"p2_launch":
 					_confirm_hangar()
 		"play":
@@ -713,14 +715,9 @@ func _build_pick() -> void:
 		fsb.set_corner_radius_all(6)
 		fsb.set_content_margin_all(6)
 		frame.add_theme_stylebox_override("panel", fsb)
-		var pic := TextureRect.new()
-		pic.texture = load("res://assets/textures/shmup/hangar_jet_%d.png" % i)
-		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		pic.custom_minimum_size = Vector2(230, 150)
-		var mat := ShaderMaterial.new()
-		mat.shader = load(HANGAR_JET_SHADER)
-		pic.material = mat
+		var pic := _jet_picture(i)
+		pic.custom_minimum_size = Vector2(260, 130)
+		var mat := pic.material as ShaderMaterial
 		frame.add_child(pic)
 		cell.add_child(frame)
 		var name_l := UI.label(tr(JET_NAMES[Sim.JET_ORDER[i]]), 36, UI.WHITE)
@@ -1949,8 +1946,8 @@ const JET_MODEL := {"eagle": "player", "lance": "lance"}
 const JET_NOZZLE := {"eagle": Vector3(0.085, -0.01, 0.54), "lance": Vector3(0.1, 0.0, 0.5)}
 const JET_NAMES := {"eagle": "SS_JET_EAGLE", "lance": "SS_JET_LANCE"}
 const JET_INFO := {"eagle": "SS_JET_EAGLE_INFO", "lance": "SS_JET_LANCE_INFO"}
-## What the hangar shows of each: speed, armour, firepower, spread (of 5).
-const JET_STATS := {"eagle": [3, 4, 3, 5], "lance": [5, 2, 5, 1]}
+## Fixed airframe ratings in the hangar: speed and armour out of five.
+const JET_STATS := {"eagle": [3, 4], "lance": [5, 2]}
 const LANCE_BLUE := Color(0.25, 0.75, 1.0)   # its shots
 const RETICLE_SHADER := preload("res://games/shmup/shaders/reticle.gdshader")   # D-887
 var _reticles := {}   # enemy id -> its lock-on reticle
@@ -6028,56 +6025,88 @@ func _clear_demo() -> void:
 
 
 # --- the hangar: choosing a jet (D-769) ------------------------------------------------
-## D-779, D-780: the director's picture of the carrier's deck, and a picture
-## of each jet standing on it (the Talon on the left, the Lance on the right).
-## It fills the field; the chosen jet is framed, the other one is grey and dark.
-const HANGAR_ART := "res://assets/textures/shmup/hangar.png"
-const HANGAR_ART_SIZE := Vector2(944, 1115)
-const HANGAR_ART_K := 1920.0 / 1115.0      # the picture as high as the TABLE (1080 x 1920 units)
-const HANGAR_JET_BOX := [Rect2(190, 469, 244, 142), Rect2(507, 521, 242, 106)]   # each jet's picture, in the deck's pixels
-const HANGAR_SHADOW := [Vector2(0.6, 0.44), Vector2(0.5, 0.54)]   # D-786: each jet's shadow: where it starts down the jet's picture, and how high it is (of the picture's height)
+const HANGAR_ART := "res://assets/textures/shmup/sortie.png"
 const HANGAR_JET_SHADER := "res://games/shmup/shaders/hangar_jet.gdshader"
-var _hangar_clip: Control          # the field's slice: the picture shows inside it only
-var _hangar_marks: Control
-var _hangar_jets: Array = []      # each jet's picture's material
+const HANGAR_ROW := 700.0
 var _hangar_ui: Control
 var _hangar_index := 0
-var _hangar_name: Label
-var _hangar_info: Label
-var _hangar_bars: Array = []      # of rows of ColorRects
+var _hangar_rows: Array[Control] = []
 var _env: Environment
 
 
-## A jet's place in the picture, in the TABLE's 1080 x 1920 units.
-func _hangar_box(i: int) -> Rect2:
-	var r: Rect2 = HANGAR_JET_BOX[i]
-	return Rect2(Vector2(540.0 + (r.position.x - HANGAR_ART_SIZE.x * 0.5) * HANGAR_ART_K, r.position.y * HANGAR_ART_K), r.size * HANGAR_ART_K)
+## A single texture keeps the two aircraft and their smaller join portraits identical.
+func _jet_picture(i: int) -> TextureRect:
+	var pic := TextureRect.new()
+	pic.texture = load(HANGAR_ART)
+	pic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_SCALE
+	var mat := ShaderMaterial.new()
+	mat.shader = load(HANGAR_JET_SHADER)
+	mat.set_shader_parameter("plane", float(i))
+	pic.material = mat
+	return pic
 
 
-## The picture's slice is the field's: as wide as the screen shows of it.
 func _fit_hangar() -> void:
-	if not is_instance_valid(_hangar_clip):
+	if not is_instance_valid(_hangar_ui):
 		return
 	var w := _hud.field_w / maxf(_ui.scale.x, 0.001)
-	_hangar_clip.position = Vector2(540.0 - w * 0.5, 0.0)
-	_hangar_clip.size = Vector2(w, 1920.0)
-	(_hangar_clip.get_child(0) as Control).position.x = w * 0.5 - HANGAR_ART_SIZE.x * HANGAR_ART_K * 0.5
+	_hangar_ui.position = Vector2(540.0 - w * 0.5, 0)
+	_hangar_ui.size = Vector2(w, 1920)
+	for row in _hangar_rows:
+		(row.material as ShaderMaterial).set_shader_parameter("aspect", w / HANGAR_ROW)
 
 
-func _draw_hangar_marks() -> void:
-	# Four corners round the chosen jet, in the player's colour for two.
-	var r := _hangar_box(_hangar_index).grow(14.0)
-	var col: Color = P_COLOURS[_hangar_player] if _two else Color(1.0, 0.8, 0.2)
-	var n := 46.0
-	for c in [[r.position, Vector2(1, 1)], [Vector2(r.end.x, r.position.y), Vector2(-1, 1)],
-			[r.end, Vector2(-1, -1)], [Vector2(r.position.x, r.end.y), Vector2(1, -1)]]:
-		var at: Vector2 = c[0]
-		var d: Vector2 = c[1]
-		for pass_i in 2:   # a dark line under a bright one
-			var cl := Color(0, 0, 0, 0.7) if pass_i == 0 else col
-			var wd := 12.0 if pass_i == 0 else 6.0
-			_hangar_marks.draw_line(at - Vector2(d.x * wd * 0.5, 0), at + Vector2(d.x * n, 0), cl, wd)
-			_hangar_marks.draw_line(at - Vector2(0, d.y * wd * 0.5), at + Vector2(0, d.y * n), cl, wd)
+func _hangar_text(text: String, colour: Color) -> Label:
+	var caption := UI.label(text, 48, colour)
+	caption.add_theme_font_override("font", load("res://assets/fonts/pinpixel.ttf"))
+	caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return caption
+
+
+func _hangar_row(i: int) -> void:
+	var kind: String = Sim.JET_ORDER[i]
+	var row := _jet_picture(i)
+	_hangar_ui.add_child(row)
+	_hangar_rows.append(row)
+	row.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	row.offset_top = 164 + i * (HANGAR_ROW + 16)
+	row.offset_bottom = row.offset_top + HANGAR_ROW
+	var info := Control.new()
+	row.add_child(info)
+	info.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	info.offset_top = -184
+	var nameplate := UI.styled_label(tr(JET_NAMES[kind]), "metal", 2, HORIZONTAL_ALIGNMENT_LEFT)
+	nameplate.position = Vector2(68, 0)
+	info.add_child(nameplate)
+	var gun: String = Sim.JETS[kind].gun
+	var weapon := _hangar_text(tr("SS_START_GUN") + "   " + tr(PU_NAMES[gun]), (PU_COLOURS[gun] as Color).lightened(0.52))
+	weapon.position = Vector2(72, 92)
+	info.add_child(weapon)
+	var stats := Control.new()
+	info.add_child(stats)
+	stats.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	stats.offset_left = -522
+	for r in 2:
+		var caption := _hangar_text(tr("SS_STAT_SPEED") if r == 0 else tr("SS_STAT_ARMOUR"), Color(0.78, 0.88, 1))
+		caption.position = Vector2(0, 15 + r * 66)
+		stats.add_child(caption)
+		for n in 5:
+			var cell := ColorRect.new()
+			cell.size = Vector2(45, 28)
+			cell.position = Vector2(208 + 54 * n, 28 + r * 66)
+			cell.color = Color(1, 0.81, 0.3) if n < JET_STATS[kind][r] else Color(0.2, 0.26, 0.38)
+			stats.add_child(cell)
+	var stripe := ColorRect.new()
+	info.add_child(stripe)
+	stripe.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	stripe.offset_top = -7
+	var arrow := Polygon2D.new()
+	arrow.polygon = PackedVector2Array([Vector2(12, 15), Vector2(53, 48), Vector2(12, 81)])
+	stripe.add_child(arrow)
+	arrow.position.y = -200
+	stripe.name = "Selection"
 
 
 func _enter_hangar() -> void:
@@ -6085,107 +6114,50 @@ func _enter_hangar() -> void:
 	_phase_t = 0.0
 	_sfx("ss_confirm")
 	_hangar_index = maxi(0, Sim.JET_ORDER.find(str(Config.get_value("shmup", "jet", "eagle"))))
-	_hangar_ui = Control.new()
-	_hangar_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_hangar_clip = Control.new()
-	_hangar_clip.clip_contents = true
-	var art := TextureRect.new()
-	art.texture = load(HANGAR_ART)
-	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	art.stretch_mode = TextureRect.STRETCH_SCALE
-	art.size = HANGAR_ART_SIZE * HANGAR_ART_K
-	_hangar_clip.add_child(art)
-	_hangar_ui.add_child(_hangar_clip)
-	_fit_hangar()
-	_hangar_jets.clear()
-	for i in HANGAR_JET_BOX.size():
-		var jet := TextureRect.new()
-		jet.texture = load("res://assets/textures/shmup/hangar_jet_%d.png" % i)
-		jet.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		jet.stretch_mode = TextureRect.STRETCH_SCALE
-		jet.position = (HANGAR_JET_BOX[i] as Rect2).position * HANGAR_ART_K
-		jet.size = (HANGAR_JET_BOX[i] as Rect2).size * HANGAR_ART_K
-		# D-786: its shadow on the deck: its own shape, dark and flattened, under it.
-		var shadow := TextureRect.new()
-		shadow.texture = jet.texture
-		shadow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		shadow.stretch_mode = TextureRect.STRETCH_SCALE
-		shadow.modulate = Color(0.0, 0.01, 0.06, 0.62)
-		# (From the line of its back wheels down to just past its nose wheel, so that every wheel stands on it.)
-		var lie: Vector2 = HANGAR_SHADOW[i]
-		shadow.size = Vector2(jet.size.x * 1.03, jet.size.y * lie.y)
-		shadow.position = jet.position + Vector2(jet.size.x * 0.02, jet.size.y * lie.x)
-		art.add_child(shadow)
-		var mat := ShaderMaterial.new()
-		mat.shader = load(HANGAR_JET_SHADER)
-		jet.material = mat
-		art.add_child(jet)
-		_hangar_jets.append(mat)
-	_hangar_marks = Control.new()
-	_hangar_marks.draw.connect(_draw_hangar_marks)
-	_hangar_ui.add_child(_hangar_marks)
-	var top := UI.vstack(20)
-	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	top.offset_top = 150
-	top.add_child(UI.styled_label(tr("SS_HANGAR_TITLE"), MSG_FONT, 3))
 	_hangar_player = 0
-	_hangar_who = UI.styled_label("", MSG_FONT, 2)   # D-777: whose turn it is to choose
-	top.add_child(_hangar_who)
-	_hangar_ui.add_child(top)
-	var panel := ColorRect.new()   # the words read over the deck's lights
-	panel.color = Color(0.0, 0.02, 0.08, 0.62)
-	panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	panel.offset_top = -800
-	_hangar_clip.add_child(panel)
-	var low := UI.vstack(26)
-	low.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	# (Clear of the bottom 220: the single-screen layout shows the DMD's words there.)
-	low.offset_top = -750
-	low.offset_bottom = -230
-	_hangar_name = UI.styled_label("", MSG_FONT, 3)
-	low.add_child(_hangar_name)
-	_hangar_info = UI.label("", 36, UI.WHITE)
-	low.add_child(_hangar_info)
-	_hangar_bars.clear()
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 36)
-	grid.add_theme_constant_override("v_separation", 14)
-	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	for key in ["SS_STAT_SPEED", "SS_STAT_ARMOUR", "SS_STAT_POWER", "SS_STAT_SPREAD"]:
-		grid.add_child(UI.label(tr(key), 36, UI.CYAN))
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 8)
-		row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		var cells: Array = []
-		for n in 5:
-			var cell := ColorRect.new()
-			cell.custom_minimum_size = Vector2(52, 22)
-			row.add_child(cell)
-			cells.append(cell)
-		grid.add_child(row)
-		_hangar_bars.append(cells)
-	low.add_child(grid)
-	low.add_child(UI.label(tr("SS_SELECT_HINT"), 36, UI.CYAN))
-	_hangar_ui.add_child(low)
+	_hangar_ui = ColorRect.new()
+	(_hangar_ui as ColorRect).color = Color(0.012, 0.029, 0.068)
 	_ui.add_child(_hangar_ui)
+	_hangar_rows.clear()
+	for i in Sim.JET_ORDER.size():
+		_hangar_row(i)
+	_fit_hangar()
+	_hangar_who = UI.styled_label("", MSG_FONT, 3)
+	_hangar_ui.add_child(_hangar_who)
+	_hangar_who.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	_hangar_who.offset_bottom = 164
+	_hangar_who.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	var hints := HBoxContainer.new()
+	_hangar_ui.add_child(hints)
+	hints.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	hints.offset_top = 1598
+	hints.offset_bottom = 1692
+	hints.alignment = BoxContainer.ALIGNMENT_CENTER
+	hints.add_theme_constant_override("separation", 20)
+	const Prompt = preload("res://core/ui/control_prompt.gd")
+	hints.add_child(Prompt.make("steer", 72))
+	hints.add_child(_hangar_text(tr("SS_CHOOSE"), UI.WHITE))
+	hints.add_child(UI.spacer(0))
+	hints.add_child(Prompt.make("launch", 72))
+	hints.add_child(_hangar_text(tr("SS_FLY"), UI.WHITE))
 	_refresh_hangar()
 
 
 func _refresh_hangar() -> void:
 	var kind: String = Sim.JET_ORDER[_hangar_index]
-	# The choice shows by brightness and a frame only: nothing moves (pillar 6).
-	for i in _hangar_jets.size():
-		(_hangar_jets[i] as ShaderMaterial).set_shader_parameter("shade", 0.0 if i == _hangar_index else 1.0)
-	_hangar_marks.queue_redraw()
-	_hangar_name.text = tr(JET_NAMES[kind])
-	_hangar_who.text = tr("SS_PLAYER_%d" % (_hangar_player + 1)) if _two else ""
-	_hangar_who.modulate = P_COLOURS[_hangar_player]
-	_hangar_info.text = tr(JET_INFO[kind])
-	var stats: Array = JET_STATS[kind]
-	for r in _hangar_bars.size():
-		for n in 5:
-			(_hangar_bars[r][n] as ColorRect).color = Color(1.0, 0.8, 0.2) if n < int(stats[r]) else Color(0.2, 0.24, 0.32, 0.8)
+	var accent: Color = P_COLOURS[_hangar_player] if _two else Color(1, 0.79, 0.16)
+	for i in _hangar_rows.size():
+		var selected := i == _hangar_index
+		var row := _hangar_rows[i]
+		(row.material as ShaderMaterial).set_shader_parameter("shade", 0.0 if selected else 1.0)
+		var info := row.get_child(0) as Control
+		info.modulate = Color.WHITE if selected else Color(0.65, 0.72, 0.84)
+		var stripe := info.get_node("Selection") as ColorRect
+		stripe.visible = selected
+		stripe.color = accent
+		(stripe.get_child(0) as Polygon2D).color = accent
+	_hangar_who.text = tr("SS_PLAYER_%d" % (_hangar_player + 1)) if _two else tr("SS_HANGAR_TITLE")
+	_hangar_who.material = _green_text() if _hangar_player == 1 else null
 	Dmd.show_text(tr(JET_NAMES[kind]), tr(JET_INFO[kind]), Dmd.YELLOW, Dmd.WHITE)
 
 

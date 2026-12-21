@@ -7322,3 +7322,20 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **How:** `scripts/deploy_web.ps1` mirrors to the new folder. The NGINX rules (gzip_static from the `.gz` copies, MIME types for `.wasm`, `.pck`, `.json`, `.apk`, `no-cache`) are in `K:\web\conf\sites\web.conf` on the NAS; after changing that file, send NGINX a HUP (`arcane.mjs signal web HUP --confirm`). The APK is copied by hand, as before.
 - **Access:** web.phoenixfox.net is reachable from the home network and Tailscale only, unless the director makes it public through the Cloudflare Tunnel.
 - **Status:** Accepted
+
+## D-894: RZ-6 Lance vertical stabilizer and aircraft selection
+- **Date:** 2026-12-20
+- **Decision:** Fit a swept centre fin between the engines and match its silhouette on the deck and DMD. The two original deck pictures stay in place. The selection corners now clear the Lance's tail.
+- **Hangar:** Compare both jets' speed, armour and starting guns together. Power and spread depend on the current gun and level since D-884. Show the controls for the active device and retain the separate co-op choices.
+- **Status:** Accepted
+
+## D-895: Illustrated aircraft selection
+- **Date:** 2026-12-20
+- **Decision:** Replace the deck view with two stacked in-flight paintings. Both jets retain live starting gun, speed and armour labels. Use the same art for the smaller join and continue portraits. The selection stays bright with a pointer and a line in the choosing player's colour. The other aircraft dims.
+- **Controls:** Keep the existing flippers, left/right, confirm and co-op handoff. Accept the menu up/down actions for vertical navigation as well. The Lance mesh and DMD sprites from D-894 stay in use.
+- **Status:** Accepted
+
+## D-896: Match the Lance stabilizer to its aircraft selection painting
+- **Date:** 2026-12-20
+- **Decision:** Replace the three flat-colour fin surfaces with a single swept airfoil. Both sides use a 128 × 192 material baked from the Lance painting. Neutralize twilight illumination on the silver panels, keeping the panel seams, red-orange stripe and deep navy cap. Retain the original fuselage, engine mounts and collision geometry.
+- **Status:** Accepted
