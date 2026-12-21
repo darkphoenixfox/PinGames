@@ -1854,7 +1854,7 @@ func _build_world() -> void:
 	_build_player()
 	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
 	_mm_lance = _multimesh(Vector2(0.16, 1.1), LANCE_BLUE, 0.0, 2, 1)   # D-769: the lance's: blue, long
-	_mm_home = _flame_multimesh(0.62)   # D-884, D-885: round spinning flames (D-904: bigger, was 0.39)
+	_mm_home = _missile_multimesh(Vector2(0.2, 0.8))   # D-884; D-907: thin green missiles
 	_mm_shots2 = _multimesh(Vector2(0.16, 0.8), P2_SHOT, 0.0, 2, 1)     # D-777: the second player's: green
 	_mm_lance2 = _multimesh(Vector2(0.16, 1.1), P2_SHOT, 0.0, 2, 1)
 	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
@@ -1924,15 +1924,14 @@ func _multimesh(size: Vector2, tint: Color, pulse: float, priority: int, shape: 
 	return mm
 
 
-## D-885: the Smart gun's shots: the director's green flame, round and spinning.
-func _flame_multimesh(diameter: float) -> MultiMesh:
+## D-907: the Smart gun's shots: thin green missiles, nose along their way (D-885 had round flames).
+func _missile_multimesh(size: Vector2) -> MultiMesh:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(diameter, diameter)
+	pm.size = size
 	var mat := ShaderMaterial.new()
-	mat.shader = FLAME_SHADER
-	mat.set_shader_parameter("flame", load("res://assets/textures/shmup/smart_flame.png"))
+	mat.shader = SMART_MISSILE_SHADER
 	mat.render_priority = 2
 	pm.material = mat
 	mm.mesh = pm
@@ -1991,7 +1990,7 @@ const JET_STATS := {"eagle": [3, 4], "lance": [5, 2]}
 const LANCE_BLUE := Color(0.25, 0.75, 1.0)   # its shots
 const RETICLE_SHADER := preload("res://games/shmup/shaders/reticle.gdshader")   # D-887
 var _reticles := {}   # enemy id -> its lock-on reticle
-const FLAME_SHADER := preload("res://games/shmup/shaders/flame_shot.gdshader")   # D-885
+const SMART_MISSILE_SHADER := preload("res://games/shmup/shaders/smart_missile.gdshader")   # D-907
 var _jet_kind := "eagle"
 
 
@@ -4707,6 +4706,10 @@ func _animate_bullets() -> void:
 			elif back < _mm_back.instance_count:
 				_mm_back.set_instance_transform(back, tf)
 				back += 1
+		elif s.has("home"):   # D-884 (D-907: either player's)
+			if homes < _mm_home.instance_count:
+				_mm_home.set_instance_transform(homes, tf)
+				homes += 1
 		elif int(s.get("by", 0)) == 1:   # D-777: the second player's
 			if s.has("lance"):
 				if lances2 < _mm_lance2.instance_count:
@@ -4716,10 +4719,6 @@ func _animate_bullets() -> void:
 			elif n2 < _mm_shots2.instance_count:
 				_mm_shots2.set_instance_transform(n2, tf)
 				n2 += 1
-		elif s.has("home"):   # D-884
-			if homes < _mm_home.instance_count:
-				_mm_home.set_instance_transform(homes, tf)
-				homes += 1
 		elif s.has("lance"):   # D-769: wider the harder it hits
 			if lances < _mm_lance.instance_count:
 				tf.basis = tf.basis.scaled(Vector3(0.7 + 0.3 * float(s.dmg), 1.0, 1.0))

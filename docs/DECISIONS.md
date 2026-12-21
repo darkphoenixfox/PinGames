@@ -7404,3 +7404,10 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Parked jet:** the carrier's forward one is 0.16 further to the right; its wing tip was in the way of the taxi.
 - **Dev flag:** `--ss-land-off=X` with `--ss-auto` lands that far off the line.
 - **Status:** Accepted (for the director to play)
+
+## D-907: Redline Zero: Smart's shots are thin green missiles
+- **Date:** 2026-12-21
+- **Decision (director):** the Smart gun's bullets do not look good; thin, missile-shaped green ones that turn the way they are going. Supersedes the flames of D-885 and their size in D-904.
+- **How:** `shaders/smart_missile.gdshader` draws it (no texture): pointed nose, small fins, a flickering exhaust, 0.065 across and about 0.75 long with the exhaust (first shown at 0.11 and 1.1; the director: thinner and smaller). View only: damage, range, turning and hits are unchanged. Player 2's Smart shots are the same missiles (they were the plain green bolts of D-777).
+- **Kept, not used:** `smart_flame.png` and `flame_shot.gdshader`, until the director has seen the missiles.
+- **Status:** Accepted (for the director to see)
