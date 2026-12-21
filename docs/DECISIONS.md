@@ -7339,3 +7339,68 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Date:** 2026-12-20
 - **Decision:** Replace the three flat-colour fin surfaces with a single swept airfoil. Both sides use a 128 × 192 material baked from the Lance painting. Neutralize twilight illumination on the silver panels, keeping the panel seams, red-orange stripe and deep navy cap. Retain the original fuselage, engine mounts and collision geometry.
 - **Status:** Accepted
+
+## D-897: Redline Zero: Smart turns at its own pilot's level; every dropped gun capsule is random
+- **Date:** 2026-12-21
+- **Bugs:** a Smart shot turned by the level of the first pilot's gun, so player 2's Smart changed with player 1's. A gun capsule in place of a shield capsule (D-609) and those a boss lets go (D-665) always started as Vulkan, against D-887.
+- **Fix:** each Smart shot keeps the level it was fired at. Both kinds of capsule start as any of the three guns (`_random_gun`). The boss rush's packs (D-863) keep their two Vulkans, so both can go to one gun.
+- **Status:** Accepted
+
+## D-898: Redline Zero: Smart hits harder
+- **Date:** 2026-12-21
+- **Decision (director: fix it; numbers a proposal):** only the damage changes: 1.5, 1.25, 1.25, 1.5 and 2.0 a shot at levels 1 to 5 (`GREEN_DMG`; D-886 had 0.5). Its rate of fire, size, range and turning stay as D-886 and D-887 have them. Parts of a point add up on the enemy.
+- **Measured** (a bot, stages 1 to 3 on normal, the level held; enemies shot down, and s to down the first boss): Smart 48 %, 87 %, 96 % and 73, 35, 20 s at levels 1, 3, 5 (it was 22 %, 56 %, 76 % and over 150, 90, 85 s). Vulkan 52 %, 82 %, 96 % and 55, 18, 9 s; Laser 55 %, 80 %, 91 % and 41, 16, 7 s. So it clears the screen as well as the others, and is the slowest against a boss.
+- **Status:** Accepted (for the director to play)
+
+## D-899: Redline Zero: boss fire evened out from stage to stage
+- **Date:** 2026-12-21
+- **Context:** enemy fire jumped by half from stage 5 to 6 and fell by a third from 7 to 8. Measured apart, the waves grow evenly but for stages 8 and 9; the jumps are the bosses'.
+- **Change:** a stage's `boss_rate` multiplies its boss's fire: 6: 0.76, 7: 0.83, 8: 1.1, 9: 0.85, 10: 0.95, 11: 0.76, 12: 0.9, 13: 0.73, 14: 1.2, 15: 0.9. `wave_rate` does the same for the waves: 8: 1.3, 9: 1.2. Each stage's own `rate` is as D-868 left it. The boss rush is unchanged.
+- **Measured** (`shmup_balance.gd`, now with waves and boss apart; normal, gun 3; bullets fired a second, stages 4 to 15): 8.6, 9.5, 12.3, 14.5, 12.5, 14.2, 14.4, 17.5, 15.3, 17.5, 13.3, 17.3 (were 9.2, 9.7, 14.4, 16.9, 10.9, 14.5, 14.3, 19.8, 17.2, 22.3, 12.0, 18.8).
+- **Status:** Accepted (for the director to play)
+
+## D-900: Redline Zero: points for flying well
+- **Date:** 2026-12-21
+- **Context:** with the medals gone (D-680) only kills, landings and bombs left paid.
+- **Rules (a proposal, for the director to play):** a flight shot down whole pays 500 times the chain of whole flights in a row, 5,000 at most; one plane getting away ends the chain. A bullet thrown back by a roll pays 100, a shell 200, up to 10,000 a stage (so a boss can't be farmed). A stage flown without a hit pays 20,000 at the landing, to each pilot who did it; not for a stage joined half way.
+- **Status:** Accepted (for the director to play)
+
+## D-901: Redline Zero: the stage's results after the landing
+- **Date:** 2026-12-21
+- **Decision:** under PERFECT LANDING and the like: enemies shot down of those sent in, whole flights, thrown-back points, NO DAMAGE, the landing's bonus and the bombs left. A line with nothing to say is left out. It takes the place of the old one-line tally, in the same 5 s.
+- **Status:** Accepted
+
+## D-902: gamepad rumble
+- **Date:** 2026-12-21
+- **Decision:** `CabinetInput.rumble(player, weak, strong, seconds)`, for any game; Redline Zero is the first to use it: a hit (harder for a bigger one), a jet lost, the bomb's blast, a boss's beam, a boss going down. Only the pad in the player's hands shakes, never while they play on keys. An extra (D-007). The operator menu has GAMEPAD RUMBLE (`operator/rumble`, on).
+- **Status:** Accepted
+
+## D-903: Redline Zero: a high score table for each difficulty; only full runs count
+- **Date:** 2026-12-21
+- **Context:** one table held every difficulty and starting stage, and a boss pays 10,000 times the stage's number, so a game begun at stage 16 beat any played from the start.
+- **Decision:** EASY, NORMAL and HARD have their own tables (`shmup_easy`, ...). A game begun at a later stage, or at a boss, is practice: its points go to no table, and GAME OVER says so. The stage menu says which count. The game picker and the attract pages show the table of the difficulty last played.
+- **Old scores:** the old `shmup` table stays in `scores.cfg` but is not shown. Resetting the game's scores in the operator menu clears it and all three.
+- **Status:** Accepted
+
+## D-904: Redline Zero: Smart with some punch
+- **Date:** 2026-12-21
+- **Context (director, having played D-898):** Smart is still a pea shooter.
+- **Change (a proposal, for the director to play; amends D-886 and D-898):** the flame is 0.62 across (was 0.39); it fires as often as the Laser (`GREEN_GAP` 1.5, was 2.0); a shot does 2, 1.5, 1.5, 1.5 and 2 at levels 1 to 5, so the first level downs a basic stage 1 fighter on normal in one hit. Range and turning are unchanged.
+- **Status:** Accepted (for the director to play)
+
+## D-905: Redline Zero: Smart softer from level 2
+- **Date:** 2026-12-21
+- **Context (director, having played D-904):** at level 2 all challenge is gone.
+- **Change (a proposal, for the director to play; amends D-904):** a shot does 2, 1, 0.75, 0.75 and 1 at levels 1 to 5 (was 2, 1.5, 1.5, 1.5, 2). Level 1, the flame's size and the fire rate stay as D-904.
+- **Measured** (a bot, stages 1 to 3 on normal; enemies shot down at levels 1 to 5): 69, 78, 80, 92, 94 % (D-904: 69, 87, 94, 95, 96); Vulkan 52, 72, 82, 93, 96; Laser 55, 70, 80, 91, 91. The first boss takes 41, 41, 44, 47 and 31 s, against Vulkan's 55, 27, 18, 13 and 9: Smart is for the waves, the others for bosses.
+- **Status:** Accepted (for the director to play)
+
+## D-906: Redline Zero: a landing far off the line never flies through anything
+- **Date:** 2026-12-21
+- **Context (director):** landing far from the line on purpose, the jet clips through buildings or goes down in the water. It must not clip through scenery, the carrier included.
+- **Cause:** every approach came down at the same rate wherever the jet was, and the wave-off (D-678) only took it across in the last fifth, already low.
+- **Change (amends D-609 and D-678):** each jet has its own height (`air`). Off the strip's line it stays at 95 % of its height, over everything, and comes down only over the deck. It is committed at 66 % of the approach (`LAND_LOCK`, was 80 %), or sooner if it is too far out to reach the strip in time; then it is flown across on a smooth curve and down into a lane with nothing in it (`LAND_LANE`). The landing is judged by where it was when committed; bonuses unchanged.
+- **Wingmen** do not land: they fly on ahead over the zone and join the jet again at the end of the take-off. The carrier's tower stood in the right one's way even on a perfect landing.
+- **Parked jet:** the carrier's forward one is 0.16 further to the right; its wing tip was in the way of the taxi.
+- **Dev flag:** `--ss-land-off=X` with `--ss-auto` lands that far off the line.
+- **Status:** Accepted (for the director to play)

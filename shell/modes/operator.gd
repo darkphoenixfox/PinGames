@@ -221,6 +221,7 @@ func _gameplay_items() -> Array:
 		_cfg_choice("OP_TUTORIALS", "operator", "tutorials", [true, false], _on_off()),   # D-825
 		_cfg_choice("OP_RZ_AUTO_FIRE", "operator", "rz_auto_fire", [true, false], _on_off()),   # D-844
 		_cfg_choice("OP_RC_DRIFT_HOLD", "operator", "rc_drift_hold", [true, false], _on_off()),   # D-846
+		_cfg_choice("OP_RUMBLE", "operator", "rumble", [true, false], _on_off()),   # D-902
 		_cfg_choice("OP_PAUSE_EXIT", "operator", "pause_exit", [true, false], _on_off()),   # D-845
 	]
 

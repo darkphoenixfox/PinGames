@@ -99,11 +99,14 @@ func _title_page() -> void:
 func _scores_page(id: String) -> void:
 	var info := Registry.info(id)
 	var accent: Color = info.get("color", UI.CYAN)
-	var table := HighScores.get_table(id)
+	var table_id: String = HighScores.shown_table(id)
+	var table := HighScores.get_table(table_id)
 	var col := UI.vstack(26)
 	col.add_child(_game_title(id, 520.0))
 	col.add_child(UI.spacer(10))
 	col.add_child(UI.styled_label(tr("ATTRACT_HIGH_SCORES"), UI.SHELL_TITLE_FONT, 2))
+	if HighScores.table_note(table_id) != "":   # D-903
+		col.add_child(UI.styled_label(HighScores.table_note(table_id), UI.SHELL_TEXT_FONT, 1))
 	col.add_child(UI.spacer(30))
 	for i in table.size():
 		var row: Array = table[i]

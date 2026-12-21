@@ -63,6 +63,8 @@ const DEFAULTS := {
 		"rz_auto_fire": true,
 		# D-846: Turbo Run: a drift goes on by itself (off: it ends when the steering is let go).
 		"rc_drift_hold": true,
+		# D-902: a game shakes the gamepad of the player it happens to.
+		"rumble": true,
 		# D-845: the pause menu offers EXIT TO WINDOWS (a public machine turns it off).
 		"pause_exit": true,
 		# D-379: the first-run controls setup has been completed.

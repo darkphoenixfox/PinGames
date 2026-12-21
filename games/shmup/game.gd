@@ -86,7 +86,7 @@ const APRON_HELIS := [Vector3(2.4, 0.0, -2.2), Vector3(2.4, 0.0, -7.4)]
 ## D-610: the director's carrier: its three lifts, from its origin (x right, z astern).
 ## A helicopter stands on the port one; a jet on each starboard one for each spare jet.
 const LIFT_PORT := Vector3(-2.8, 0.0, 5.85)
-const LIFTS_STARBOARD := [Vector3(1.05, 0.0, 2.2), Vector3(0.94, 0.0, 0.47)]
+const LIFTS_STARBOARD := [Vector3(1.05, 0.0, 2.2), Vector3(1.1, 0.0, 0.47)]   # (D-906: the second was at 0.94, its wing in the way of the taxi)
 const TERRAINS := {"ocean": 0, "desert": 1, "jungle": 2, "forest": 3, "city": 4, "snow": 5, "metro": 6}   # D-652
 const GROUND_TEX := "res://assets/textures/shmup/ground/%s.png"   # D-652: a painted ground for each land
 ## D-652: what stands on each land, picked at random (a name more than once: more of it),
@@ -278,6 +278,7 @@ var _select_index := 1
 var _select_from := false     # D-707: its third page: from the stage's start, or straight to its boss
 var _picked_stage := 1
 var _from_boss := false
+var _practice := false         # D-903: not begun at stage 1's start: its points go to no table
 var _select_stage := false    # D-589: the menu's second page: which stage to start on
 var _picked_difficulty := "normal"
 var _over_t := -1.0
@@ -320,6 +321,11 @@ void fragment() {
 		_blue_mat = ShaderMaterial.new()
 		_blue_mat.shader = sh
 	return _blue_mat
+
+
+## D-903: a table for each difficulty, for games flown from the start of stage 1.
+func score_table() -> String:
+	return "" if _practice else "shmup_" + sim.difficulty
 
 
 func get_info() -> Dictionary:
@@ -906,6 +912,9 @@ func _process(delta: float) -> void:
 			var r := CabinetInput.is_down(&"flip_r")
 			if Config.cli.has("ss-auto"):   # dev: the autopilot flies
 				var d := sim.auto_dir()
+				if Config.cli.has("ss-land-off") and sim.state == Sim.State.LANDING:   # D-906 (dev): it lands this far off the line
+					var gap: float = sim.land_x() + float(str(Config.cli["ss-land-off"])) - sim.player_x
+					d = 0 if absf(gap) < 0.1 else int(signf(gap))
 				l = d < 0
 				r = d > 0
 			sim.auto_fire = not _manual_fire()
@@ -1173,6 +1182,7 @@ func _handle_events() -> void:
 				_scene("bomb", [tr("SS_BOMB")])
 			"bomb_blast":
 				_scene("bomb_blast", [tr("SS_BOMB")])
+				_rumble(-1, 0.6, 0.9, 0.6)
 				_bomb_blast(e[1])
 				_bomb_crater(e[1])   # D-672
 			"boss_charge":   # D-609
@@ -1185,10 +1195,12 @@ func _handle_events() -> void:
 					_beam_sound.pitch_scale = clampf(1.48 / maxf(0.5, float(bb.beam_t)), 1.0, 1.6)
 			"boss_beam":
 				_beam_sound = _sfx("ss_beam")
+				_rumble(-1, 0.35, 0.15, 0.5)
 				_shake = maxf(_shake, 0.4)
 			"player_hit":   # D-563: the shield took it: the jet and the screen shake
 				_use(int(e[4]))
 				_boom(false)   # D-643: an explosion (was a synth zap)
+				_rumble(int(e[4]), 0.4, 0.35 + 0.3 * float(e[2]), 0.22)
 				_shake = maxf(_shake, 0.3 + 0.25 * float(e[2]))
 				_jet_shake = JET_WOBBLE_TIME
 				_hit_fx.smoke_at(_to_world(e[1], 0.4), 5 + int(e[3]) * 4, Color(0.2, 0.2, 0.22, 0.6), 0.7, 1.4)
@@ -1201,6 +1213,7 @@ func _handle_events() -> void:
 				else:
 					_scene("hit")
 			"player_dead":
+				_rumble(int(e[2]), 1.0, 1.0, 0.8)
 				_sfx("ss_voice_eject")   # D-713, D-714: "eject", three times
 				_scene("dead", [tr("SS_DMD_DOWN"), _land() == "ocean"])
 				_stop_charge()
@@ -1243,13 +1256,19 @@ func _handle_events() -> void:
 			"terrain":   # D-857: a mixed stage's second land, from just beyond the top of the screen
 				_go_terrain(str(e[1]), MIX_EDGE_AHEAD)
 			"boss_down":   # D-857: the first of two (its explosion is its enemy_dead's)
+				_rumble(-1, 0.6, 0.8, 0.5)
 				_shake = maxf(_shake, 0.7)
 			"boss_dead":
+				_rumble(-1, 0.8, 1.0, 1.0)
 				Audio.stop_music(3.0)   # D-573: the song fades out; the jingle waits for the landing
 				_boom(true)
 				_shake = 0.9
 				_say(tr("SS_STAGE_CLEAR"), "", 3.0)
 				_scene("boss_dead", [tr("SS_STAGE_CLEAR"), str(sim.boss_def().kind)])
+			"flight_bonus":   # D-900
+				_popup(tr("SS_FLIGHT_CHAIN") % [int(e[2]), ScoreTable.format_score(int(e[3]))], e[1], Color(1.0, 0.85, 0.3))
+			"thrown_bonus":
+				_popup(tr("SS_THROWN") % ScoreTable.format_score(int(e[2])), e[1], P_COLOURS[int(e[3])] if _two else Color(1.0, 0.85, 0.3))
 			"group_clear":
 				_scene("flight_down", [tr("SS_DMD_FLIGHT")])
 			"reflect":   # D-659: a bullet thrown back by the roll
@@ -1282,12 +1301,33 @@ func _handle_events() -> void:
 			"landed":
 				_sfx("ss_landed")
 				var t: Dictionary = e[2]
-				_say(tr(LAND_NAMES[e[1]]), tr("SS_TALLY") % [ScoreTable.format_score(int(t.landing_bonus)),
-					int(t.bombs), ScoreTable.format_score(int(t.bomb_bonus))], Sim.LANDED_TIME - 0.6)
+				_say(tr(LAND_NAMES[e[1]]), _results(t), Sim.LANDED_TIME - 0.4)
 				_scene("landed", [tr(LAND_NAMES[e[1]]), str(e[1]), sim.zone == "carrier", sim.boss_scenery()])
 			"game_over":
 				_begin_over()
 		_use(_lead_i())
+
+
+## D-902: the gamepad shakes (player `who`'s; -1: everyone's). Not in the demo.
+func _rumble(who: int, weak: float, strong: float, seconds: float) -> void:
+	if _phase == "play":
+		CabinetInput.rumble(who, weak, strong, seconds)
+
+
+## D-901: the stage's results, a line each, under how the landing went.
+func _results(t: Dictionary) -> String:
+	var out: PackedStringArray = [tr("SS_RES_ENEMIES") % [int(t.kills), int(t.enemies)]]
+	if int(t.flights) > 0:
+		out.append(tr("SS_RES_FLIGHTS") % [int(t.flights), ScoreTable.format_score(int(t.flight_points))])
+	if int(t.thrown_points) > 0:
+		out.append(tr("SS_RES_THROWN") % ScoreTable.format_score(int(t.thrown_points)))
+	for i in t.clean:
+		var line := tr("SS_RES_CLEAN") % ScoreTable.format_score(Sim.NO_DAMAGE_BONUS)
+		out.append(line if not _two else tr("SS_PLAYER_%d" % (int(i) + 1)) + ": " + line)
+	out.append(tr("SS_RES_LANDING") % ScoreTable.format_score(int(t.landing_bonus)))
+	if int(t.bombs) > 0:
+		out.append(tr("SS_RES_BOMBS") % [int(t.bombs), ScoreTable.format_score(int(t.bomb_bonus))])
+	return "\n".join(out)
 
 
 ## D-653: plays a DMD scene, unless a more important one is playing (two of
@@ -1814,7 +1854,7 @@ func _build_world() -> void:
 	_build_player()
 	_mm_shots = _multimesh(Vector2(0.16, 0.8), SHOT_RED, 0.0, 2, 1)   # D-585: blue energy bolts
 	_mm_lance = _multimesh(Vector2(0.16, 1.1), LANCE_BLUE, 0.0, 2, 1)   # D-769: the lance's: blue, long
-	_mm_home = _flame_multimesh(0.39)   # D-884, D-885: round spinning flames
+	_mm_home = _flame_multimesh(0.62)   # D-884, D-885: round spinning flames (D-904: bigger, was 0.39)
 	_mm_shots2 = _multimesh(Vector2(0.16, 0.8), P2_SHOT, 0.0, 2, 1)     # D-777: the second player's: green
 	_mm_lance2 = _multimesh(Vector2(0.16, 1.1), P2_SHOT, 0.0, 2, 1)
 	# D-691: thrown back by a roll: the enemy's own bullets (the fireball, and
@@ -4462,9 +4502,9 @@ func _animate_player(delta: float) -> void:
 func _animate_jet(delta: float, playing: bool) -> bool:
 	# (0.22: the model's wheels are that far under its middle, D-574.)
 	var deck_y := GROUND_Y + float(DECK_Y[sim.zone]) * KG + 0.22
-	var y := lerpf(deck_y, 0.0, sim.alt)
+	var y := lerpf(deck_y, 0.0, sim.air)   # D-906: its own height
 	_player.visible = playing and sim.alive
-	var size := ((CAM_HEIGHT - y) / CAM_HEIGHT) * lerpf(0.82, 1.0, sim.alt) * PLANE_SIZE
+	var size := ((CAM_HEIGHT - y) / CAM_HEIGHT) * lerpf(0.82, 1.0, sim.air) * PLANE_SIZE
 	# D-574: the take-off is a loop: off the deck, up to the camera, over on
 	# its back at the top and down to the height it fights at.
 	_loop = 0.0
@@ -4564,18 +4604,27 @@ func _animate_jet(delta: float, playing: bool) -> bool:
 	_charge_ring.visible = charging
 	if charging:
 		_charge_mat.set_shader_parameter("arc", sim.bomb_hold / Sim.BOMB_HOLD)
+	# D-906: the wingmen do not land (the carrier's tower is in their way): they
+	# stay up, fly on ahead over the zone, and join it again after its take-off.
+	var away := 0.0
+	if sim.state == Sim.State.LANDING:
+		away = smoothstep(0.35, 0.75, sim.state_t / Sim.LANDING_TIME)
+	var grounded := sim.state == Sim.State.LANDED or away >= 1.0 \
+		or (sim.state == Sim.State.TAKEOFF and sim.state_t < Sim.TAKEOFF_TIME * 0.85)
 	for i in _kicks.size():
 		var k: Node3D = _kicks[i]
-		_kick_show[i] = move_toward(_kick_show[i], 1.0, delta * 2.5) if sim.kicks[i] else 0.0   # D-573: shot down, it is gone at once
+		_kick_show[i] = move_toward(_kick_show[i], 1.0, delta * 2.5) if sim.kicks[i] and not grounded else 0.0   # D-573: shot down, it is gone at once
 		k.visible = _kick_show[i] > 0.01
 		var side := -1.0 if i == 0 else 1.0
 		# They fly in from behind and hold station off each wing.
 		k.position = Vector3(side * Sim.SIDEKICK_X, 0.0, lerpf(6.0, Sim.SIDEKICK_Y, _kick_show[i]))
+		if sim.state == Sim.State.LANDING:
+			k.position += Vector3(0.0, maxf(0.0, -y) / size, -26.0 * away)
 		# (After a barrel roll the jet's own angle is a whole turn on: D-579.)
 		k.rotation.z = _jet.rotation.z if sim.roll_t > 0.0 else wrapf(_jet.rotation.z, -PI, PI) * 0.8
 		k.rotation.x = _jet.rotation.x   # D-573: they pitch with the jet
 		# D-658: on its last hit it trails smoke.
-		if k.visible and int(sim.kick_hp[i]) == 1 and playing and Engine.get_process_frames() % 4 == 0:
+		if k.visible and away == 0.0 and int(sim.kick_hp[i]) == 1 and playing and Engine.get_process_frames() % 4 == 0:
 			_hit_fx.smoke_at(_to_world(Vector2(sim.player_x + side * Sim.SIDEKICK_X, sim.player_y + Sim.SIDEKICK_Y + 0.2), 0.3),
 				1, Color(0.16, 0.16, 0.18, 0.6), 0.5, 0.35)
 	return burning
@@ -5379,14 +5428,15 @@ func _enter_attract() -> void:
 	_attract_ui.add_child(_attract_blink)
 	_ui.add_child(_attract_ui)
 	var title: String = tr("GAME_SHMUP_TITLE")
+	var table_id: String = HighScores.shown_table("shmup")
 	_attract_steps = [
 		[func(): Dmd.show_image(load(DMD_LOGO)), 3.0],
 		[func(): Dmd.show_text(title, tr("SS_PRESS_START"), Dmd.RED, Dmd.WHITE), 2.5],
 		[func(): Dmd.show_text(tr("SS_EXTRA_AT"), "  ".join(Sim.EXTRA_LIFE_AT.map(
 			func(v): return ScoreTable.format_score(int(v)))), Dmd.CYAN, Dmd.YELLOW), 2.2],
-		[func(): Dmd.show_text(tr("ATTRACT_HIGH_SCORES"), "", Dmd.YELLOW), 1.4],
+		[func(): Dmd.show_text(tr("ATTRACT_HIGH_SCORES"), HighScores.table_note(table_id), Dmd.YELLOW), 1.4],
 	]
-	var table: Array = HighScores.get_table("shmup")
+	var table: Array = HighScores.get_table(table_id)
 	for i in mini(5, table.size()):
 		var row: Array = table[i]
 		var line := "%d. %s %s" % [i + 1, row[0], ScoreTable.format_score(int(row[1]))]
@@ -5489,6 +5539,8 @@ func _build_select(rows: Array, cols: int = 1) -> void:
 		col.add_child(mid)
 		_select_line = UI.label("", 36, UI.WHITE)
 		col.add_child(_select_line)
+	if _select_stage:   # D-903
+		col.add_child(UI.label(tr("SS_PRACTICE_HINT"), 36, UI.YELLOW))
 	col.add_child(UI.label(tr("SS_SELECT_HINT"), 36, UI.CYAN))
 	_ui.add_child(_select_ui)
 	_refresh_select()
@@ -5590,6 +5642,7 @@ func _confirm_select() -> void:
 	if is_instance_valid(_select_ui):
 		_select_ui.queue_free()
 	_start_stage = stage
+	_practice = stage != 1 or _from_boss
 	# D-769: then the jet, on the carrier (scripted runs name theirs: --ss-jet).
 	if Config.cli.has("press") or Config.cli.has("ss-jet"):
 		_launch_game(str(Config.cli.get("ss-jet", "eagle")))
@@ -6386,6 +6439,8 @@ func _over(delta: float) -> void:
 			_over_ui.add_child(UI.styled_label(tr("SS_FINAL_SCORE"), MSG_FONT, 2))
 			_over_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), MSG_FONT, 3))
 			_add_continues_left(0)
+		if _practice:   # D-903
+			_over_ui.add_child(UI.label(tr("SS_PRACTICE"), 36, UI.WHITE))
 		_over_ui.add_child(UI.spacer(60))
 		_over_prompt = UI.styled_label(tr("SS_PRESS_BUTTON"), MSG_FONT, 2)
 		_over_prompt.modulate.a = 0.0

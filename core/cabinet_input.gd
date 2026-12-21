@@ -83,6 +83,7 @@ var _prefer := [-1, -1]
 ## and the pad that last pressed one of a player's actions (who is playing).
 var press_pad := {}
 var play_pad := -1
+var _hand_pad := -1   # D-902: the pad of the last press of a player's action (-1: a key, a cabinet button, touch)
 ## D-799: one player with more pads connected: only this pad plays and works
 ## the menus (-1: any pad, as before). The other pads' START is reported by
 ## `guest_start` (a second player wanting in).
@@ -327,6 +328,20 @@ func _pads_of(player: int) -> Array:
 	return [] if devices[player] < 0 else [devices[player]]
 
 
+## D-902: shakes a player's gamepad (-1: everyone's): `weak` and `strong` are
+## its two motors, 0..1. With one player it is the pad in their hands: nothing
+## shakes while they play on keys. An extra: no game may need it (D-007).
+func rumble(player: int, weak: float, strong: float, seconds: float) -> void:
+	if not has_focus or not bool(Config.get_value("operator", "rumble")):
+		return
+	var pads: Array = [_hand_pad]
+	if two_player:
+		pads = devices if player < 0 else [devices[player]]
+	for dev in pads:
+		if int(dev) >= 0:
+			Input.start_joy_vibration(int(dev), clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
+
+
 ## D-796: the pad holding one of the action's pad inputs now (-1: none).
 func _pad_pressing(action: StringName) -> int:
 	var binds: Array = SINGLE_PAD.get(String(action).trim_prefix("p2_"), [])
@@ -403,6 +418,8 @@ func _process(_delta: float) -> void:
 		if Input.is_action_just_pressed(action):
 			_down_since[action] = Time.get_ticks_msec()
 			press_pad[action] = _pad_pressing(action)   # D-796
+			if action in PLAYER_ACTIONS:
+				_hand_pad = press_pad[action]
 			if action in PLAYER_ACTIONS and press_pad[action] >= 0:
 				play_pad = press_pad[action]
 			if not _muted:

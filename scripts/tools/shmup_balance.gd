@@ -20,7 +20,7 @@ func _init() -> void:
 	var gun := int(a[3]) if a.size() > 3 else 3
 	var diff := str(a[4]) if a.size() > 4 else "normal"
 	var Sim = load("res://games/shmup/sim.gd")
-	print("stage  jets_lost  time_s  killed%%  on_screen(avg/max)  tough%%  bombs  bullets(avg/max)  fired/s  near/s  bullet_speed   (gun %d, %s, %d runs)" % [gun, diff, runs])
+	print("stage  jets_lost  time_s  killed%%  on_screen(avg/max)  tough%%  bombs  bullets(avg/max)  fired/s  near/s  bullet_speed  fired/s(waves/boss)   (gun %d, %s, %d runs)" % [gun, diff, runs])
 	for st in range(first, last + 1):
 		var lost := 0.0
 		var secs := 0.0
@@ -35,6 +35,8 @@ func _init() -> void:
 		var bul := 0.0
 		var bul_peak := 0
 		var fired := 0.0
+		var fired_boss := 0.0   # of those, in the boss fight
+		var boss_t := 0.0
 		var near := 0.0
 		var play_t := 0.0
 		var bspeed := 0.0
@@ -88,11 +90,14 @@ func _init() -> void:
 					bul += s.bullets.size()
 					bul_peak = maxi(bul_peak, s.bullets.size())
 					play_t += DT
+					var fight: bool = not s.boss.is_empty()
+					boss_t += DT if fight else 0.0
 					for b in s.bullets:
 						var key := int(b.id)
 						if not bseen.has(key):
 							bseen[key] = true
 							fired += 1.0
+							fired_boss += 1.0 if fight else 0.0
 						# a bullet that passes within 1 unit of the jet: what a person has to dodge
 						if not b.has("near") and absf(float(b.pos.y) - s.player_y) < 0.6 and absf(float(b.pos.x) - s.player_x) < 1.0:
 							b["near"] = true
@@ -104,9 +109,10 @@ func _init() -> void:
 			if s.state != Sim.State.CLEAR:
 				unclear += 1
 			secs += t
-		print("%5d  %9.1f  %6.0f  %7.0f  %8.1f / %-8d  %5.0f  %5.1f  %7.1f / %-6d  %7.1f  %6.2f  %8.2f%s" % [st, lost / runs, secs / runs,
+		print("%5d  %9.1f  %6.0f  %7.0f  %8.1f / %-8d  %5.0f  %5.1f  %7.1f / %-6d  %7.1f  %6.2f  %8.2f  %6.1f / %-6.1f%s" % [st, lost / runs, secs / runs,
 			100.0 * killed / maxf(1.0, spawned), crowd / maxf(1.0, crowd_n), peak,
 			100.0 * golds / maxf(1.0, spawned), bombs / runs, bul / maxf(1.0, crowd_n), bul_peak,
 			fired / maxf(0.01, play_t), near / maxf(0.01, play_t), bspeed / runs,
+			(fired - fired_boss) / maxf(0.01, play_t - boss_t), fired_boss / maxf(0.01, boss_t),
 			"" if unclear == 0 else "   (%d not cleared)" % unclear])
 	quit()

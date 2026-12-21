@@ -105,7 +105,20 @@ const TAKEOFF_RUN := 0.32            # the part of it spent on the deck
 const CLEAR_TIME := 3.5
 const LANDING_TIME := 6.0
 const LANDED_TIME := 5.0
-const LAND_LOCK := 0.8             # D-609: of the approach; from there the jet is committed, no more steering
+const LAND_LOCK := 0.66            # D-609: of the approach; from there the jet is committed, no more steering (D-906: was 0.8)
+## D-906: a jet never flies through what stands about the landing zone. Off
+## the line it stays at LAND_CLEAR (of the full height), over everything, and
+## only comes down over the deck. One too far out to reach the strip by
+## LAND_LOCK at LAND_REACH u/s is waved off there and then: it is flown across,
+## high, and down. Committed, every jet is brought into the zone's LAND_LANE
+## (how far off the line, left and right, nothing is in its way) before it
+## reaches the carrier's tower: by LAND_IN of the approach, LAND_IN_FAR from far off.
+const LAND_CLEAR := 0.95
+const LAND_REACH := 6.0
+const LAND_IN := 0.8
+const LAND_IN_FAR := 0.86
+const LAND_LANE := {"carrier": Vector2(-0.1, 0.0), "strip": Vector2(-0.9, 0.9)}
+const LAND_CLIMB := 2.0            # 1/s: the quickest its height changes
 const FLANK_TO_Y := -1.5           # D-612: the flights from the sides fly to the field's middle, here, first
 const FLANK_FLOOR_STEP := 0.0625   # D-868: 3.5 s to 3.0 by stage 15 (D-857: to 2.5)
 const FLANK_EVERY := 6.5           # D-609: s between flights that come in from the sides (less each stage)
@@ -162,6 +175,15 @@ const BOMB_BONUS := 1000
 
 const MEDAL_VALUES := [100, 200, 300, 500, 1000, 2000, 3000, 5000, 10000]
 const EXTRA_LIFE_AT := [50000, 150000, 400000]
+## D-900: points for flying well. A flight shot down whole pays FLIGHT_BONUS
+## times the chain (whole flights in a row, FLIGHT_CHAIN_MAX at most); one
+## plane getting away ends the chain. A bullet thrown back by a roll pays, a
+## shell twice. A stage flown without a hit pays at the landing.
+const FLIGHT_BONUS := 500
+const FLIGHT_CHAIN_MAX := 10
+const THROWN_BONUS := 100
+const THROWN_STAGE_MAX := 10000   # ... at most this much a stage: a boss left alive is not to be farmed
+const NO_DAMAGE_BONUS := 20000
 ## D-884: the main guns are pick-ups: P red (the spread: wider with each level),
 ## D blue (the lance's: one harder line), G green (shots that chase the enemies,
 ## each one weak). S is the shield, in its own capsule.
@@ -194,8 +216,9 @@ const JETS := {
 	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.0, "focus": true, "gun": "D"},
 }
 const BLUE_GAP := 1.5          # D-884: the blue gun's shots come this much slower (was the lance's "gap")
-const GREEN_GAP := 2.0         # D-886: Smart fires half as often
-const GREEN_DMG := 0.5         # D-886: and each shot does half the damage (the halves add up on an enemy)
+const GREEN_GAP := 1.5         # D-904: Smart fires as often as the Laser (D-886: 2.0)
+## D-905: what one Smart shot does at each level: a level adds shots, each one weaker (D-904: 1.5 to 2.0; D-886: 0.5). Parts of a point add up on an enemy.
+const GREEN_DMG := [2.0, 1.0, 0.75, 0.75, 1.0]
 const HOME_RADIUS := 0.23      # D-886: a Smart shot only turns towards an enemy this near: this share of the play area's width
 const HOME_TURN := 4.0         # D-884: rad/s a green shot can turn, plus HOME_TURN_LEVEL for each level
 const HOME_TURN_LEVEL := 0.9
@@ -365,6 +388,9 @@ const BOSS_SCORE := 10000
 ## u/s the stage flies at (D-553); a "speed" wave changes it on the way.
 ## D-614: "tough" multiplies its enemies' hit points (not its boss's) and
 ## "rate" how often everything in it fires: the later stages are harder.
+## D-899: "boss_rate" multiplies its boss's fire on top of that (1 if not given),
+## so that the boss fights get harder evenly from stage to stage; "wave_rate"
+## the same for the enemies before it.
 const STAGES := [
 	{"scenery": "ocean", "speed": 2.0, "waves": [
 		[1.5, "v", 0.0, {}], [5.0, "line", -1.0, {}], [8.5, "line", 1.0, {"drop": true}],
@@ -414,7 +440,7 @@ const STAGES := [
 		[42.0, "drones", -1.5, {}], [44.0, "artillery", 0.0, {}], [46.5, "swoop", 1.0, {}],
 		[49.0, "tanks", 2.5, {}], [52.0, "bomber", -2.0, {"pair": true}], [52.0, "bomber", 2.0, {"pair": true}], [58.0, "v", 0.0, {}],
 		[60.5, "drones", 0.0, {}], [63.0, "raider", 2.5, {}], [67.5, "line", -1.0, {}], [72.0, "boss", 0.0, {}]]},
-	{"scenery": "snow", "speed": 2.6, "tough": 1.9, "rate": 1.35, "waves": [
+	{"scenery": "snow", "speed": 2.6, "tough": 1.9, "rate": 1.35, "boss_rate": 0.76, "waves": [
 		[1.5, "swoop", -1.0, {}], [3.5, "swoop", 1.0, {"drop": true}], [6.0, "drones", 1.5, {}], [8.0, "artillery", -2.5, {}],
 		[10.0, "artillery", 2.5, {}], [12.5, "raider", 2.5, {}], [17.0, "helis", 0.0, {}], [19.5, "tanks", -1.5, {}],
 		[21.5, "v", 0.0, {}], [23.5, "drones", -2.0, {}], [26.5, "bomber", -2.0, {"pair": true}], [26.5, "bomber", 2.0, {"pair": true}],
@@ -423,7 +449,7 @@ const STAGES := [
 		[52.0, "swoop", -1.0, {}], [54.5, "v", 1.5, {}], [58.0, "bomber", 0.0, {}], [62.5, "drones", 2.0, {}],
 		[64.5, "drones", -2.0, {}], [67.0, "line", -1.0, {}], [69.5, "swoop", 1.0, {}], [74.0, "boss", 0.0, {}]]},
 	# D-770: the metropolis: the last stage. Its ground units keep to the boulevard (within 2.2 of the middle).
-	{"scenery": "metro", "speed": 2.7, "tough": 2.1, "rate": 1.45, "waves": [
+	{"scenery": "metro", "speed": 2.7, "tough": 2.1, "rate": 1.45, "boss_rate": 0.83, "waves": [
 		[1.5, "v", 0.0, {}], [3.5, "swoop", -1.0, {"drop": true}], [5.5, "tanks", 1.2, {}], [7.5, "drones", -2.0, {}],
 		[9.5, "helis", 0.0, {}], [12.0, "artillery", -1.8, {}], [13.0, "artillery", 1.8, {}], [15.5, "raider", -2.5, {}],
 		[15.5, "raider", 2.5, {}], [21.0, "line", 1.0, {"drop": true}], [23.0, "tanks", -1.2, {}], [25.0, "drones", 2.0, {}],
@@ -447,14 +473,14 @@ const STAGES := [
 ## (D-866: TOUGH_MAX; D-864 had it 2.15 to 2.5, D-857 2.2 to 2.9); "boss_hp"
 ## multiplies DUO_HP's hit points.
 const MIXES := [
-	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.1, "rate": 1.47, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
-	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.1, "rate": 1.49, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
-	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.1, "rate": 1.51, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
-	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.1, "rate": 1.53, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
-	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.1, "rate": 1.55, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
-	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.1, "rate": 1.57, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
-	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.1, "rate": 1.59, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
-	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.1, "rate": 1.61, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
+	{"lands": [0, 1], "bosses": [1, 3], "speed": 2.75, "tough": 2.1, "rate": 1.47, "wave_rate": 1.3, "boss_rate": 1.1, "boss_hp": 1.0},    # 8: sea, desert: crawler, gunship
+	{"lands": [2, 0], "bosses": [0, 2], "speed": 2.8, "tough": 2.1, "rate": 1.49, "wave_rate": 1.2, "boss_rate": 0.85, "boss_hp": 1.1},    # 9: jungle, sea: battleship, wing
+	{"lands": [3, 4], "bosses": [4, 3], "speed": 2.85, "tough": 2.1, "rate": 1.51, "boss_rate": 0.95, "boss_hp": 1.2},   # 10: forest, city: sentinel, gunship
+	{"lands": [5, 6], "bosses": [6, 4], "speed": 2.9, "tough": 2.1, "rate": 1.53, "boss_rate": 0.76, "boss_hp": 1.3},    # 11: snow, metro: citadel, sentinel
+	{"lands": [1, 2], "bosses": [5, 2], "speed": 2.95, "tough": 2.1, "rate": 1.55, "boss_rate": 0.9, "boss_hp": 1.4},   # 12: desert, jungle: hovercraft, wing
+	{"lands": [4, 0], "bosses": [0, 6], "speed": 3.0, "tough": 2.1, "rate": 1.57, "boss_rate": 0.73, "boss_hp": 1.5},     # 13: city, sea: battleship, citadel
+	{"lands": [6, 5], "bosses": [1, 2], "speed": 3.05, "tough": 2.1, "rate": 1.59, "boss_rate": 1.2, "boss_hp": 1.6},   # 14: metro, snow: crawler, wing (D-860)
+	{"lands": [5, 3], "bosses": [3, 5], "speed": 3.1, "tough": 2.1, "rate": 1.61, "boss_rate": 0.9, "boss_hp": 1.7},    # 15: snow, forest: gunship, hovercraft
 	# D-861: the last stage is a boss rush (it was D-860's desert, metro: citadel, hovercraft).
 	{"rush": true, "speed": 3.15, "tough": 2.1, "rate": 1.82, "boss_hp": 1.0},   # 16: every boss of stages 1 to 7, in their order
 ]
@@ -495,6 +521,8 @@ class Pilot:
 	var in_roll := false
 	var in_fire := false         # D-844: the fire button, pressed (it counts with `auto_fire` off)
 	var burst: int = 0           # D-844: shots still to come from the last press
+	var stage_hits: int = 0            # D-900: hits taken this stage
+	var thrown: int = 0                # D-900: points for the bullets this roll has thrown back
 	var score: int = 0                 # D-785: its own (the sim's `score` is everyone's together)
 	var lives: int = 1                 # one jet (D-563): its shield is what there is to lose
 	var jet: String = "eagle":            # D-769: which of JETS is flown (set before `setup`)
@@ -551,6 +579,10 @@ class Pilot:
 	var _locked: bool = false           # D-678: committed to the landing
 	var _waved: bool = false            # ... and off the strip then
 	var _lock_x: float = 0.0
+	var _lock_vx: float = 0.0           # D-906: its speed across, how far off the line and how far into the approach it was then
+	var _lock_off: float = 0.0
+	var _lock_k: float = 0.0
+	var air: float = 0.0                 # D-906: its own height, 0 on the deck to 1 (`alt` is the approach's)
 
 
 var pilots: Array = [Pilot.new()]
@@ -761,6 +793,11 @@ var land := "ocean"            # D-857: the land flown over now (a mixed stage's
 var medal_chain := 0
 var stage_kills := 0
 var stage_medals := 0
+var stage_enemies := 0         # D-901: enemies sent in this stage (bosses and rockets not counted, as in stage_kills)
+var stage_flights := 0         # ... flights shot down whole, and what they and the thrown-back bullets paid
+var stage_flight_points := 0
+var stage_thrown_points := 0
+var flight_chain := 0          # D-900: whole flights in a row
 
 ## The landing zone (D-552): a carrier at sea or a landing strip on land. It
 ## is a place on the ground and never moves: the jet takes off from it,
@@ -778,6 +815,9 @@ var deck_yaw: float:
 var _taxi_x0: float:
 	get: return cur._taxi_x0
 	set(v): cur._taxi_x0 = v
+var air: float:
+	get: return cur.air
+	set(v): cur.air = v
 const WAVE_YAW := 0.7          # D-678: rad, the most it slants in when waved round
 var _locked: bool:
 	get: return cur._locked
@@ -862,6 +902,7 @@ func join(p_jet: String = "eagle") -> bool:
 	jet = p_jet if JETS.has(p_jet) else "eagle"
 	lives = lives_total
 	rolls = roll_max()
+	pl.stage_hits = 1   # D-900: no bonus for a stage joined half way
 	shield = float(SHIELD_LEVELS)
 	shield_cap = SHIELD_LEVELS
 	player_x = clampf(lead.player_x + (-TAKEOFF_PART if lead.player_x > 0.0 else TAKEOFF_PART), -HALF_W + 1.0, HALF_W - 1.0)
@@ -960,7 +1001,7 @@ static func def_of(i: int) -> Dictionary:
 				"boss_hp": m.boss_hp, "rush": true}
 			return _mix_defs[i]
 		_mix_defs[i] = {"scenery": str(STAGES[int(m.lands[0])].scenery), "scenery2": str(STAGES[int(m.lands[1])].scenery),
-			"speed": m.speed, "tough": m.tough, "rate": m.rate, "boss_hp": m.boss_hp, "lands": m.lands, "bosses": m.bosses, "mix": true}
+			"speed": m.speed, "tough": m.tough, "rate": m.rate, "wave_rate": m.get("wave_rate", 1.0), "boss_rate": m.boss_rate, "boss_hp": m.boss_hp, "lands": m.lands, "bosses": m.bosses, "mix": true}
 	return _mix_defs[i]
 
 
@@ -1144,6 +1185,12 @@ func _begin_stage() -> void:
 	_flank_t = FLANK_EVERY
 	stage_kills = 0
 	stage_medals = 0
+	stage_enemies = 0
+	stage_flights = 0
+	stage_flight_points = 0
+	stage_thrown_points = 0
+	for pl in pilots:
+		pl.stage_hits = 0
 	# The take-off is from where the jet stands: the zone it last landed on.
 	zone = zone_for(start_scenery())
 	zone_s = scroll
@@ -1198,7 +1245,7 @@ func _step(dt: float) -> void:
 		# D-574: no steering on the zone or through the take-off loop.
 		# D-609: nor over the last of the approach: the jet is committed before it is down.
 		var controls := alive and (state == State.PLAY or state == State.CLEAR
-			or (state == State.LANDING and state_t < LANDING_TIME * LAND_LOCK))
+			or (state == State.LANDING and not _locked))
 		if bomb_t > 0.0:   # D-624: nor while it is up dropping a bomb, until it is back down
 			controls = false
 		if state == State.LANDED:
@@ -1273,19 +1320,7 @@ func _step(dt: float) -> void:
 			for pl in pilots:
 				cur = pl
 				deck_yaw = float(STRIP_YAW[zone]) * (1.0 - alt)   # D-610: it lines up with the strip as it comes down
-				# D-678: committed, and too far off to come down on the strip: it is
-				# not put there at the touch-down, it flies there, slanting in
-				# across the last of the approach, nose along its way.
-				if k >= LAND_LOCK and not _locked:
-					_locked = true
-					_lock_x = player_x
-					_waved = absf(player_x - land_x()) > DECK_HALF
-				if _waved:
-					var kk := smoothstep(LAND_LOCK, 1.0, k)
-					var to := land_x() + signf(_lock_x - land_x()) * DECK_HALF * 0.6
-					player_x = lerpf(_lock_x, to, kk)
-					player_vx = 0.0
-					deck_yaw += clampf((to - _lock_x) * 0.35, -WAVE_YAW, WAVE_YAW) * sin(PI * kk)
+				_fly_in(k, dt)
 			cur = _lead()
 			if state_t >= LANDING_TIME:
 				_touch_down()
@@ -1308,6 +1343,9 @@ func _step(dt: float) -> void:
 				stage += 1
 				_begin_stage()
 				return
+	if state != State.LANDING:
+		for pl in pilots:
+			pl.air = alt
 	carrier_y = PLAYER_Y - (zone_s - scroll)
 	_move_shots(dt)
 	_move_rockets(dt)
@@ -1328,6 +1366,10 @@ func _step(dt: float) -> void:
 			bomb_up = 0.0
 		safe_t = maxf(0.0, safe_t - dt)
 		roll_t = maxf(0.0, roll_t - dt)
+		if roll_t == 0.0 and pl.thrown > 0:   # D-900: the roll is over: what it threw back
+			events.append(["thrown_bonus", Vector2(player_x, player_y), pl.thrown, pl.index])
+			pl.thrown = 0
+			_check_score()
 		for i in 2:
 			_kick_safe[i] = maxf(0.0, float(_kick_safe[i]) - dt)
 		if alive and shield < float(shield_cap):
@@ -1618,8 +1660,9 @@ func _fire(dt: float) -> void:
 		match (-1 if gun == "G" else (0 if gun == "D" else weapon)):   # D-594: one line of shots to begin with
 			-1:   # D-884: the green gun: weak shots that turn towards the enemies
 				for gs in GREEN_SHOTS[clampi(weapon, 1, MAX_WEAPON) - 1]:
-					_shot(float(gs[0]), y - 0.1, float(gs[1]), GREEN_DMG)
+					_shot(float(gs[0]), y - 0.1, float(gs[1]), float(GREEN_DMG[clampi(weapon, 1, MAX_WEAPON) - 1]))
 					shots[-1]["home"] = true
+					shots[-1]["level"] = weapon   # D-897: it turns at its own pilot's level
 			0:   # D-769: the lance: straight ahead, harder with each level
 				for ls in LANCE_SHOTS[clampi(weapon, 1, MAX_WEAPON) - 1]:
 					_shot(float(ls[0]), y - 0.1, 0.0, int(ls[1]))
@@ -1702,11 +1745,10 @@ func _move_shots(dt: float) -> void:
 					continue   # not on screen yet
 				events.append(["shot_hit", Vector2(s.pos.x, minf(from.y, e.pos.y + h.y)), e.id])
 				_credit = int(s.get("by", 0))
-				var whole := int(s.dmg)
-				if float(s.dmg) < 1.0:   # D-886: a half does nothing alone: two make a point
-					var acc := float(e.get("frac", 0.0)) + float(s.dmg)
-					whole = int(acc)
-					e["frac"] = acc - float(whole)
+				# D-886: parts of a point do nothing alone: they add up on the enemy.
+				var acc := float(e.get("frac", 0.0)) + float(s.dmg)
+				var whole := int(acc)
+				e["frac"] = acc - float(whole)
 				if whole > 0:
 					_hurt(e, whole)
 				hit = true
@@ -1790,11 +1832,12 @@ func _hurt(e: Dictionary, dmg: int) -> void:
 		var thirds := mini(2, int(floor(float(int(e.max_hp) - int(e.hp)) * 3.0 / float(e.max_hp))))
 		while int(e.get("p_drops", 0)) < thirds:
 			e["p_drops"] = int(e.get("p_drops", 0)) + 1
-			_pickup("P", Vector2(clampf(float(e.pos.x), -HALF_W + 0.8, HALF_W - 0.8), maxf(float(e.pos.y), -HALF_H + 1.5)))
+			_pickup(_random_gun(), Vector2(clampf(float(e.pos.x), -HALF_W + 0.8, HALF_W - 0.8), maxf(float(e.pos.y), -HALF_H + 1.5)))
 	if e.hp > 0:
 		return
 	enemies.erase(e)
-	stage_kills += 1
+	if not e.boss and e.kind != "rocket":
+		stage_kills += 1
 	_score(int(e.score) * (1 + loop()))
 	events.append(["enemy_dead", e.id, e.kind, e.pos, e.ground, e.boss])
 	if e.boss:
@@ -1843,10 +1886,18 @@ func _group_lost(e: Dictionary, shot_down: bool) -> void:
 	g.left -= 1
 	if not shot_down:
 		g.escaped = true
+		flight_chain = 0
 	if g.left <= 0:
 		if g.drop and not g.escaped:
 			_pickup(_next_drop(), e.pos)
 			events.append(["group_clear", e.pos])
+		if not g.escaped:   # D-900
+			flight_chain += 1
+			var pts := FLIGHT_BONUS * mini(flight_chain, FLIGHT_CHAIN_MAX)
+			stage_flights += 1
+			stage_flight_points += pts
+			_score(pts)
+			events.append(["flight_bonus", e.pos, flight_chain, pts])
 		_groups.erase(e.group)
 
 
@@ -1869,7 +1920,7 @@ func _steer_shot(s: Dictionary, dt: float) -> void:
 	chased[target.id] = true
 	var v: Vector2 = s.vel
 	var want := ((target.pos as Vector2) - (s.pos as Vector2)).angle()
-	var turn := (HOME_TURN + HOME_TURN_LEVEL * float(weapon)) * dt
+	var turn := (HOME_TURN + HOME_TURN_LEVEL * float(s.level)) * dt
 	var diff := wrapf(want - v.angle(), -PI, PI)
 	s.vel = v.rotated(clampf(diff, -turn, turn))
 
@@ -1887,12 +1938,15 @@ func _next_drop() -> String:
 		return "L"
 	var k: String = DROP_CYCLE[_drop_i % DROP_CYCLE.size()]
 	_drop_i += 1
-	if GUNS.has(k):   # D-887: a gun capsule starts as any of the three
-		k = GUNS[_rng.randi() % GUNS.size()]
 	# D-609: no shield capsule for a full shield: firepower in its place.
-	if k == "S" and full:
-		k = "P"
+	if GUNS.has(k) or (k == "S" and full):
+		k = _random_gun()
 	return k
+
+
+## D-887: a dropped gun capsule starts as any of the three (D-897: a boss's, and the one in a shield's place, too).
+func _random_gun() -> String:
+	return GUNS[_rng.randi() % GUNS.size()]
 
 
 func _check_score() -> void:
@@ -2091,6 +2145,8 @@ func _spawn(kind: String, pos: Vector2, path: String, opt: Dictionary = {}) -> D
 			e.score = int(e.score) * ELITE_SCORE
 	e.max_hp = e.hp
 	enemies.append(e)
+	if not e.boss and kind != "rocket":
+		stage_enemies += 1
 	events.append(["enemy_spawn", e.id, kind])
 	return e
 
@@ -2678,7 +2734,7 @@ func _enemy_fire(e: Dictionary, dt: float, player: Vector2) -> void:
 	# the player sees), or from so low that it can't be dodged.
 	if pos.y < -HALF_H + 0.3 or pos.y > minf(FIRE_LOW, player_y - FIRE_BEHIND) or absf(pos.x - view_x) > view_half + 0.2:
 		return
-	e.fire -= dt * _rate() * (ELITE_RATE if e.get("elite", false) else 1.0)
+	e.fire -= dt * _rate() * float(stage_def().get("wave_rate", 1.0)) * (ELITE_RATE if e.get("elite", false) else 1.0)
 	if e.fire > 0.0:
 		return
 	match e.kind:
@@ -2898,7 +2954,7 @@ func _rear_guns(e: Dictionary, dt: float, player: Vector2, attack: int) -> void:
 		tips.append(_mount(e, Vector2(rg.x * sx, rg.y), dir * float(e.side_reach), float(e.get("side_h", 0.0))))
 	if e.entering or int(e.beam) != 0 or attack == 4 or state != State.PLAY or not alive:
 		return
-	e.rear_fire = float(e.rear_fire) - dt * _rate()
+	e.rear_fire = float(e.rear_fire) - dt * _rate() * float(stage_def().get("boss_rate", 1.0))
 	if float(e.rear_fire) > 0.0:
 		return
 	e.rear_fire = REAR_GAP
@@ -3081,7 +3137,7 @@ func _move_boss(e: Dictionary, dt: float) -> void:
 				e.fire = 0.9
 				events.append(["boss_beam_end"])
 		return
-	e.fire -= dt * _rate() * rage * (DUO_RATE if not _mate(e).is_empty() else 1.0)   # D-857: a pair each fire less
+	e.fire -= dt * _rate() * float(stage_def().get("boss_rate", 1.0)) * rage * (DUO_RATE if not _mate(e).is_empty() else 1.0)   # D-857: a pair each fire less
 	if e.fire > 0.0:
 		return
 	match attack:
@@ -3357,6 +3413,10 @@ func _move_bullets(dt: float) -> void:
 			# the nearest enemy, at a shot's speed).
 			if alive and roll_t > 0.0 and alt > 0.9 and p.distance_to(Vector2(player_x, player_y)) < ROLL_REFLECT + float(b.r):   # D-691: a big one is caught by its edge
 				shots.append({"id": _id(), "pos": p, "vel": -(b.vel as Vector2) * REFLECT_SPEED, "dmg": REFLECT_DMG * (2 if b.kind == "shell" else 1), "back": true, "of": b.kind, "by": pl.index})   # D-691: it is still what it was
+				var back_pts := mini(THROWN_BONUS * (2 if b.kind == "shell" else 1), THROWN_STAGE_MAX - stage_thrown_points)
+				pl.thrown += back_pts
+				stage_thrown_points += back_pts
+				_score(back_pts, pl.index)
 				events.append(["reflect", p, pl.index, Vector2(player_x, player_y)])
 				gone = true
 				break
@@ -3383,6 +3443,7 @@ func _move_bullets(dt: float) -> void:
 func _player_hit(amount: float = DMG_BULLET) -> void:
 	if god or not alive or safe_t > 0.0 or roll_t > 0.0:
 		return
+	cur.stage_hits += 1
 	shield -= amount * float(DIFFICULTIES[difficulty].damage) * float(JETS[jet].hurt)
 	_regen_wait = SHIELD_REGEN_DELAY
 	if shield > 0.001:
@@ -3419,6 +3480,40 @@ func land_x() -> float:
 	return carrier_x + float(ZONE_LAND[zone].x)
 
 
+## D-678, D-906: the jet (`cur`) over the approach, `k` of the way through it:
+## its height, and once it is committed its way across to the strip.
+func _fly_in(k: float, dt: float) -> void:
+	var off := player_x - land_x()
+	if not _locked:
+		var left := maxf(0.0, LAND_LOCK - k) * LANDING_TIME
+		if k >= LAND_LOCK or absf(off) > DECK_HALF + LAND_REACH * left:
+			_locked = true
+			_waved = absf(off) > DECK_HALF
+			_lock_x = player_x
+			cur._lock_vx = player_vx
+			cur._lock_off = off
+			cur._lock_k = k
+	var want := alt
+	if _locked:
+		# A smooth curve from where it was, at the speed it had, onto its place in the lane.
+		var lane: Vector2 = LAND_LANE[zone]
+		var to := land_x() + clampf(cur._lock_off, lane.x, lane.y)
+		var k_in := lerpf(LAND_IN, LAND_IN_FAR, clampf((absf(cur._lock_off) - DECK_HALF) / 3.0, 0.0, 1.0))
+		var span := maxf(0.001, k_in - cur._lock_k)
+		var u := clampf((k - cur._lock_k) / span, 0.0, 1.0)
+		var was := player_x
+		var ease_in := u * u * (3.0 - 2.0 * u)
+		player_x = lerpf(_lock_x, to, ease_in) + cur._lock_vx * span * LANDING_TIME * u * (1.0 - u) * (1.0 - u)
+		player_x = clampf(player_x, -PLAYER_REACH, PLAYER_REACH)
+		player_vx = (player_x - was) / maxf(dt, 0.0001) if u < 1.0 else 0.0   # (the view banks it by this)
+		deck_yaw += clampf(player_vx * 0.12, -WAVE_YAW, WAVE_YAW)
+		if _waved:
+			want = maxf(alt, LAND_CLEAR * (1.0 - smoothstep(k_in - 0.02, 1.0, k)))
+	else:
+		want = maxf(alt, LAND_CLEAR * smoothstep(DECK_HALF * 0.6, DECK_HALF, absf(off)))
+	air = move_toward(air, want, LAND_CLIMB * dt)
+
+
 func _touch_down() -> void:
 	# D-777: two jets: each lands by itself; the better of the two is what counts.
 	var order := ["miss", "rough", "good", "perfect"]
@@ -3428,19 +3523,23 @@ func _touch_down() -> void:
 		cur = pl
 		if pl.out:
 			continue
-		var off := absf(player_x - land_x())
+		var off := absf(pl._lock_off)   # D-906: as it was when it was committed
 		var how := "perfect" if off <= LAND_PERFECT else ("good" if off <= LAND_GOOD else ("rough" if off <= DECK_HALF else "miss"))
 		if _waved:
 			how = "miss"
-		elif how == "miss":
-			player_x = land_x() + signf(player_x - land_x()) * DECK_HALF * 0.6   # waved round onto the deck
 		best = maxi(best, order.find(how))
 		bombs_left += bombs
 		_taxi_x0 = player_x
 		_shield_up()   # D-592: a shield level back for coming home
 	cur = _lead()
 	landing = order[maxi(best, 0)]
-	tally = {"landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs_left,
+	var clean: Array = []   # D-900: the pilots who took no hit
+	for pl in pilots:
+		if not pl.out and pl.stage_hits == 0:
+			clean.append(pl.index)
+			_score(NO_DAMAGE_BONUS, pl.index)
+	tally = {"clean": clean, "enemies": stage_enemies, "flights": stage_flights, "flight_points": stage_flight_points,
+		"thrown_points": stage_thrown_points, "landing": landing, "landing_bonus": int(LAND_BONUS[landing]), "bombs": bombs_left,
 		"bomb_bonus": bombs_left * BOMB_BONUS, "kills": stage_kills, "medals": stage_medals}
 	for pl in pilots:   # D-785: the landing's bonus to each who landed (one player: as before), and each one's own bombs
 		if not pl.out:

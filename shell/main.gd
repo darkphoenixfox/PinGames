@@ -77,7 +77,7 @@ func _start(after_setup: bool = false) -> void:
 		"jukebox":   # dev (D-874)
 			switch_to(Jukebox.new())
 		"initials":
-			switch_to(Initials.new(Registry.ids()[0], 123456))
+			switch_to(Initials.new(Registry.ids()[0], 123456, HighScores.shown_table(Registry.ids()[0])))
 		_:
 			goto_picker()
 
@@ -218,10 +218,10 @@ func abort_game() -> void:
 
 
 ## Called by GameMode when the module reports game over.
-func game_finished(id: String, best_score: int) -> void:
+func game_finished(id: String, best_score: int, table_id: String) -> void:
 	CabinetInput.mute_until_release()
-	if HighScores.qualifies(id, best_score):
-		switch_to(Initials.new(id, best_score))
+	if table_id != "" and HighScores.qualifies(table_id, best_score):   # D-903
+		switch_to(Initials.new(id, best_score, table_id))
 	else:
 		Dmd.flash(tr("DMD_GAME_OVER"), 2.0, Dmd.RED)
 		return_to_game(id)

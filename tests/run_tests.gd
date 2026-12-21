@@ -37,6 +37,7 @@ func _initialize() -> void:
 	test_racer_roadblock()
 	test_shmup_sim()
 	test_shmup_guns()
+	test_shmup_scoring()
 	test_shmup_d789()
 	test_shmup_beam_turns()
 	test_shmup_shared_view()
@@ -1722,8 +1723,8 @@ func test_shmup_bomb_wipe() -> void:
 	bp._hurt(fake, 2)
 	var p1: int = bp.pickups.size()
 	bp._hurt(fake, 100)
-	check(p0 == 0 and p1 == 1 and bp.pickups.size() == 2 and str(bp.pickups[0].kind) == "P",
-		"D-665: a boss drops a P at each third of its life lost (%d, %d, %d)" % [p0, p1, bp.pickups.size()])
+	check(p0 == 0 and p1 == 1 and bp.pickups.size() == 2 and Sim.GUNS.has(str(bp.pickups[0].kind)),
+		"D-665, D-897: a boss drops a gun at each third of its life lost (%d, %d, %d)" % [p0, p1, bp.pickups.size()])
 	# D-663: stage 6 played with nothing shot down: never more than two big planes at once.
 	var bg = Sim.new()
 	bg.setup(3, "hard", 6)
@@ -3633,8 +3634,8 @@ func test_shmup_guns() -> void:
 	g._fire_t = 0.0
 	g._spawn("fighter", Vector2(g.player_x + 3.0, g.player_y - 8.0), "cork", {"speed": 0.0, "hp": 999})
 	g.step(dt, false, false)
-	check(g.shots.size() >= 3 and g.shots.all(func(s): return s.has("home") and is_equal_approx(float(s.dmg), Sim.GREEN_DMG)), "green shots are weak (half a point) and home")
-	check(is_equal_approx(g._fire_t, Sim.FIRE_INTERVAL * Sim.GREEN_GAP - dt), "and come half as often")
+	check(g.shots.size() >= 3 and g.shots.all(func(s): return s.has("home") and is_equal_approx(float(s.dmg), float(Sim.GREEN_DMG[g.weapon - 1]))), "Smart shots do their level's damage and home")
+	check(is_equal_approx(g._fire_t, Sim.FIRE_INTERVAL * Sim.GREEN_GAP - dt), "and come at their own pace")
 	var vx0 := 0.0
 	for s in g.shots:
 		vx0 += float(s.vel.x)
@@ -3667,6 +3668,30 @@ func test_shmup_guns() -> void:
 	g.shots.append({"id": 99002, "pos": g.enemies[0].pos, "vel": Vector2(0, -1), "dmg": 0.5, "by": 0})
 	g._move_shots(dt)
 	check(int(g.enemies[0].hp) == hp0 - 1, "two half hits do one point (%d, %d)" % [hp0, int(g.enemies[0].hp)])
+	# D-898: parts over a point carry on to the next hit: 1.5 and 1.5 make 3.
+	hp0 = int(g.enemies[0].hp)
+	for i in 2:
+		g.shots.append({"id": 99003 + i, "pos": g.enemies[0].pos, "vel": Vector2(0, -1), "dmg": 1.5, "by": 0})
+	g._move_shots(dt)
+	check(int(g.enemies[0].hp) == hp0 - 3, "two hits of one and a half do three points")
+	# D-897: a Smart shot turns at its own pilot's level, whatever the first pilot flies.
+	var turned: Array = []
+	for lead_level in [1, 5]:
+		var co = Sim.new()
+		co.set_players(2)
+		co.setup(3)
+		co.pilots[0].levels.P = lead_level
+		co._spawn("fighter", Vector2(1.0, 0.0), "cork", {"speed": 0.0, "hp": 999})
+		co.cur = co.pilots[1]
+		co.gun = "G"
+		co.player_x = 0.0
+		co.player_y = 1.6
+		co._fire_t = 0.0
+		co._fire(dt)
+		co.cur = co._lead()
+		co._steer_shot(co.shots[0], dt)
+		turned.append(float(co.shots[0].vel.x))
+	check(turned[0] > 0.1 and is_equal_approx(turned[0], turned[1]), "player 2's Smart does not turn by player 1's gun (%s)" % str(turned))
 	check(Sim.DROP_CYCLE.has("D") and Sim.DROP_CYCLE.has("G") and Sim.DROP_CYCLE.has("S"), "the guns and the shield all drop")
 	# D-885: a gun capsule turns through the three guns while it is out.
 	var cyc = Sim.new()
@@ -3691,6 +3716,88 @@ func test_shmup_guns() -> void:
 		seen[str(cyc.pickups[0].kind)] = true
 		cyc.step(dt, false, false)
 	check(seen.size() == 3, "and goes through all three (%s)" % str(seen.keys()))
+
+
+## D-900, D-901, D-903: points for flying well, the stage's results, a table for each difficulty.
+func test_shmup_scoring() -> void:
+	const Sim = preload("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var s = Sim.new()
+	s.setup(3)
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	s._wave_i = 9999
+	s._flank_t = 9999.0
+	s.enemies.clear()
+	var pay := func(escapes: bool) -> int:
+		var before: int = s.score
+		var gid: int = s._group(2, false)
+		var a: Dictionary = s._spawn("fighter", Vector2(0, -2), "cork", {"group": gid})
+		var b: Dictionary = s._spawn("fighter", Vector2(1, -2), "cork", {"group": gid})
+		s._hurt(a, 999)
+		if escapes:
+			s.enemies.erase(b)
+			s._group_lost(b, false)
+			return s.score - before - 100
+		s._hurt(b, 999)
+		return s.score - before - 200
+	check(pay.call(false) == Sim.FLIGHT_BONUS and pay.call(false) == 2 * Sim.FLIGHT_BONUS, "whole flights in a row pay more each time")
+	check(pay.call(true) == 0 and s.flight_chain == 0, "one that gets away: no bonus, and the chain ends")
+	check(pay.call(false) == Sim.FLIGHT_BONUS, "and starts again from one")
+	s.flight_chain = 50
+	check(pay.call(false) == Sim.FLIGHT_BONUS * Sim.FLIGHT_CHAIN_MAX, "the chain's pay has a ceiling")
+	check(s.stage_flights == 4 and s.stage_enemies >= 10, "the stage counts its flights and enemies")
+	# A roll that throws back a ball and a shell.
+	s.enemies.clear()
+	s.shots.clear()
+	s.roll_t = 0.1
+	var was: int = s.score
+	for kind in ["ball", "shell"]:
+		s._bullet(Vector2(s.player_x, s.player_y), Vector2(0, 1), kind)
+	var told := 0
+	for i in 12:
+		s.step(dt, false, false)
+		for e in s.events:
+			if e[0] == "thrown_bonus":
+				told = int(e[2])
+	check(s.score - was == 3 * Sim.THROWN_BONUS and told == 3 * Sim.THROWN_BONUS, "thrown-back bullets pay, a shell twice (%d, told %d)" % [s.score - was, told])
+	s.stage_thrown_points = Sim.THROWN_STAGE_MAX
+	was = s.score
+	s.roll_t = 0.1
+	s._bullet(Vector2(s.player_x, s.player_y), Vector2(0, 1), "ball")
+	s._move_bullets(dt)
+	check(s.score == was, "but only so much a stage")
+	# A stage without a hit, and one with.
+	for hits in [0, 1]:
+		var l = Sim.new()
+		l.setup(3)
+		for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+			l.step(dt, false, false)
+		if hits > 0:
+			l.safe_t = 0.0
+			l._player_hit()
+		l.debug_clear()
+		var before: int = 0
+		for i in int((Sim.CLEAR_TIME + Sim.LANDING_TIME + 1.0) / dt):
+			if l.state != Sim.State.LANDED:
+				before = l.score
+			l.step(dt, false, false)
+		var t: Dictionary = l.tally
+		check(l.state == Sim.State.LANDED and t.clean == ([0] if hits == 0 else []), "no damage: only without a hit (%d)" % hits)
+		check(l.score - before == int(t.landing_bonus) + int(t.bomb_bonus) + (Sim.NO_DAMAGE_BONUS if hits == 0 else 0), "and it is paid at the landing (%d)" % hits)
+		check(int(t.kills) <= int(t.enemies), "no more shot down than were sent (%d of %d)" % [int(t.kills), int(t.enemies)])
+	# The tables.
+	var hs = load("res://core/high_scores.gd").new()
+	check(hs.shown_table("racer") == "racer" and hs.shown_table("shmup").begins_with("shmup_"), "Redline Zero shows a difficulty's table, the others their own")
+	check(hs.table_note("racer") == "" and hs.table_note("shmup_hard") != "", "and names it")
+	hs.free()
+	var game = load("res://games/shmup/game.gd").new()
+	game.sim = Sim.new()
+	game.sim.setup(3, "hard")
+	check(game.score_table() == "shmup_hard", "a full run goes to its difficulty's table")
+	game._practice = true
+	check(game.score_table() == "", "a practice run to none")
+	game.free()
 
 
 func test_shmup_sim() -> void:
@@ -4052,7 +4159,11 @@ func test_shmup_sim() -> void:
 	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
 		hd.step(dt, false, false)
 	hd._drop_i = 1   # the cycle's first S
-	check(hd._next_drop() == "P", "a full shield: the S capsule is a P")
+	var in_place := {}
+	for i in 60:
+		hd._drop_i = 1
+		in_place[hd._next_drop()] = true
+	check(in_place.size() == 3 and Sim.GUNS.all(func(k): return in_place.has(k)), "a full shield: the S capsule is any of the guns (%s)" % str(in_place.keys()))
 	hd._drop_i = 1
 	hd.shield = 1.5
 	hd.shield_cap = 2
@@ -4270,11 +4381,19 @@ func test_shmup_sim() -> void:
 		ld.step(dt, false, true)
 	check(ld.player_x > lx + 0.05, "the approach is steered")
 	ld.state_t = Sim.LANDING_TIME * (Sim.LAND_LOCK + 0.03)
-	ld.player_vx = 0.0
-	lx = ld.player_x
-	for i in 6:
-		ld.step(dt, false, true)
-	check(ld.state == Sim.State.LANDING and absf(ld.player_x - lx) < 0.001, "but not its end: the jet is committed before it is down")
+	ld.step(dt, false, false)
+	# (D-906: committed, it flies itself to the clear lane: the buttons change nothing.)
+	var ends: Array = []
+	var from := [ld.player_x, ld.player_vx, ld.state_t, ld.scroll]
+	for steer in [-1, 1]:
+		ld.player_x = from[0]
+		ld.player_vx = from[1]
+		ld.state_t = from[2]
+		ld.scroll = from[3]
+		for i in 6:
+			ld.step(dt, steer < 0, steer > 0)
+		ends.append(ld.player_x)
+	check(ld.state == Sim.State.LANDING and absf(float(ends[0]) - float(ends[1])) < 0.001, "but not its end: the jet is committed before it is down")
 	# D-629: a bomber shot down after a jet is lost drops a 1UP, once a stage.
 	var oneup = Sim.new()
 	oneup.setup(3)
@@ -4405,6 +4524,32 @@ func test_shmup_sim() -> void:
 		cvn.step(dt, false, false)
 	check(cvn.state == Sim.State.LANDED and absf(cvn.carrier_y - Sim.PLAYER_Y) < 0.01 and absf(cvn.player_x - cvn.carrier_x) < 0.01
 		and absf(cvn.deck_yaw) < 0.01, "and taxis to the catapult, nose ahead")
+	# D-906: however far off the line it comes in, the jet is over everything
+	# until it is over the deck, and is in the clear lane before the tower.
+	for zn in ["carrier", "strip"]:
+		for side in [-9.0, -3.5, -1.4, 1.0, 1.4, 3.5, 9.0]:
+			var far = Sim.new()
+			far.setup(3, "normal", 1 if zn == "carrier" else 2)
+			for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+				far.step(dt, false, false)
+			far.debug_clear()
+			var low := 9.0
+			var jump := 0.0
+			var was: float = far.player_x
+			for i in int((Sim.CLEAR_TIME + Sim.LANDING_TIME + 0.3) / dt):
+				var gap: float = (far.land_x() + side - far.player_x) if far.state == Sim.State.LANDING else 0.0
+				far.step(dt, gap < -0.14, gap > 0.14)
+				jump = maxf(jump, absf(far.player_x - was))
+				was = far.player_x
+				if far.state == Sim.State.LANDING and absf(far.player_x - far.land_x()) > 1.9:
+					low = minf(low, far.air)
+			check(far.zone == zn and far.state == Sim.State.LANDED and low > 0.65 and jump < 13.0 * dt,
+				"%s, %.1f off the line: it stays high till it is over the deck (%.2f) and never jumps (%.2f)" % [zn, side, low, jump])
+			var lane: Vector2 = Sim.LAND_LANE[zn]
+			var at: float = far.player_x - far.land_x()
+			check(far.air == 0.0 and at > lane.x - 0.02 and at < lane.y + 0.02, "and comes down in the clear lane (%.2f)" % at)
+			if absf(side) != 1.4:   # (1.4: right at the deck's edge, either way)
+				check((far.landing == "miss") == (absf(side) > Sim.DECK_HALF), "and it is judged by where it was steered (%s)" % far.landing)
 	# Landing: lined up is PERFECT, off the deck is waved off; then the next stage.
 	for want in ["perfect", "miss"]:
 		var l = Sim.new()

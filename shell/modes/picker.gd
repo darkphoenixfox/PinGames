@@ -351,7 +351,7 @@ func _refresh() -> void:
 		var item := _labels[i]
 		if item is Label:
 			(item as Label).text = ("> %s <" if sel else "%s") % tr(Registry.info(_ids[i]).title_key)
-	var best: Array = HighScores.get_table(id)[0]
+	var best: Array = HighScores.get_table(HighScores.shown_table(id))[0]
 	_hiscore.text = tr("PICKER_HISCORE") % [best[0], ScoreTable.format_score(int(best[1]))]
 	_credits.text = Credits.status_text()
 	_bg_title.text = tr(info.title_key)

@@ -772,4 +772,4 @@ func _on_finished(scores: Array) -> void:
 	var best := 0
 	for s in scores:
 		best = maxi(best, int(s))
-	shell.call_deferred("game_finished", game_id, best)
+	shell.call_deferred("game_finished", game_id, best, module.score_table())

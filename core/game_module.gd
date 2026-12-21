@@ -25,6 +25,12 @@ func start(_players: int) -> void:
 	pass
 
 
+## D-903: the high score table this game's points go to; "" = none (a practice
+## run). Override for more than one table (see HighScores.BY_DIFFICULTY).
+func score_table() -> String:
+	return str(get_info().id)
+
+
 ## Logical cabinet actions (see core/cabinet_input.gd). Override.
 func on_action(_action: StringName, _pressed: bool) -> void:
 	pass

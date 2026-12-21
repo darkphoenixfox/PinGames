@@ -9,6 +9,7 @@ const DONE_SECONDS := 2.5
 
 var game_id := ""
 var score := 0
+var table_id := ""   # D-903: the table it goes to
 var _letters := [0, 0, 0]
 var _pos := 0
 var _left := TIMEOUT
@@ -17,8 +18,9 @@ var _slots: Array[Label] = []
 var _timer_label: Label
 
 
-func _init(p_game_id: String, p_score: int) -> void:
+func _init(p_game_id: String, p_score: int, p_table_id: String) -> void:
 	game_id = p_game_id
+	table_id = p_table_id
 	score = p_score
 
 
@@ -30,6 +32,8 @@ func enter() -> void:
 	add_table(col)
 	col.add_child(UI.label(tr("HS_NEW_HIGH_SCORE"), 90, UI.YELLOW))
 	col.add_child(UI.label(tr(info.title_key), 60, accent))
+	if HighScores.table_note(table_id) != "":
+		col.add_child(UI.label(HighScores.table_note(table_id), 48, accent))
 	col.add_child(UI.label(ScoreTable.format_score(score), 110, UI.WHITE))
 	col.add_child(UI.spacer(40))
 	col.add_child(UI.label(tr("HS_ENTER_INITIALS"), 56, UI.WHITE))
@@ -119,7 +123,7 @@ func _finish() -> void:
 	var initials := _initials().strip_edges()
 	if initials.is_empty():
 		initials = "???"
-	var rank := HighScores.submit(game_id, initials, score)
+	var rank := HighScores.submit(table_id, initials, score)
 	_timer_label.text = ""
 	if rank >= 0:
 		Dmd.show_text(tr("DMD_RANK") % (rank + 1), initials, Dmd.YELLOW, Dmd.WHITE)
