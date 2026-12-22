@@ -434,7 +434,8 @@ func _step_puffs(dt: float) -> void:
 		vel.y += float(p.rise) * dt
 		p.vel = vel
 		p.pos = (p.pos as Vector3) + vel * dt
-	game.dress_puffs(_puffs, _puff_mat)   # D-915
+	if game != null:   # (Redline Zero uses this too, without a racer)
+		game.dress_puffs(_puffs, _puff_mat)   # D-915
 	_puffs.visible_instance_count = _puff_list.size()
 	for j in _puff_list.size():
 		var p: Dictionary = _puff_list[j]

@@ -54,6 +54,8 @@ Rules:
 - **Operator menu** (approved, D-024): hold Start + Exit for 3 s, or hold Exit for 5 s on the picker. Inside it, flippers move, Launch selects and Exit goes back.
 - **High-score initials:** flippers cycle the letter, Launch confirms, Exit deletes.
 
+**Gamepad extras (D-930, D-931).** Never needed (D-007). A DualSense's light bar shows the revs and police lights (Turbo Run), the energy bar (Tilt Breaker), the shield (Redline Zero) or the well's colour (Neon Maw). Its speaker plays the police radio, the radar detector and checkpoints, the ship's charging and full energy, and the barrel roll being ready. Turbo Run's pedals are its adaptive triggers. Rumble is felt on its haptic actuators by USB. Leaning the pad steers in Turbo Run and Tilt Breaker once GYRO is on: press the touchpad while playing.
+
 ## 4. Shared systems (M1)
 - **Operator menu:**
   - Display Setup wizard: shows a big ID on every monitor; flippers cycle role and rotation; Launch confirms.

@@ -140,6 +140,11 @@ const SOUNDS := {
 		[{"f": [131.0, 131.0], "t": 0.32, "w": "triangle", "v": 0.35, "env": "hold"},
 		 {"f": [196.0, 196.0], "t": 0.5, "w": "triangle", "v": 0.35}]], "echo": ECHO},
 	# Charge-up per level (D-054): a rising sweep while charging towards level n...
+	# D-930: the energy bar is full: on a DualSense's speaker only.
+	"tb_pad_full": {"voices": [
+		[{"f": [784.0, 784.0], "t": 0.09, "w": "pulse25", "v": 0.4, "env": "hold"},
+		 {"f": [1175.0, 1175.0], "t": 0.09, "w": "pulse25", "v": 0.4, "env": "hold"},
+		 {"f": [1568.0, 1568.0], "t": 0.3, "w": "pulse25", "v": 0.42, "vib": [7.0, 0.2]}]]},
 	"tb_charge1": {"voices": [
 		[{"f": [140.0, 330.0], "t": 0.8, "w": "pulse25", "v": 0.12, "vib": [12.0, 0.4], "env": "hold", "a": 0.05}],
 		[{"f": [70.0, 165.0], "t": 0.8, "w": "triangle", "v": 0.25, "env": "hold", "a": 0.05}]]},
@@ -521,15 +526,15 @@ func _process(delta: float) -> void:
 		sim._lose_ball()
 		_handle_events()
 	if _two:   # D-286: each player's controls and stick
-		sim.player_set(0, "paddle_axis", CabinetInput.steer_axis(0))
-		sim.player_set(1, "paddle_axis", CabinetInput.steer_axis(1))
+		sim.player_set(0, "paddle_axis", CabinetInput.steer_or_lean(0, Sim.LEAN_SPEED))   # D-931
+		sim.player_set(1, "paddle_axis", CabinetInput.steer_or_lean(1, Sim.LEAN_SPEED))
 		sim.player_set(0, "charge_held", _charge_btn and CabinetInput.is_down(&"launch"))
 		sim.player_set(1, "charge_held", _charge_btn2 and CabinetInput.is_down(&"p2_launch"))
 		sim.step_two(minf(delta, 0.05),
 			[CabinetInput.is_down(&"flip_l"), CabinetInput.is_down(&"flip_r"), _launch, _dash],
 			[CabinetInput.is_down(&"p2_flip_l"), CabinetInput.is_down(&"p2_flip_r"), _launch2, _dash2])
 	else:
-		sim.paddle_axis = CabinetInput.steer_axis()   # D-252
+		sim.paddle_axis = CabinetInput.steer_or_lean(-1, Sim.LEAN_SPEED)   # D-252, D-931
 		sim.charge_held = _charge_btn and CabinetInput.is_down(&"launch")   # D-264
 		if Config.cli.has("tb-autofire"):   # dev: serve, then keep charging and firing (D-327)
 			if sim.state == Sim.State.SERVE:
@@ -542,6 +547,7 @@ func _process(delta: float) -> void:
 	_dash = 0
 	_dash2 = 0
 	_handle_events()
+	_pad_feel()
 	_animate(delta)
 
 
@@ -558,6 +564,61 @@ func _sfx(sound_name: String) -> AudioStreamPlayer:
 	return Audio.sfx(sound_name)
 
 
+# --- a DualSense's extras, and every pad's rumble (D-930) -----------------------------
+## What each event shakes: the light motor, the heavy one, for how long (s).
+const RUMBLES := {
+	"paddle": [0.3, 0.0, 0.05], "serve": [0.4, 0.4, 0.12], "dash": [0.3, 0.1, 0.1], "blast": [0.6, 0.6, 0.2],
+	"wave_fire": [0.6, 0.5, 0.2], "missile_fire": [0.6, 0.4, 0.15], "ion_beam": [0.5, 0.8, 0.45],
+	"charged": [0.45, 0.0, 0.08], "nuke": [0.9, 1.0, 0.7], "boss_dead": [1.0, 1.0, 0.9], "ray_hit": [0.6, 0.8, 0.35],
+	"shield_used": [0.4, 0.5, 0.2], "ship_destroyed": [1.0, 1.0, 0.6], "lost": [0.8, 1.0, 0.6],
+}
+const SHARED_RUMBLES := ["nuke", "boss_dead", "lost"]   # felt by both players
+var _pad_power := [1.0, 1.0]     # each player's energy a frame ago; 1 again only once it has been told
+
+
+## The pad of player `who` (0 or 1), as DualSense counts them.
+func _pad_of(who: int) -> int:
+	return who if _two else -1
+
+
+## A sound of player `who`'s own ship: on their pad's speaker, or as ever.
+func _pad_sfx(sound_name: String, who: int) -> AudioStreamPlayer:
+	if _phase == "play" and DualSense.speak(_pad_of(who), sound_name):
+		return null
+	return _sfx(sound_name)
+
+
+func _pad_event(e: Array, who: int) -> void:
+	if _phase == "play" and RUMBLES.has(e[0]):
+		var r: Array = RUMBLES[e[0]]
+		CabinetInput.rumble(-1 if e[0] in SHARED_RUMBLES else _pad_of(who), r[0], r[1], r[2])
+
+
+func _pad_feel() -> void:
+	if _phase != "play" or sim.state == Sim.State.OVER:
+		return
+	for who in 2 if _two else 1:
+		var power: float = sim.player_get(who, "power") if _two else sim.power
+		var charge: float = sim.player_get(who, "blast_charge") if _two else sim.blast_charge
+		if power >= 1.0 and float(_pad_power[who]) < 1.0:
+			DualSense.speak(_pad_of(who), "tb_pad_full")
+			_pad_power[who] = 1.0
+		elif power < 0.97:
+			_pad_power[who] = power
+		DualSense.light(_pad_of(who), pad_light(power, charge, _phase_t))
+
+
+## The light bar: the energy bar, red (empty) to amber, and a bright pulsing
+## blue when it is full; while charging, the colour of the level it goes to.
+static func pad_light(power: float, charge: float, t: float) -> Color:
+	if charge > 0.0:
+		var level := clampi(int(ceil(charge)) - 1, 0, LEVEL_COLORS.size() - 1)
+		return (LEVEL_COLORS[level] as Color) * (0.25 + 0.75 * (charge - level))
+	if power >= 1.0:
+		return Color(0.0, 0.75, 1.0) * (0.75 + 0.25 * sin(t * 5.0))
+	return Color(1.0, 0.0, 0.0).lerp(Color(1.0, 0.6, 0.0), power) * (0.2 + 0.5 * power)
+
+
 # --- events ------------------------------------------------------------------------
 func _handle_events() -> void:
 	# D-326: a nuke's bricks share one big blast sound, not one each.
@@ -567,8 +628,8 @@ func _handle_events() -> void:
 		var e: Array = sim.events[k]
 		if e[0] != "paddle" and e[0] != "wall":
 			DebugTools.mark(str(e[0]))
+		var who := 0
 		if _two:   # D-286: this event's ship visuals
-			var who := 0
 			if e[0] == "paddle" and e[1] != null:
 				who = int(e[1])
 			elif e[0] == "powerup_collect" and (e[1] as Array).size() > 2:
@@ -578,6 +639,7 @@ func _handle_events() -> void:
 			elif k < sim.event_ship.size():
 				who = int(sim.event_ship[k])
 			_view_use(who)
+		_pad_event(e, who)   # D-930
 		match e[0]:
 			"paddle":
 				_sfx("tb_shield")
@@ -615,9 +677,9 @@ func _handle_events() -> void:
 			"charge_start":
 				_stop_charge_sound()
 				_charge_sound_name = "tb_charge%d" % int(e[1])
-				_charge_sound = _sfx(_charge_sound_name)
+				_charge_sound = _pad_sfx(_charge_sound_name, who)   # D-930
 			"charged":
-				_sfx("tb_level%d" % int(e[1]))
+				_pad_sfx("tb_level%d" % int(e[1]), who)
 			"blast":
 				_stop_charge_sound()
 				var blevel: int = e[1][1]
@@ -1270,13 +1332,13 @@ func _animate_ship(delta: float) -> void:
 	_low_power_t = maxf(0.0, _low_power_t - delta)
 	_paddle.position = Vector3(sim.paddle_x, 0.0, sim.paddle_y)
 	# Bank into the movement (visual only).
-	var target_bank := -sim.paddle_vx / Sim.PADDLE_MAX_SPEED * deg_to_rad(MAX_BANK_DEG)
+	var target_bank := -clampf(sim.paddle_vx / Sim.PADDLE_MAX_SPEED, -1.3, 1.3) * deg_to_rad(MAX_BANK_DEG)
 	target_bank = clampf(target_bank, -deg_to_rad(MAX_BANK_DEG) * 1.4, deg_to_rad(MAX_BANK_DEG) * 1.4)
 	_ship.rotation.z = lerp_angle(_ship.rotation.z, target_bank, 1.0 - exp(-BANK_RESPONSE * delta))
 	# Afterburners (D-042): off at rest; only the trailing engine burns while moving
 	# (moving right = left engine), harder with speed, flaring on a dash.
 	_dash_glow = maxf(0.0, _dash_glow - delta * 4.0)
-	var push := sim.paddle_vx / Sim.PADDLE_MAX_SPEED
+	var push := clampf(sim.paddle_vx / Sim.PADDLE_MAX_SPEED, -1.3, 1.3)
 	var burn := absf(push) + _dash_glow * 0.6
 	_engines[0].set_thrust(burn if push > 0.0 else 0.0)
 	_engines[1].set_thrust(burn if push < 0.0 else 0.0)
@@ -3159,6 +3221,8 @@ func _dmd_pu_anim(kind: String) -> void:
 
 func _stop_charge_sound() -> void:
 	Audio.stop_sfx(_charge_sound, _charge_sound_name)
+	for who in 2 if _two else 1:   # D-930
+		DualSense.hush(_pad_of(who), _charge_sound_name)
 	_charge_sound = null
 
 

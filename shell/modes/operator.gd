@@ -222,6 +222,12 @@ func _gameplay_items() -> Array:
 		_cfg_choice("OP_RZ_AUTO_FIRE", "operator", "rz_auto_fire", [true, false], _on_off()),   # D-844
 		_cfg_choice("OP_RC_DRIFT_HOLD", "operator", "rc_drift_hold", [true, false], _on_off()),   # D-846
 		_cfg_choice("OP_RUMBLE", "operator", "rumble", [true, false], _on_off()),   # D-902
+		_cfg_choice("OP_PAD_LIGHT", "operator", "pad_light", [true, false], _on_off()),   # D-930
+		_cfg_choice("OP_PAD_TRIGGERS", "operator", "pad_triggers", [true, false], _on_off()),
+		_cfg_choice("OP_PAD_SPEAKER", "operator", "pad_speaker", [true, false], _on_off()),
+		_cfg_choice("OP_GYRO", "operator", "gyro", [true, false], _on_off()),   # D-931
+		_cfg_choice("OP_GYRO_RANGE", "operator", "gyro_range", [45, 30, 20],
+			[tr("VAL_LOW"), tr("VAL_MEDIUM"), tr("VAL_HIGH")]),
 		_cfg_choice("OP_PAUSE_EXIT", "operator", "pause_exit", [true, false], _on_off()),   # D-845
 	]
 
@@ -230,7 +236,11 @@ func _audio_items() -> Array:
 	var vols: Array = range(11)
 	var apply := func(_v):
 		Audio.apply_volumes()
+	var outputs: Array = Array(AudioServer.get_output_device_list())   # D-930
 	return [
+		_cfg_choice("OP_AUDIO_OUTPUT", "operator", "audio_output", outputs,
+			outputs.map(func(d): return tr("VAL_DEFAULT") if d == "Default" else str(d).to_upper()),
+			func(_v): Audio.apply_output()),
 		_cfg_choice("OP_VOLUME_MASTER", "operator", "volume_master", vols, [], apply),
 		_cfg_choice("OP_VOLUME_MUSIC", "operator", "volume_music", vols, [], apply),
 		_cfg_choice("OP_VOLUME_SFX", "operator", "volume_sfx", vols, [], apply),

@@ -477,6 +477,12 @@ const SOUNDS := {
 		[{"f": [131.0, 131.0], "t": 0.08, "w": "saw", "v": 0.14, "lp": 0.7, "env": "hold"},
 		 {"f": [196.0, 196.0], "t": 0.35, "w": "saw", "v": 0.14, "lp": 0.7}],
 		[{"f": [800.0, 5000.0], "t": 0.35, "w": "noise", "v": 0.22, "lp": 0.4, "env": "lin"}]], "reverb": [0.8, 0.25]},
+	# D-930: a rival overtaken: a short rising jingle, on a DualSense's speaker only.
+	"rc_pad_pass": {"voices": [
+		[{"f": [659.0, 659.0], "t": 0.07, "w": "pulse25", "v": 0.4, "env": "hold"},
+		 {"f": [880.0, 880.0], "t": 0.07, "w": "pulse25", "v": 0.4, "env": "hold"},
+		 {"f": [1109.0, 1109.0], "t": 0.07, "w": "pulse25", "v": 0.4, "env": "hold"},
+		 {"f": [1319.0, 1319.0], "t": 0.28, "w": "pulse25", "v": 0.42, "vib": [7.0, 0.2]}]]},
 	# Radar detector chirp (D-135): a short, bright double blip.
 	"rc_radar": {"voices": [[{"f": [2900.0, 2900.0], "t": 0.035, "w": "square", "v": 0.12, "env": "hold", "gap": 0.02},
 		{"f": [2900.0, 2900.0], "t": 0.035, "w": "square", "v": 0.12, "env": "hold"}]]},
@@ -868,6 +874,8 @@ func start(_players: int) -> void:
 	Audio.register_sfx("rc_menu_ok", load(SFX_MENU_OK))   # D-410: the director's menu selection sound
 	Audio.register_sfx("rc_checkpoint", load(SFX_CHECKPOINT))   # D-411: the director's checkpoint sound
 	Audio.register_sfx("rc_dispatch", load(SFX_DISPATCH))   # D-467
+	for s in ["rc_dispatch", "rc_checkpoint", "rc_radar", "rc_pad_pass"]:   # D-930
+		DualSense.prepare(s)
 	_manual_locked = str(Config.get_value("operator", "cabinet_buttons")) == "4" and not _touch_play()
 	# Cel shading (D-091); --rc-no-toon shows the plain look for comparison.
 	Toon.enabled = not Config.cli.has("rc-no-toon")
@@ -1195,6 +1203,7 @@ func _process(delta: float) -> void:
 		sim.pickups = [{"id": -1, "s": sim.s + 22.0, "x": sim.x}]
 	_update_chunks()
 	_animate(delta)
+	_pad_feel(delta)
 	_update_audio()
 
 
@@ -1220,7 +1229,7 @@ func _read_input() -> Array:
 	if (l2 > 0.3 or _used_gas or pedal) and not bool(sim.player_get(_role, "manual")):
 		sim.player_set(_role, "manual", true)   # triggers mean a pad: brake and shifter controls (D-189)
 		_seen_magna = true
-	sim.player_set(_role, "steer_axis", CabinetInput.steer_axis(pl))
+	sim.player_set(_role, "steer_axis", CabinetInput.steer_or_lean(pl))   # D-931
 	sim.player_set(_role, "gas_axis", r2 if _used_gas or pedal else -1.0)
 	_pad_brake = l2 > 0.3
 	return [l, r, CabinetInput.is_down(CabinetInput.for_player(&"magna_l", _role)) or _pad_brake]
@@ -2676,6 +2685,8 @@ func _handle_events() -> void:
 		if RUMBLES.has(e[0]):   # D-917
 			var rb: Array = RUMBLES[e[0]]
 			_rumble(rb[0], rb[1], rb[2])
+		if e[0] == "shift" or e[0] == "perfect_shift":
+			_pedal_kick = PEDAL_KICK   # D-930
 		match e[0]:
 			"winner":
 				_music(JINGLE_GOAL, 0.3, true, false)   # D-311: (player 1's view plays the music)
@@ -2704,7 +2715,7 @@ func _handle_events() -> void:
 					_dmd.flash(tr("RC_GO"), 1.0, Dmd.GREEN)
 			"checkpoint":
 				_bg_flash = 1.2
-				_sfx("rc_checkpoint")
+				_pad_sfx("rc_checkpoint")   # D-930
 				if int(e[1]) in _heli_checkpoints() and _heli != null and not _heli.active():
 					_heli_wait = HELI_WAIT   # D-436; D-517: once the road ahead is clear of tunnels
 				# (D-301: one song, chosen on the radio, plays the whole run.)
@@ -2852,7 +2863,8 @@ func _handle_events() -> void:
 			"rival_pass":
 				_place_pop = 1.2
 				if int(e[2]) > 0:
-					_sfx("rc_checkpoint")
+					if not _pad_speaks("rc_pad_pass"):   # D-930
+						_sfx("rc_near_miss")
 					_bg_flash = 0.6
 					_dmd_anim("near_miss", [tr("RC_RIVAL_PASSED") % tr(Rivals.DRIVERS[int(e[1])].name), "+" + ScoreTable.format_score(int(e[2]))])
 				else:
@@ -5317,11 +5329,11 @@ var _hum_t := 0.0
 
 
 ## Shakes this view's player's gamepad. Only in a race they drive themselves.
-func _rumble(weak: float, strong: float, seconds: float) -> void:
+func _rumble(weak: float, strong: float, seconds: float, pan: float = 0.0) -> void:
 	if _phase != "race" or _tut_on:
 		return
 	_rumble_t = seconds
-	CabinetInput.rumble(_role if _two else -1, weak, strong, seconds)
+	CabinetInput.rumble(_role if _two else -1, weak, strong, seconds, pan)
 
 
 ## What the road and the tyres shake now, as (light motor, heavy motor).
@@ -5351,7 +5363,66 @@ func _rumble_road(delta: float) -> void:
 	_hum_t = HUM_EVERY
 	var hum := road_hum(sim)
 	if hum != Vector2.ZERO:
-		CabinetInput.rumble(_role if _two else -1, hum.x, hum.y, HUM_EVERY * 1.6)
+		# D-930: the edge line is felt in the hand on its side.
+		var pan := 0.0
+		if absf(sim.x) + Sim.CAR_W * 0.5 > Track.ROAD_HALF + 0.15 and sim.spin_t <= 0.0:
+			pan = signf(sim.x) * (0.4 if sim.offroad else 1.0)
+		CabinetInput.rumble(_role if _two else -1, hum.x, hum.y, HUM_EVERY * 1.6, pan)
+
+
+# --- a DualSense's lights and pedals (D-930) ---------------------------------------------
+const PEDAL_KICK := 0.2          # s the accelerator shakes at a gear change
+const POLICE_LIGHT_NEAR := 200.0 # m from which a police car's lights reach the pad
+const POLICE_BLINK := 0.36       # s for red and blue
+var _pedal_kick := 0.0
+
+
+## A sound from inside this player's car, on their pad's speaker. False: the
+## pad has none.
+func _pad_speaks(sound_name: String) -> bool:
+	return _phase == "race" and not _tut_on and DualSense.speak(_role if _two else -1, sound_name)
+
+
+## The same, or else as ever.
+func _pad_sfx(sound_name: String) -> AudioStreamPlayer:
+	return null if _pad_speaks(sound_name) else _sfx(sound_name)
+
+
+func _pad_feel(delta: float) -> void:
+	_pedal_kick = maxf(0.0, _pedal_kick - delta)
+	if _phase != "race" or _tut_on or sim.state == Sim.State.OVER:
+		return
+	var pl := _role if _two else -1
+	DualSense.light(pl, pad_light(sim, _phase_t))
+	var pedals := pad_pedals(sim, _pedal_kick > 0.0)
+	DualSense.triggers(pl, pedals[0], pedals[1])
+
+
+## The light bar: the revs, as the rev counter is coloured (green: shift now;
+## red: too late). Police lights near by, or our own, flash over it, but for
+## the shift itself.
+static func pad_light(s: Sim, t: float) -> Color:
+	if s.gear == Sim.Gear.LOW and s.rpm >= Sim.PERFECT_FROM:
+		if s.rpm < Sim.PERFECT_TO:
+			return Color(0.0, 1.0, 0.1)
+		return Color(1.0, 0.0, 0.0) if fmod(t, 0.2) < 0.1 else Color(0.15, 0.0, 0.0)
+	var police: bool = s.pursuit and s.engaged
+	for c in s.police_cars():
+		police = police or Sim.car_lights(c) and absf(float(c.s) - s.s) < POLICE_LIGHT_NEAR
+	if police:
+		return Color(1.0, 0.0, 0.0) if fmod(t, POLICE_BLINK) < POLICE_BLINK * 0.5 else Color(0.0, 0.1, 1.0)
+	return Color(1.0, 0.55, 0.0).lerp(Color(1.0, 0.1, 0.0), maxf(0.0, s.rpm - Sim.PERFECT_FROM) / (1.0 - Sim.PERFECT_FROM)) * (0.12 + 0.88 * s.rpm * s.rpm)
+
+
+## The triggers, [brake, accelerator]: a stiff brake, a light accelerator that
+## shakes at a gear change and flutters on the rev limiter.
+static func pad_pedals(s: Sim, kick: bool) -> Array:
+	var gas := DualSense.resist(1, 2)
+	if kick:
+		gas = DualSense.shake(0, 8, 28)
+	elif s.gear == Sim.Gear.LOW and s.rpm >= Sim.REDLINE:
+		gas = DualSense.shake(2, 3, 45)
+	return [DualSense.resist(1, 6), gas]
 
 
 # --- news helicopter (D-436) -----------------------------------------------------------
@@ -6254,6 +6325,8 @@ func _radar_beep() -> void:
 	if sfx >= 0:
 		AudioServer.set_bus_volume_db(dry, AudioServer.get_bus_volume_db(sfx))
 		AudioServer.set_bus_mute(dry, AudioServer.is_bus_mute(sfx))
+	if _pad_speaks("rc_radar"):   # D-930
+		return
 	if _radar_player == null:
 		_radar_player = AudioStreamPlayer.new()
 		_radar_player.bus = DRY_BUS
@@ -6995,7 +7068,9 @@ func _dispatch_start() -> void:
 	_dmd_t = 0.0
 	_dmd.stop_anim()
 	_dmd.clear_flash()
-	_dispatch_player = _sfx("rc_dispatch")   # D-467: "calling all units"
+	# D-467: "calling all units"; D-930: over a DualSense's speaker, if there is one.
+	DualSense.hush(_role if _two else -1, "rc_dispatch")
+	_dispatch_player = _pad_sfx("rc_dispatch")
 
 
 ## The radio on the DMD's left (a handset with a lit band and a blinking
@@ -7528,6 +7603,7 @@ func _end_tutorial(_skipped: bool) -> void:
 	_dispatch_t = -1.0
 	_dispatch_msg = ""
 	Audio.stop_sfx(_dispatch_player, "rc_dispatch")
+	DualSense.hush(_role if _two else -1, "rc_dispatch")
 	_dmd.stop_anim()
 	_dmd.clear_flash()
 	_nitro_pop_t = 0.0

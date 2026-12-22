@@ -54,6 +54,9 @@ const DEFAULTS := {
 		"volume_master": 8,
 		"volume_music": 7,
 		"volume_sfx": 8,
+		# D-930: the sound device by name ("Default": Windows' own choice, which
+		# may be a DualSense just plugged in).
+		"audio_output": "Default",
 		# D-387: CRT scanlines in the games' 8-BIT / 16-BIT graphics modes.
 		"scanlines": false,
 		# D-825: the games' HOW TO PLAY at the start of every game (D-824).
@@ -65,6 +68,14 @@ const DEFAULTS := {
 		"rc_drift_hold": true,
 		# D-902: a game shakes the gamepad of the player it happens to.
 		"rumble": true,
+		# D-930: a DualSense's extras: light bar, adaptive triggers, speaker.
+		"pad_light": true,
+		"pad_triggers": true,
+		"pad_speaker": true,
+		# D-931: leaning the pad steers (Turbo Run, Tilt Breaker); the touchpad
+		# button switches it. And the lean, in degrees, that is a full turn.
+		"gyro": false,
+		"gyro_range": 30,
 		# D-845: the pause menu offers EXIT TO WINDOWS (a public machine turns it off).
 		"pause_exit": true,
 		# D-379: the first-run controls setup has been completed.

@@ -7570,3 +7570,25 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Choosing:** as before, the magna buttons on the car select (optional, D-007).
 - **Dev:** `--rc-paint=0..3`, `--rc-looks-show=DEG` lines up all twelve.
 - **Status:** Accepted (for the director to see)
+
+## D-930: DualSense: light bar, adaptive triggers, speaker and haptics
+- **Date:** 2026-12-22
+- **Decision (director):** every game uses what a DualSense can do. All of it is an extra (D-007): on any other pad, system or cabinet, nothing changes.
+- **Turbo Run:** the light bar shows the revs in the rev counter's colours (green: shift now; flashing red: too late), with red and blue flashing over them while police lights are near or our own are on. A stiff brake and a light accelerator, which shakes for 0.2 s at a gear change and flutters on the limiter. The police radio, the radar detector's beeps and the checkpoint sound play on the pad's speaker instead of the main sound. Overtaking a rival no longer plays the checkpoint sound (director): a short jingle on the pad's speaker, or without one the near-miss sound.
+- **Tilt Breaker:** the light bar is the energy bar (red to amber, pulsing blue when full) and takes the level's colour while charging. The speaker has the charging sounds and a chime when the bar fills. It has rumble now too. Nothing in it uses the triggers.
+- **Redline Zero:** the light bar is the shield (blue, green, amber, beating red). The speaker says a barrel roll is ready, or that there is none.
+- **Neon Maw:** the light bar has the well's colour; it has rumble now too.
+- **Haptics:** `CabinetInput.rumble` is still the one call. By USB a DualSense plays it on its haptic actuators as two sines (62 and 175 Hz), at about the strength of the same rumble (measured with the pad's accelerometer), and it can lean to one hand: Turbo Run's edge line is felt on its side. Other pads, and Bluetooth, rumble as before.
+- **How:** the light is Godot's own. The rest is `DualSensePad`, a GDExtension of ours (`native/dualsense/`, `scripts/build_dualsense.ps1`; the DLL is committed), after Ghost Relay's. Unlike that one it finds each pad by the serial number Godot gives and the sound device by the pad's container id, so two players can each have one. `core/dualsense.gd` is the only user: games ask every frame, and 1 s after the last call the pad goes back to normal.
+- **Gotcha:** a report with the rumble bits clear ends any rumble, so while Godot rumbles a pad our reports repeat its values.
+- **Settings (operator, GAMEPLAY):** light bar, adaptive triggers, speaker, each on. AUDIO has SOUND DEVICE, as Windows may make a DualSense just plugged in the default one.
+- **Dev:** `--pad-first` treats the first pad as in the player's hands; `--pad-log` prints what it is sent.
+- **Checked:** on a real DualSense by USB (link, speaker open, actuators, rumble with trigger reports). Not tried: Bluetooth, two DualSenses, the Edge.
+- **Status:** Accepted (the feel is for the director to judge)
+
+## D-931: Leaning the pad steers (gyro)
+- **Date:** 2026-12-22
+- **Decision (director):** Turbo Run and Tilt Breaker can be steered by leaning the pad, with Godot 4.7's joypad motion sensors (any pad that has them).
+- **How:** `CabinetInput.steer_or_lean()` reads which way is down (Godot's mix of gyroscope and accelerometer), not the turning speed, so it never drifts and needs no calibration. Flat or held up like a wheel, it is the same. 2.5 degrees of dead zone; full lock at 45, 30 or 20 degrees (GYRO SENSITIVITY). The stick or the D-pad wins while used. In Tilt Breaker a full lean moves the ship 1.7 times as fast as the stick does (director: the same top speed was not enough); small leans stay as fine.
+- **Off by default:** a pad is rarely held level, so it would pull at everyone who plays with the stick. Pressing the touchpad during a race or a level switches it, and it is remembered; also in the operator menu.
+- **Status:** Accepted (sensitivity for the director to judge)

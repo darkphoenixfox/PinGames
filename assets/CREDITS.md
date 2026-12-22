@@ -161,3 +161,9 @@ Keep proof of the license, such as a screenshot or saved page dated at download,
 | `textures/racer/livery_{dolly,moose,kit,nina,duke}.png` + `source/racer/rivals/*.png` (originals) | Turbo Run: the rivals' decals (D-922) | PinGames (generated) | Local ComfyUI, Qwen-Image 2.1 (approved, D-035), seeds 21 to 25 (emblems) and 31 to 35 (sides); numbers and names set in Inter (SIL OFL 1.1, as shipped with Blender) | Approved model output (D-035); Inter: OFL | Cut out and laid out by `scripts/tools/prepare_racer_liveries.py` | 2026-12-22 |
 | `textures/racer/hud/*.png` | Turbo Run: HD gauges and shifter (D-926) | PinGames | Modelled and rendered by script in Blender (`scripts/tools/gen_racer_gauges.py`); scales, lettering in Inter (SIL OFL 1.1, as shipped with Blender) and digits by `scripts/tools/prepare_racer_gauges.py` | Project-owned; Inter: OFL | None | 2026-12-22 |
 | `textures/racer/looks_{saloon,red_car,supercar}.png` + `source/racer/looks/*.png` (originals) | Turbo Run: the player's cars' decals (D-929) | PinGames (generated) | Local ComfyUI, Qwen-Image 2.1 (approved, D-035), seeds 101 to 124, 205, 207, 216, 218, 223 | Approved model output (D-035) | Cut out and laid out by `scripts/tools/prepare_racer_looks.py` | 2026-12-22 |
+
+## Native code
+| Path | What | Author | Source | License |
+|---|---|---|---|---|
+| `native/dualsense/` (D-930) | Our own code, after Ghost Relay's; DualSense report layout learnt from godot-dualsense and Linux's hid-playstation | parsee (godot-dualsense) | via Ghost Relay | MIT (`native/dualsense/LICENSE-parrssee.txt`) |
+| `native/bin/*.dll` | godot-cpp, linked in | Godot Engine contributors | https://github.com/godotengine/godot-cpp | MIT (`native/dualsense/LICENSE-godot-cpp.md`) |

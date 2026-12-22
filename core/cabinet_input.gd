@@ -262,6 +262,61 @@ const TRIGGER_DEAD := 0.06
 var touch_stick := Vector2.ZERO
 
 
+## D-931: steer_axis(), or with the operator's GYRO on and the stick and D-pad
+## at rest, how far the pad leans to a side. For games that steer by leaning.
+## `full`: what a full lean gives, where a game lets it go past the stick's 1
+## (small leans stay as fine as ever).
+func steer_or_lean(player: int = -1, full: float = 1.0) -> float:
+	_lean_asked = Time.get_ticks_msec()
+	var stick := steer_axis(player)
+	if stick != 0.0 or not has_focus or not bool(Config.get_value("operator", "gyro")):
+		return stick
+	var who := maxi(player, 0)
+	if is_down(for_player(&"flip_l", who)) or is_down(for_player(&"flip_r", who)):
+		return 0.0
+	for dev in hand_pads(player):
+		if not Input.has_joy_motion_sensors(dev):
+			continue
+		if not Input.is_joy_motion_sensors_enabled(dev):
+			Input.set_joy_motion_sensors_enabled(dev, true)
+			continue   # (it reads from the next frame on)
+		return past_full(lean_of(Input.get_joy_gravity(dev), float(Config.get_value("operator", "gyro_range"))), full)
+	return 0.0
+
+
+## Which way is down, as the pad feels it (Godot's own mix of its gyroscope and
+## accelerometer, so it never drifts), as steering: -1 leaning left .. 1 right,
+## full at `full_deg`. The pad may lie flat or stand up like a wheel.
+const LEAN_DEAD := 2.5   # degrees
+static func lean_of(gravity: Vector3, full_deg: float) -> float:
+	if gravity.length() < 1.0:   # no reading yet
+		return 0.0
+	var deg := rad_to_deg(asin(clampf(gravity.normalized().x, -1.0, 1.0)))
+	return signf(deg) * clampf((absf(deg) - LEAN_DEAD) / maxf(full_deg - LEAN_DEAD, 1.0), 0.0, 1.0)
+
+
+static func past_full(lean: float, full: float) -> float:
+	return lean * lerpf(1.0, full, absf(lean))
+
+
+var _lean_asked := -100000   # when a game last asked for it (ms)
+var _touchpad_down := false
+
+
+## D-931: the touchpad button switches GYRO while a game that uses it plays.
+func _poll_lean_switch() -> void:
+	var down := false
+	for dev in Input.get_connected_joypads():
+		down = down or Input.is_joy_button_pressed(dev, JOY_BUTTON_TOUCHPAD) and Input.has_joy_motion_sensors(dev)
+	if down and not _touchpad_down and has_focus and Time.get_ticks_msec() - _lean_asked < 300:
+		var on := not bool(Config.get_value("operator", "gyro"))
+		Config.set_value("operator", "gyro", on)
+		Config.save()
+		Audio.sfx("select" if on else "back")
+		Dmd.flash(tr("DMD_GYRO_ON" if on else "DMD_GYRO_OFF"))
+	_touchpad_down = down
+
+
 func steer_axis(player: int = -1) -> float:
 	var best := 0.0
 	if player <= 0 and absf(touch_stick.x) > 0.0:   # D-840
@@ -328,17 +383,27 @@ func _pads_of(player: int) -> Array:
 	return [] if devices[player] < 0 else [devices[player]]
 
 
-## D-902: shakes a player's gamepad (-1: everyone's): `weak` and `strong` are
-## its two motors, 0..1. With one player it is the pad in their hands: nothing
-## shakes while they play on keys. An extra: no game may need it (D-007).
-func rumble(player: int, weak: float, strong: float, seconds: float) -> void:
-	if not has_focus or not bool(Config.get_value("operator", "rumble")):
-		return
+## D-930: the gamepads in a player's hands: with one player the one they last
+## pressed (none while they play on keys); -1 with two players: both.
+func hand_pads(player: int) -> Array:
 	var pads: Array = [_hand_pad]
 	if two_player:
 		pads = devices if player < 0 else [devices[player]]
-	for dev in pads:
-		if int(dev) >= 0:
+	elif _hand_pad < 0 and Config.cli.has("pad-first"):   # dev: with nobody pressing
+		pads = Input.get_connected_joypads()
+	return pads.filter(func(d): return int(d) >= 0)
+
+
+## D-902: shakes a player's gamepad (-1: everyone's): `weak` and `strong` are
+## its two motors, 0..1. With one player it is the pad in their hands: nothing
+## shakes while they play on keys. An extra: no game may need it (D-007).
+## D-930: a DualSense by USB feels it on its haptic actuators (`pan`: -1 the
+## left hand .. 1 the right), any other pad on its motors.
+func rumble(player: int, weak: float, strong: float, seconds: float, pan: float = 0.0) -> void:
+	if not has_focus or not bool(Config.get_value("operator", "rumble")):
+		return
+	for dev in hand_pads(player):
+		if not DualSense.haptic(int(dev), weak, strong, seconds, pan):
 			Input.start_joy_vibration(int(dev), clampf(weak, 0.0, 1.0), clampf(strong, 0.0, 1.0), seconds)
 
 
@@ -411,6 +476,7 @@ func _input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	_poll_lean_switch()
 	var any_down := false
 	for action in (ACTIONS + P2_ACTIONS) if two_player else ACTIONS:
 		if Input.is_action_pressed(action):

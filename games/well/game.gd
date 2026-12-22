@@ -333,6 +333,7 @@ func _process(delta: float) -> void:
 				d = a.dive
 			sim.step(dt, l, r, d)
 			_handle_events(false)
+			_pad_feel()
 		"over":
 			sim.step(dt, false, false, false)
 			_over(delta)
@@ -682,8 +683,29 @@ func _popup_label(text: String, z: float, col: Color) -> Label3D:
 
 
 # --- events -------------------------------------------------------------------------
+## D-930: what each event shakes: the light motor, the heavy one, how long (s).
+const RUMBLES := {
+	"flip": [0.3, 0.1, 0.08], "dive": [0.4, 0.5, 0.2], "dive_end": [0.3, 0.4, 0.12], "dive_bounce": [0.6, 0.7, 0.2],
+	"mine_blast": [0.5, 0.7, 0.25], "telegraph": [0.35, 0.0, 0.15], "boss_hit": [0.7, 0.8, 0.35], "boss_pulse": [0.7, 0.8, 0.4],
+	"player_dead": [1.0, 1.0, 0.7], "boss_dead": [1.0, 1.0, 0.9], "well_clear": [0.4, 0.4, 0.5],
+}
+
+
+## D-930: the pad's light bar takes the well's colour, brighter with every
+## flash of the screen; red once the rider is lost.
+func _pad_feel() -> void:
+	if _phase != "play":
+		return
+	var col: Color = PALETTE[(sim.well - 1) % PALETTE.size()]
+	if not sim.alive:
+		col = Color(1.0, 0.0, 0.0)
+	DualSense.light(-1, col * clampf(0.45 + _shake, 0.45, 1.0))
+
+
 func _handle_events(demo: bool) -> void:
 	for e in sim.events:
+		if not demo and RUMBLES.has(e[0]):
+			CabinetInput.rumble(-1, RUMBLES[e[0]][0], RUMBLES[e[0]][1], RUMBLES[e[0]][2])
 		match e[0]:
 			"well_start":
 				_build_web(str(e[2]), sim.lanes, sim.closed, PALETTE[(int(e[1]) - 1) % PALETTE.size()])

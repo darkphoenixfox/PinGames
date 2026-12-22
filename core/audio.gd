@@ -59,6 +59,7 @@ func _ready() -> void:
 			AudioServer.set_bus_name(i, b)
 			AudioServer.set_bus_send(i, "Master")
 	apply_volumes()
+	apply_output()
 	_music = AudioStreamPlayer.new()
 	_music.bus = "Music"
 	add_child(_music)
@@ -84,6 +85,24 @@ func apply_volumes() -> void:
 		var v := clampi(int(Config.get_value("operator", map[bus])), 0, 10)
 		AudioServer.set_bus_mute(idx, v == 0)
 		AudioServer.set_bus_volume_db(idx, linear_to_db(maxf(v, 0.01) / 10.0))
+
+
+## D-930: the operator's sound device, while it is there.
+func apply_output() -> void:
+	var want := str(Config.get_value("operator", "audio_output"))
+	if not want in AudioServer.get_output_device_list():
+		want = "Default"
+	if AudioServer.output_device != want:
+		AudioServer.output_device = want
+
+
+## The effects' volume (0..1), for a sound played outside the buses (D-930).
+func sfx_gain() -> float:
+	return clampi(int(Config.get_value("operator", "volume_master")), 0, 10) * clampi(int(Config.get_value("operator", "volume_sfx")), 0, 10) / 100.0
+
+
+func sound(sound_name: String) -> AudioStream:
+	return _sounds.get(sound_name)
 
 
 func register_sfx(sound_name: String, stream: AudioStream) -> void:

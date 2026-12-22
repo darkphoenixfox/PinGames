@@ -16,6 +16,7 @@ const PADDLE_Y := 5.9
 const PADDLE_W := 1.5
 const PADDLE_H := 0.42
 const PADDLE_MAX_SPEED := 11.0
+const LEAN_SPEED := 1.7          # D-931: a pad leaned all the way: times the speed of the stick or the buttons
 const PADDLE_ACCEL := 70.0
 const PADDLE_DECEL := 90.0
 const PADDLE_REVERSE := 160.0  # extra grip when changing direction
@@ -938,13 +939,13 @@ func _move_paddle(dt: float, left: bool, right: bool, dash: int) -> void:
 		var boost := LIGHTSPEED_MULT if padup == "L" else 1.0
 		var dir := float(right) - float(left)
 		if paddle_axis != 0.0:
-			dir = clampf(paddle_axis, -1.0, 1.0)   # D-252: the stick, proportional
+			dir = clampf(paddle_axis, -LEAN_SPEED, LEAN_SPEED)   # D-252: the stick, proportional
 		var target := dir * PADDLE_MAX_SPEED * boost
 		if target == 0.0:
 			paddle_vx = move_toward(paddle_vx, 0.0, PADDLE_DECEL * dt)
 		else:
 			var rate := PADDLE_REVERSE if signf(target) != signf(paddle_vx) and paddle_vx != 0.0 else PADDLE_ACCEL
-			paddle_vx = move_toward(paddle_vx, target, rate * boost * dt)
+			paddle_vx = move_toward(paddle_vx, target, rate * boost * maxf(1.0, absf(dir)) * dt)
 	paddle_x += paddle_vx * dt
 	# D-459: the ship may slide into the side walls far enough that its
 	# centre (where the blasters fire from) lines up with the outer columns.

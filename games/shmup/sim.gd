@@ -1596,7 +1596,7 @@ func _roll() -> void:
 	if not alive or alt < 0.9 or cur.lance_t > 0.0:
 		return
 	if rolls <= 0 or roll_t > 0.0:
-		events.append(["no_roll"])
+		events.append(["no_roll", cur.index])
 		return
 	rolls -= 1
 	roll_t = ROLL_TIME

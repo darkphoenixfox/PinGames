@@ -926,6 +926,7 @@ func _process(delta: float) -> void:
 			_roll = false
 			_fire = false
 			_handle_events()
+			_pad_feel()
 		"tutorial":   # D-XXX: the demo flies itself
 			_tut_step_sim(delta)
 		"over":
@@ -1116,9 +1117,9 @@ func _handle_events() -> void:
 				_sfx("ss_roll")
 				_roll_engine()   # D-598: the engine opening up (D-798: on its own player)
 			"roll_ready":
-				_sfx("ss_roll_ready")
+				_pad_sfx("ss_roll_ready", int(e[1]))   # D-930
 			"no_roll":
-				_sfx("ss_no_bombs")
+				_pad_sfx("ss_no_bombs", int(e[1]))   # D-930
 			"missile_fire":
 				var launch := _sfx("ss_missile")
 				if launch != null:
@@ -1324,6 +1325,32 @@ func _handle_events() -> void:
 func _rumble(who: int, weak: float, strong: float, seconds: float) -> void:
 	if _phase == "play":
 		CabinetInput.rumble(who, weak, strong, seconds)
+
+
+# --- a DualSense's extras (D-930) ------------------------------------------------------
+## A sound for player `who` alone: on their pad's speaker, or as ever.
+func _pad_sfx(sound_name: String, who: int) -> void:
+	if _phase != "play" or not DualSense.speak(who if _two else -1, sound_name):
+		_sfx(sound_name)
+
+
+func _pad_feel() -> void:
+	for i in sim.pilots.size() if _two else 1:
+		var p: Sim.Pilot = sim.pilots[i]
+		DualSense.light(i if _two else -1, pad_light(p.shield if p.alive and not p.out else 0.0, sim.time))
+
+
+## The light bar: the shield's level, blue (whole), green, amber, and red that
+## beats when nearly out; hardly lit with none.
+static func pad_light(shield: float, t: float) -> Color:
+	if shield <= 0.0:
+		return Color(0.12, 0.0, 0.0)
+	if shield < Sim.SHIELD_LOW:
+		return Color(1.0, 0.0, 0.0) * (0.35 + 0.65 * absf(sin(t * 6.0)))
+	var steps := [Color(1.0, 0.1, 0.0), Color(1.0, 0.5, 0.0), Color(0.1, 1.0, 0.1), Color(0.1, 0.5, 1.0)]
+	var at := clampf(shield / Sim.SHIELD_LEVELS, 0.0, 1.0) * (steps.size() - 1)
+	var i := mini(int(at), steps.size() - 2)
+	return (steps[i] as Color).lerp(steps[i + 1], at - i)
 
 
 ## D-901: the stage's results, a line each, under how the landing went.

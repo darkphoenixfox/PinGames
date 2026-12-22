@@ -56,6 +56,7 @@ func _initialize() -> void:
 	test_racer_hd_dash()
 	test_racer_split_scanlines()
 	test_racer_looks()
+	test_dualsense()
 	print("\n%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -5515,6 +5516,67 @@ func test_racer_split_scanlines() -> void:
 
 
 ## D-929: four looks for each of the player's cars.
+## D-930, D-931: the DualSense's extras and leaning to steer, without a pad.
+func test_dualsense() -> void:
+	var D = load("res://core/dualsense.gd")
+	var C = load("res://core/cabinet_input.gd")
+	var r: PackedByteArray = D.resist(8, 3)
+	check(r.size() == 11 and r[0] == 0x21 and r.decode_u16(1) == 0x300 and r.decode_u32(3) == (2 << 24) | (2 << 27), "a stiff trigger: zones 8 and 9, strength 3")
+	var k: PackedByteArray = D.shake(0, 8, 28)
+	check(k[0] == 0x26 and k.decode_u16(1) == 0x3ff and k.decode_u32(3) == 0x3fffffff and k[9] == 28, "a shaking trigger")
+	check(D.released()[0] == 0x05 and D.released().size() == 11, "a released trigger")
+	if OS.get_name() == "Windows":
+		check(ClassDB.class_exists(&"DualSensePad"), "the native part is loaded")
+	var pads = D.new()
+	check(not pads.haptic(-1, 1.0, 1.0, 0.1) and not pads.speak(-1, "select"), "with no pad: the ordinary way")
+	var s := AudioStreamWAV.new()
+	s.format = AudioStreamWAV.FORMAT_16_BITS
+	s.mix_rate = 48000
+	var data := PackedByteArray()
+	data.resize(9600)
+	for i in 4800:
+		data.encode_s16(i * 2, 16000)
+	s.data = data
+	var frames: PackedVector2Array = pads._frames_of(s)
+	check(frames.size() > 1000 and absf(frames[frames.size() / 2].x - 0.488) < 0.02, "a sound is decoded for the speaker (%d)" % frames.size())
+	pads.free()
+	# Leaning: Godot's gravity points down: right side down is +x.
+	check(C.lean_of(Vector3.ZERO, 30.0) == 0.0 and C.lean_of(Vector3(0.2, -9.8, 0.0), 30.0) == 0.0, "level: straight on")
+	var lean := func(deg: float) -> Vector3: return Vector3(sin(deg_to_rad(deg)), -cos(deg_to_rad(deg)), 0.0) * 9.8
+	check(C.lean_of(lean.call(30.0), 30.0) == 1.0 and C.lean_of(lean.call(-50.0), 30.0) == -1.0, "a full lean is full lock")
+	check(absf(C.lean_of(lean.call(15.0), 30.0) - 12.5 / 27.5) < 0.01, "half way is about half")
+	var upright := Vector3(sin(deg_to_rad(30.0)), 0.0, -cos(deg_to_rad(30.0))) * 9.8
+	check(C.lean_of(upright, 30.0) > 0.99, "held up like a wheel it is the same")
+	check(C.past_full(1.0, 1.7) == 1.7 and C.past_full(-1.0, 1.7) == -1.7 and C.past_full(0.1, 1.7) < 0.11, "a full lean may pass the stick, a small one hardly")
+	var ship = load("res://games/breakout/sim.gd").new()
+	var top := 0.0
+	for i in 25:
+		ship.paddle_axis = 1.7
+		ship.step(0.01, false, false, false, 0)
+		top = maxf(top, ship.paddle_vx)
+	check(absf(top - 11.0 * 1.7) < 0.01, "Tilt Breaker's ship reaches the lean's own top speed (%.1f)" % top)
+	# The games' light bars and pedals.
+	var RS = load("res://games/racer/sim.gd")
+	var RG = load("res://games/racer/game.gd")
+	var rs = RS.new()
+	rs.gear = RS.Gear.LOW
+	rs.rpm = 0.8
+	check(RG.pad_light(rs, 0.0).g > 0.9 and RG.pad_light(rs, 0.0).r < 0.1, "revs: green is the time to shift")
+	rs.rpm = 0.95
+	check(RG.pad_light(rs, 0.0).r > 0.9 and RG.pad_light(rs, 0.0).g < 0.1, "revs: red is too late")
+	check(RG.pad_pedals(rs, false)[1][0] == 0x26 and RG.pad_pedals(rs, true)[1] == D.shake(0, 8, 28), "the accelerator flutters on the limiter and kicks at a shift")
+	rs.rpm = 0.4
+	check(RG.pad_pedals(rs, false)[1][0] == 0x21, "else it is a light pedal")
+	rs.pursuit = true
+	rs.engaged = true
+	check(RG.pad_light(rs, 0.0).r == 1.0 and RG.pad_light(rs, 0.2).b == 1.0, "our own police lights")
+	var BG = load("res://games/breakout/game.gd")
+	check(BG.pad_light(1.0, 0.0, 0.0).b > 0.6 and BG.pad_light(0.99, 0.0, 0.0).b == 0.0, "energy: blue only when full")
+	check(BG.pad_light(0.5, 1.9, 0.0).g > BG.pad_light(0.5, 1.1, 0.0).g, "it brightens as a level charges")
+	var ZG = load("res://games/shmup/game.gd")
+	check(ZG.pad_light(3.0, 0.0).b > 0.9 and ZG.pad_light(1.0, 0.0).b < 0.05 and ZG.pad_light(0.0, 0.0).r < 0.2, "shield: blue whole, warm when low, dark with none")
+
+
 func test_racer_looks() -> void:
 	var L = load("res://games/racer/looks.gd")
 	var cars: int = load("res://games/racer/sim.gd").CARS.size()
