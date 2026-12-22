@@ -54,6 +54,7 @@ func _initialize() -> void:
 	test_exported_translation()
 	test_export_includes_data()
 	test_racer_hd_dash()
+	test_racer_split_scanlines()
 	print("\n%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -5495,3 +5496,18 @@ func test_racer_hd_dash() -> void:
 	check(dial.get_child(0).visible and lever._h_label.visible and not dial._arc.visible and not dial._top.visible, "the pixel dial and lever get their drawing back")
 	dial.free()
 	lever.free()
+
+
+## D-928: each half's scanlines read a copy of the screen made just before them
+## (else player 2's half goes black).
+func test_racer_split_scanlines() -> void:
+	var game = load("res://games/racer/game.gd").new()
+	var half := Control.new()
+	game._host = half
+	game._build_scan()
+	var at: int = game._scan.get_index()
+	check(at > 0 and half.get_child(at - 1) is BackBufferCopy \
+		and half.get_child(at - 1).copy_mode == BackBufferCopy.COPY_MODE_VIEWPORT, "the scanlines come right after a fresh copy of the screen")
+	half.free()
+	game._owned.clear()
+	game.free()

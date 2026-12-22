@@ -802,6 +802,7 @@ var _rev_label: Control
 var _rev_hand: TextureRect
 var _rev_hand_mode := ""
 var _scan: ColorRect        # D-387
+var _scan_copy: BackBufferCopy   # D-928
 var _gear_lever: Control
 var _shift_big: Label
 var _shift_slot: Control
@@ -3117,7 +3118,20 @@ func _build_ui_layer() -> void:
 	_ui_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ui_view.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_to_table(_ui_view)
-	# D-387: scanlines over the world and the UI, in 8-BIT / 16-BIT only.
+	_build_scan()
+	get_tree().node_added.connect(_on_ui_node_added)
+	_set_ui_res()
+
+
+## D-387: scanlines over the world and the UI, in 8-BIT / 16-BIT only.
+func _build_scan() -> void:
+	# D-928: a fresh copy of the screen right before them. The engine makes one by
+	# itself only for the first reader: in 2P that was player 1's scanlines, and
+	# player 2's painted a copy without player 2's half (black) over it.
+	_scan_copy = BackBufferCopy.new()
+	_scan_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	_scan_copy.visible = false
+	add_to_table(_scan_copy)
 	_scan = UI.fill(Color.WHITE)
 	_scan.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var scan_mat := ShaderMaterial.new()
@@ -3125,8 +3139,6 @@ func _build_ui_layer() -> void:
 	_scan.material = scan_mat
 	_scan.visible = false
 	add_to_table(_scan)
-	get_tree().node_added.connect(_on_ui_node_added)
-	_set_ui_res()
 
 
 ## Adds a piece of UI to the UI layer (D-233).
@@ -3190,6 +3202,7 @@ func _set_ui_res() -> void:
 	if _scan != null:   # D-387: the operator's SCANLINES setting
 		# D-418: not in stereo (the lines read the screen behind, which the overlay lacks)
 		_scan.visible = low and bool(Config.get_value("operator", "scanlines")) and _pix_vp_r == null
+		_scan_copy.visible = _scan.visible
 		(_scan.material as ShaderMaterial).set_shader_parameter("rows", float(_low_res(_gfx_mode).y))
 	var base := _ui_base()   # D-254
 	var full := base

@@ -7554,3 +7554,9 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Touch screens** keep the gauges where they were, clear of the buttons.
 - **How:** in HD the UI layer covers the whole TABLE and the HUD's block sits in its middle (`_ui_margin`). The pixel modes are laid out as before.
 - **Status:** Accepted
+
+## D-928: Turbo Run: player 2's half was black with scanlines on
+- **Date:** 2026-12-22
+- **Bug:** two players, 16-BIT or 8-BIT, the operator's SCANLINES on (D-387): player 2's half was black. The scanlines read the screen, and the engine copies it by itself only for the first reader, player 1's, before player 2's half is drawn.
+- **Fix:** a `BackBufferCopy` right before each view's scanlines, on only while they are.
+- **Status:** Accepted
