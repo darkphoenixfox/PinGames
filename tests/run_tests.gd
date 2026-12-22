@@ -33,6 +33,7 @@ func _initialize() -> void:
 	test_racer_hd_assets()
 	test_racer_first_nitro()
 	test_racer_rush()
+	test_racer_chain()
 	test_racer_police_rams()
 	test_racer_police_backup()
 	test_racer_roadblock()
@@ -1405,6 +1406,57 @@ func test_racer_rush() -> void:
 	check(edge.x > 0.0 and G.road_hum(sm).y > edge.y, "the road's edge shakes it, off the road more")
 	sm.v = 0.0
 	check(G.road_hum(sm) == Vector2.ZERO, "a car standing still does not")
+
+
+## D-919: near misses, drifts and perfect shifts chain; a crash ends it.
+func test_racer_chain() -> void:
+	var Sim = load("res://games/racer/sim.gd")
+	var sm = Sim.new()
+	sm.setup(7)
+	sm.state = Sim.State.RACE
+	check(sm.chain_mult() == 1 and sm._link(100.0) == 100 and sm._link(100.0) == 200 and sm._link(100.0) == 300,
+		"each link pays one time more")
+	for i in 5:
+		sm._link(1.0)
+	check(sm.chain_mult() == Sim.CHAIN_MAX, "up to a limit")
+	sm.drift_points = 2000.0
+	var before: int = sm.score
+	sm._end_drift()
+	check(sm.score - before == 2000 * Sim.CHAIN_MAX and sm.chain_t == Sim.CHAIN_TIME, "a drift is paid by the chain and renews it")
+	sm.chain = 1
+	sm.drift_points = 100.0
+	sm._end_drift()
+	check(sm.chain == 1, "a twitch of a drift is no link")
+	sm.events.clear()
+	sm._crash("car")
+	check(sm.chain == 0 and sm.chain_mult() == 1 and sm.events.any(func(e): return e[0] == "chain_lost"), "a crash ends the chain")
+	var idle = Sim.new()
+	idle.setup(7)
+	idle.state = Sim.State.RACE
+	idle.freeze_time = true
+	idle._link(1.0)
+	for i in int((Sim.CHAIN_TIME - 0.5) * 60.0):
+		idle.traffic.clear()
+		idle.v = 0.0
+		idle.step(1.0 / 60.0, false, false)
+	var held: bool = idle.chain == 1
+	for i in 60:
+		idle.traffic.clear()
+		idle.v = 0.0
+		idle.step(1.0 / 60.0, false, false)
+	check(held and idle.chain == 0, "so does time without a link")
+	# D-920: a table for each car, one for pursuits, none for practice.
+	var game = load("res://games/racer/game.gd").new()
+	var names := []
+	for i in 3:
+		game._chosen_car = i
+		names.append(game.score_table())
+	game._pursuit = true
+	names.append(game.score_table())
+	game._start_stage = 5
+	names.append(game.score_table())
+	check(names == ["racer_easy", "racer_normal", "racer_hard", "racer_pursuit", ""], "Turbo Run's tables (%s)" % [names])
+	game.free()
 
 
 ## D-198: rams only count close together; running into the police slows it.
@@ -3883,8 +3935,9 @@ func test_shmup_scoring() -> void:
 		check(int(t.kills) <= int(t.enemies), "no more shot down than were sent (%d of %d)" % [int(t.kills), int(t.enemies)])
 	# The tables.
 	var hs = load("res://core/high_scores.gd").new()
-	check(hs.shown_table("racer") == "racer" and hs.shown_table("shmup").begins_with("shmup_"), "Redline Zero shows a difficulty's table, the others their own")
-	check(hs.table_note("racer") == "" and hs.table_note("shmup_hard") != "", "and names it")
+	check(hs.shown_table("breakout") == "breakout" and hs.shown_table("shmup").begins_with("shmup_") and hs.shown_table("racer").begins_with("racer_"),
+		"Redline Zero and Turbo Run show a difficulty's table, the others their own")
+	check(hs.table_note("breakout") == "" and hs.table_note("shmup_hard") != "" and hs.table_note("racer_pursuit") != "", "and names it")
 	hs.free()
 	var game = load("res://games/shmup/game.gd").new()
 	game.sim = Sim.new()

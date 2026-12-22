@@ -54,38 +54,47 @@ static func set_level(k: float) -> void:
 
 
 # --- meshes ----------------------------------------------------------------------------
-## Flat strip on the ground (y up), from z0 to z0 + length along +Z, widening
-## from w0 to w1; bright at the near end, fading out at the far end and sides.
-static func _cone(z0: float, length: float, w0: float, w1: float, col: Color, a0: float) -> Mesh:
+## The light two headlamps throw on the road (D-918): a strip on the ground
+## from z0 to z0 + BEAM_LONG along +Z with a painted light on it: two soft
+## pools that run into one, no edges.
+const BEAM_LONG := 64.0
+const BEAM_WIDE := 24.0
+
+static func _cone(z0: float, side: float, a0: float) -> Mesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	const ROWS := 6
+	const ROWS := 12
 	for r in ROWS:
-		var t0 := float(r) / ROWS
-		var t1 := float(r + 1) / ROWS
-		var pts := []
-		for t in [t0, t1]:
-			var z: float = z0 + length * t
-			var w: float = lerpf(w0, w1, t) * 0.5
-			var a: float = a0 * (1.0 - t) * (1.0 - t * 0.3)
-			pts.append([Vector3(-w, 0, z), Vector3(0, 0, z), Vector3(w, 0, z), a])
-		for side in [0, 1]:   # two halves: soft (dim) outer edge, bright centre line
-			var na: Vector3 = pts[0][side]
-			var nb: Vector3 = pts[0][side + 1]
-			var fa: Vector3 = pts[1][side]
-			var fb: Vector3 = pts[1][side + 1]
-			var an: float = pts[0][3]
-			var af: float = pts[1][3]
-			var ca := Color(col, an * (0.25 if side == 0 else 1.0))
-			var cb := Color(col, an * (1.0 if side == 0 else 0.25))
-			var cfa := Color(col, af * (0.25 if side == 0 else 1.0))
-			var cfb := Color(col, af * (1.0 if side == 0 else 0.25))
-			for v in [[na, ca], [fa, cfa], [nb, cb], [nb, cb], [fa, cfa], [fb, cfb]]:
-				st.set_color(v[1])
-				st.add_vertex(v[0])
+		for c in [[0, 0], [0, 1], [1, 0], [1, 0], [0, 1], [1, 1]]:
+			var t := float(r + c[1]) / ROWS
+			st.set_uv(Vector2(float(c[0]), t))
+			st.add_vertex(Vector3((float(c[0]) - 0.5) * BEAM_WIDE, 0.0, z0 + t * BEAM_LONG))
 	var m := st.commit()
-	m.surface_set_material(0, _mat())
+	var mat := _mat(false, _beam_texture(side), a0)
+	mat.texture_repeat = false
+	m.surface_set_material(0, mat)
 	return m
+
+
+## The painted light, in its colours (added to the road): across, the strip's
+## width; down, its length from the bumper on.
+static func _beam_texture(side: float) -> Texture2D:
+	const W := 64
+	const H := 128
+	var img := Image.create(W, H, false, Image.FORMAT_RGB8)
+	for y in range(1, H - 1):   # (black all round: it ends in nothing)
+		var z := (y + 0.5) / H * BEAM_LONG
+		var along := smoothstep(0.0, 6.0, z) * exp(-z / 12.0) * (1.0 - smoothstep(12.0, BEAM_LONG * 0.95, z)) * 1.7
+		var wide := 1.1 + 0.17 * z
+		for x in range(1, W - 1):
+			var at := ((x + 0.5) / W - 0.5) * BEAM_WIDE
+			var v := 0.0
+			for lamp in [-side, side]:
+				var d: float = (at - lamp * (1.0 + 0.035 * z)) / wide
+				v += exp(-d * d) * 0.62
+			v *= along * (1.0 - smoothstep(BEAM_WIDE * 0.36, BEAM_WIDE * 0.49, absf(at)))
+			img.set_pixel(x, y, Color(BEAM.r * v, BEAM.g * v, BEAM.b * v))
+	return ImageTexture.create_from_image(img)
 
 
 ## Ellipse fan: bright centre, transparent rim. `vertical` = in the XY plane.
@@ -150,6 +159,13 @@ static func lamp_mesh() -> Mesh:
 	return am
 
 
+## D-918: HD's lamps glow softly (`soft`); the pixel modes keep their dots.
+static func set_glow(tex: Texture2D) -> void:
+	for q in [_dot_mesh, _tail_mesh]:
+		if q != null:
+			((q as QuadMesh).material as StandardMaterial3D).albedo_texture = tex
+
+
 ## Adds the night lights to a car or truck model (model space: front is +Z,
 ## origin on the ground). Returns the holder so it can be hidden.
 ## `tail_at` (D-198): where a car model's rear lamps are (x = half width);
@@ -163,7 +179,7 @@ static func add_car_lights(node: Node3D, kind: String, glow_tex: Texture2D, tail
 	var side := 0.62 if kind == "car" else 0.95
 	var up := 0.62 if kind == "car" else 0.95
 	if not _cones.has(kind):
-		_cones[kind] = _cone(front, 22.0, 2.0, 9.0, BEAM, 0.42)
+		_cones[kind] = _cone(front - 0.4, side, 0.75)
 	var cone := MeshInstance3D.new()
 	cone.mesh = _cones[kind]
 	cone.position.y = 0.07

@@ -7478,3 +7478,25 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Date:** 2026-12-22
 - **Decision (director, from the list):** the pad shakes as in Redline Zero (D-902; the operator's GAMEPAD RUMBLE turns it off). An event has its own shake: gear shifts, perfect start and shift, nitro, near miss, bumps, police rams, barriers, posts, crashes. Between them the road is felt: the road's edge, off the road, drifting, nitro, a spin. With two players each feels their own car. Only in a race the player drives.
 - **Status:** Accepted (strengths for the director to tune)
+
+## D-918: Turbo Run: softer headlights, city windows with rooms behind them
+- **Date:** 2026-12-22
+- **Decision (director, from the list of improvements):** the headlights' hard-edged wedge and the solid white windows.
+- **Headlights:** every car's light on the road is a painted one: two pools running into one, fading out to the sides and ahead. In HD the lamps' own glows are soft too; the pixel modes keep their dots.
+- **Windows:** fewer rooms are lit (about half), and no two are as bright. In HD a lit window shows a room in depth (ceiling lamps, a back wall with furniture, curtains) by the camera's angle; far off it is only its light.
+- **Status:** Accepted (for the director to see)
+
+## D-919: Turbo Run: the chain
+- **Date:** 2026-12-22
+- **Decision (director, from the list; the figures are Claude's):** near misses, drifts and perfect shifts (and the perfect start) build one multiplier, and a crash wipes it out.
+- **Rules:** the first link pays as before; each one after pays one time more, up to 5 times. 8 s without a link ends the chain; a drift stops that clock. A drift under 1,000 points is paid by the chain but is no link. A crash or a bust ends it; bumps and side-swipes don't. Races, pursuits and each of two players alike. Distance, checkpoints, the finish and busts are not multiplied.
+- **Shown:** CHAIN X3 (what the next link pays) under the drift points, in a slot of its own, with a bar running out; it blinks for the last 2.5 s. CHAIN LOST after a crash. The near miss sound goes up with the chain.
+- **Dev:** `--rc-chain=N`.
+- **Status:** Accepted (for the director to play)
+
+## D-920: Turbo Run: a high score table for each car and one for pursuits
+- **Date:** 2026-12-22
+- **Decision (director, from the list):** separate tables, as Redline Zero's (D-903): `racer_easy`, `racer_normal`, `racer_hard`, `racer_pursuit`. The game menu and the attract pages show the one last played.
+- **Practice (Claude's, as D-903):** a race or pursuit begun at a later stage goes to no table, and the results say so. Two-player races still go to none (D-289).
+- **Old scores:** the old `racer` table stays in `scores.cfg`, not shown; the chain makes its scores no match for new ones anyway. Resetting the game's scores clears it and all four.
+- **Status:** Accepted

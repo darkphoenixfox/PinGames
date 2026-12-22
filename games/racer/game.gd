@@ -812,6 +812,9 @@ var _pickup_nodes: Array = []   # pooled nitro canisters
 const PICKUP_ROCK := 0.2         # rad each way (D-408)
 const PICKUP_ROCK_RATE := 5.0    # rad/s of the rocking's phase
 var _drift_label: Label
+var _chain_label: Label          # D-919: CHAIN X3, and the time left to add to it
+var _chain_bar: ColorRect
+var _chain_lost_t := 0.0
 var _center: Control             # big centre message (styled font)
 var _center_t := 0.0
 var _attract_ui: Control
@@ -1166,6 +1169,9 @@ func _process(delta: float) -> void:
 			var ln := k % Track.LANES.size()
 			sim.traffic.append({"id": 9100 + k, "s": sim.s + 16.0 + 9.0 * k, "x": Track.LANES[ln], "lane": ln, "v": 2.0,
 				"hue": 0.2 * k, "weave": 0.0, "last_ds": 16.0 + 9.0 * k, "kind": "car", "len": Sim.CAR_LEN, "w": Sim.CAR_W})
+	if Config.cli.has("rc-chain") and _phase == "race":   # dev (D-919): a chain of N links, always
+		sim.chain = int(str(Config.cli["rc-chain"]))
+		sim.chain_t = Sim.CHAIN_TIME * 0.6
 	if Config.cli.has("rc-boost") and _phase == "race" and sim.state == Sim.State.RACE:   # dev (D-432): nitro always on, to see the flames
 		sim.boosting = true
 		sim.boost_t = maxf(sim.boost_t, 1.0)
@@ -1496,17 +1502,28 @@ func _attract_tick() -> void:
 	# makes the text below it jump (D-096).
 	_attract_blink.modulate.a = 1.0 if fmod(_phase_t, 1.0) < 0.6 else 0.0
 	# DMD cycle. (D-402: no music credits; every Turbo Run song is the director's.)
-	var step := int(_phase_t / 3.0) % 3
-	if step != int((_phase_t - get_process_delta_time()) / 3.0) % 3 or _phase_t < 0.05:
+	var step := int(_phase_t / 3.0) % 4
+	if step != int((_phase_t - get_process_delta_time()) / 3.0) % 4 or _phase_t < 0.05:
 		match step:
 			0: _dmd.show_image(load(DMD_LOGO))
 			1: _dmd.show_text(tr("RC_SHIFT_HINT_4") if _four_buttons() else tr("RC_SHIFT_HINT"),
 				tr("RC_NITRO_HINT"), Dmd.CYAN, Dmd.WHITE)
-			2: _dmd.show_text(tr("ATTRACT_HIGH_SCORES"), _top_score_line(), Dmd.YELLOW, Dmd.WHITE)
+			2: _dmd.show_text(tr("ATTRACT_HIGH_SCORES"), HighScores.table_note(HighScores.shown_table("racer")), Dmd.YELLOW, Dmd.CYAN)   # D-920
+			3: _dmd.show_text(tr("ATTRACT_HIGH_SCORES"), _top_score_line(), Dmd.YELLOW, Dmd.WHITE)
+
+
+## D-920: a table for each car (EASY, NORMAL, HARD) and one for pursuits. A race
+## begun at a later stage is practice, and one for two players goes to none.
+func score_table() -> String:
+	return "" if _two or _start_stage > 1 or Config.cli.has("rc-stage") else "racer_" + _score_kind()
+
+
+func _score_kind() -> String:
+	return "pursuit" if _pursuit else ["easy", "normal", "hard"][clampi(_chosen_car, 0, 2)]
 
 
 func _top_score_line() -> String:
-	var table: Array = HighScores.get_table("racer")
+	var table: Array = HighScores.get_table(HighScores.shown_table("racer"))
 	if table.is_empty():
 		return ""
 	var row: Array = table[0]
@@ -1550,6 +1567,7 @@ func _apply_gfx(mode: String) -> void:
 		Stereo.refresh_layer(_stereo_layer)
 	Sprites.set_hd(on)
 	Sprites.set_size_step(_size_step())   # D-434
+	Night.set_glow(_smoke_texture() if on else _puff_texture())   # D-918
 	ContactFx.spark_material().set_shader_parameter("pixels", 0.0 if on else 2.0)   # D-512: square pixel sparks
 	_cat_material().set_shader_parameter("pixels", 0.0 if on else 1.0)   # D-521: square pixel studs
 	_style_gates()   # D-415
@@ -1838,6 +1856,9 @@ func _begin_race() -> void:
 			_build_speeder_nodes()
 	else:
 		_anims.player_sprite = _painted(_dmd_sprite(CAR_MODELS[_chosen_car]), _car_hue(_chosen_car))   # D-243, D-244
+	if not _two and not _tut_on and not Config.cli.has("press") and str(Config.get_value("racer", "difficulty", "normal")) != _score_kind():
+		Config.set_value("racer", "difficulty", _score_kind())   # D-920: the table shown from now on
+		Config.save()
 	_phase = "race"
 	_phase_t = 0.0
 	_new_sim()
@@ -1896,6 +1917,8 @@ func _finale(delta: float) -> void:
 		if not _two:   # (2P: a race, not a score, D-289)
 			_finale_ui.add_child(UI.styled_label(tr("RC_FINAL_SCORE"), TITLE_FONT, 2))
 			_finale_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), TITLE_FONT, 2))
+		if not _two and score_table() == "":   # D-920: begun at a later stage
+			_finale_ui.add_child(UI.label(tr("RC_PRACTICE"), 36, UI.YELLOW))
 		# Distance in the score's styled font, tinted cyan (D-116).
 		var dist := UI.styled_label(tr("RC_DISTANCE") % (sim.s / 1609.34), TITLE_FONT, 2)   # miles (D-147)
 		dist.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
@@ -2697,8 +2720,12 @@ func _handle_events() -> void:
 					_dmd_anim("shift", [int(e[1]) == Sim.Gear.HIGH, tr("RC_GEAR"), tr("RC_GEAR_H"), tr("RC_GEAR_L")])
 			"near_miss":
 				_bg_flash = 0.4
-				_sfx("rc_near_miss")
-				_dmd_anim("near_miss", [tr("RC_NEAR_MISS"), "+" + ScoreTable.format_score(5000)])
+				var nm := _sfx("rc_near_miss")
+				if nm != null:
+					nm.pitch_scale = 1.0 + 0.05 * (sim.chain_mult() - 2)   # D-919: higher as the chain grows
+				_dmd_anim("near_miss", [tr("RC_NEAR_MISS"), "+" + ScoreTable.format_score(int(e[2]))])
+			"chain_lost":   # D-919
+				_chain_lost_t = 1.6
 			"pass":
 				pass
 			"bump":
@@ -4924,6 +4951,29 @@ func _animate(delta: float) -> void:
 	_stereo_frame()
 
 
+# --- the chain (D-919) -------------------------------------------------------------------
+const CHAIN_BAR := Vector2(220.0, 10.0)
+
+
+## CHAIN X3 is what the next near miss, drift or perfect shift pays.
+func _show_chain(delta: float) -> void:
+	_chain_lost_t = maxf(0.0, _chain_lost_t - delta)
+	var on := sim.chain > 0 and sim.state == Sim.State.RACE
+	if on:
+		_chain_lost_t = 0.0
+		_chain_label.text = tr("RC_CHAIN") % sim.chain_mult()
+	elif _chain_lost_t > 0.0:
+		_chain_label.text = tr("RC_CHAIN_LOST")
+	# It blinks when it is about to run out, or lost.
+	var blink := fmod(_phase_t, 0.3) < 0.2
+	var hurry := on and sim.chain_t < 2.5 and not sim.drifting
+	_chain_label.modulate.a = 1.0 if (on and (not hurry or blink)) or (_chain_lost_t > 0.0 and blink) else 0.0
+	var k := clampf(sim.chain_t / Sim.CHAIN_TIME, 0.0, 1.0) if on else 0.0
+	_chain_bar.size = Vector2(roundf(CHAIN_BAR.x * k), CHAIN_BAR.y)
+	_chain_bar.position.x = CHAIN_BAR.x - _chain_bar.size.x
+	_chain_bar.color = UI.YELLOW if hurry else UI.CYAN
+
+
 # --- the sense of speed (D-916) ----------------------------------------------------------
 const FOV_SPEED := 11.0          # degrees wider at top speed
 const FOV_NITRO := 11.0          # and with nitro
@@ -5211,6 +5261,19 @@ func _build_hud() -> void:
 	_drift_label.custom_minimum_size.y = 44
 	_drift_label.modulate.a = 0.0
 	right.add_child(_drift_label)
+	# D-919: the chain under it, in a slot of its own; its clock is a bar that
+	# runs out towards the right.
+	_chain_label = UI.styled_label("", TITLE_FONT, 1, HORIZONTAL_ALIGNMENT_RIGHT, true)
+	_chain_label.custom_minimum_size.y = 44
+	_chain_label.modulate.a = 0.0
+	right.add_child(_chain_label)
+	var chain_slot := Control.new()
+	chain_slot.custom_minimum_size = Vector2(CHAIN_BAR.x, CHAIN_BAR.y)
+	chain_slot.size_flags_horizontal = Control.SIZE_SHRINK_END
+	_chain_bar = ColorRect.new()
+	_chain_bar.color = UI.CYAN
+	chain_slot.add_child(_chain_bar)
+	right.add_child(chain_slot)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(right)
 
@@ -5465,6 +5528,7 @@ func _update_hud(delta: float) -> void:
 		_drift_label.modulate.a = 1.0
 	else:
 		_drift_label.modulate.a = maxf(0.0, _drift_label.modulate.a - delta * 0.8)
+	_show_chain(delta)
 	_nitro_pop_t = maxf(0.0, _nitro_pop_t - delta)
 	_nitro_pop.modulate.a = 1.0 if _nitro_pop_t > 0.0 and fmod(_nitro_pop_t, 0.2) > 0.06 else 0.0
 	if _cops_flash and is_instance_valid(_center):

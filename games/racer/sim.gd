@@ -235,6 +235,14 @@ const ESCAPE_BONUS := 10000.0
 const FLIP_KINDS := ["palm", "rock", "lamp", "truck", "portal"]
 const SCRAPE_DRAG := 9.0        # m/s^2 lost scraping a tunnel wall (D-127)
 const NEAR_MISS_DX := 3.3
+const NEAR_MISS_POINTS := 5000.0
+## D-919: the chain. Each near miss, drift (of CHAIN_DRIFT points or more) and
+## perfect start or shift is a link: the next one pays one time more, up to
+## CHAIN_MAX times. CHAIN_TIME s without a link (a drift holds the clock) ends
+## it, and so does a crash or a bust.
+const CHAIN_MAX := 5
+const CHAIN_TIME := 8.0
+const CHAIN_DRIFT := 1000.0
 ## Backup (D-364): speeding past another camera during a chase calls one more
 ## police car, up to MAX_POLICE in the chase. Only the lead car (`police`)
 ## swerves in to ram. The second car pulls alongside on the other side, boxing
@@ -312,6 +320,8 @@ var drifting := false
 var drift_dir := 0.0           # +1 = drifting left (nose left), -1 right
 var drift_angle := 0.0         # degrees, signed like drift_dir
 var drift_points := 0.0
+var chain := 0                   # D-919: links so far
+var chain_t := 0.0               # s left to add one
 var _drift_entry := 0.0
 var _drift_exit := 0.0
 ## D-846: the operator's AUTOMATIC DRIFTING: on, a drift goes on until the
@@ -386,7 +396,7 @@ var done := false
 ## for whichever car is live. Shared: the track, traffic and the random stream.
 const PLAYER_FIELDS := ["state", "countdown", "manual", "pedal", "shift_request", "touch_shift", "autopilot", "s", "x", "v",
 	"lat_v", "steer", "throttle", "steer_axis", "gas_axis", "braking", "auto_braking", "offroad",
-	"drifting", "drift_dir", "drift_angle", "drift_points", "_drift_entry", "_drift_exit", "_drift_brake_ok", "_drift_sustained", "drift_resume_t", "boost_t",
+	"drifting", "drift_dir", "drift_angle", "drift_points", "chain", "chain_t", "_drift_entry", "_drift_exit", "_drift_brake_ok", "_drift_sustained", "drift_resume_t", "boost_t",
 	"boosting", "pickups", "_next_pickup_s", "_next_id_pickups", "car", "gear", "_launch_t",
 	"_rev_lock_l", "_rev_lock_r", "freeze_time", "perfect_t", "rpm", "shift_hold", "_shift_lock",
 	"police", "backup", "busted_t", "radar", "_trap_passed", "in_tunnel", "_scrape_t", "grace_t", "finished",
@@ -613,8 +623,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 				if rpm >= START_FROM and rpm < START_TO:
 					v = START_KICK
 					perfect_t = START_PULL_TIME
-					_add_score(PERFECT_POINTS)
-					events.append(["perfect_start"])
+					events.append(["perfect_start", _link(PERFECT_POINTS)])
 			_update_traffic(dt)
 			return
 		State.OVER:
@@ -678,6 +687,11 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 		_drive(dt, left, right, true, brake)
 	_update_boost(dt)
 	_update_grace(dt)
+	if chain > 0 and not drifting and drift_resume_t <= 0.0:   # D-919
+		chain_t -= dt
+		if chain_t <= 0.0:
+			chain = 0
+			chain_t = 0.0
 	if pursuit:
 		_update_speeder(dt)   # D-460: no speed cameras or police after us; we're the police
 	else:
@@ -734,6 +748,27 @@ func _finish() -> void:
 	events.append(["finish", time_bonus])
 
 
+## D-919: how many times over the next link pays.
+func chain_mult() -> int:
+	return mini(1 + chain, CHAIN_MAX)
+
+
+## A link of the chain worth `p`: pays it times the chain so far. Returns what it paid.
+func _link(p: float) -> int:
+	var paid := int(p) * chain_mult()
+	_add_score(paid)
+	chain += 1
+	chain_t = CHAIN_TIME
+	return paid
+
+
+func _break_chain() -> void:
+	if chain > 0:
+		events.append(["chain_lost", chain_mult()])
+	chain = 0
+	chain_t = 0.0
+
+
 func _add_score(p: float) -> void:
 	_score_f = maxf(0.0, _score_f + p)
 	score = int(_score_f)
@@ -761,8 +796,7 @@ func shift(g: int) -> void:
 		# Perfect shift (D-116): a kick of speed and a moment of extra pull.
 		v += PERFECT_KICK
 		perfect_t = PERFECT_TIME
-		_add_score(PERFECT_POINTS)
-		events.append(["perfect_shift"])
+		events.append(["perfect_shift", _link(PERFECT_POINTS)])
 
 
 ## Autopilot (attract demo): shift up near the redline, down when slow.
@@ -1249,6 +1283,7 @@ func _bust() -> void:
 	police.swing = -1.0 if x < 0.0 else 1.0   # which way it turns across the lane (D-161)
 	busted_t = BUST_TIME + maxf(spin_t, 0.0)
 	_end_drift()
+	_break_chain()
 	if boosting:
 		boosting = false
 		boost_t = 0.0
@@ -1524,7 +1559,11 @@ func _end_drift() -> void:
 	drifting = false
 	drift_resume_t = 0.0
 	var pts := int(drift_points / 10.0) * 10
-	_add_score(pts)
+	if pts >= CHAIN_DRIFT:
+		pts = _link(pts)
+	else:
+		pts *= chain_mult()
+		_add_score(pts)
 	events.append(["drift_end", pts])
 	drift_points = 0.0
 
@@ -1544,6 +1583,7 @@ func stalled() -> bool:
 ## `slide` = false for head-on hits: the car stops there instead of tumbling on.
 func _crash(kind: String, side: float = 0.0, slide: bool = true) -> void:
 	_end_drift()
+	_break_chain()
 	veer_id = -1   # (set again by a truck rear-end, D-317)
 	flipping = kind in FLIP_KINDS
 	# Rolls away from the obstacle: one on the right (+side) rolls it left.
@@ -1612,8 +1652,7 @@ func _update_traffic(dt: float) -> void:
 			events.append(["high_beams", t.id])
 		if state == State.RACE and prev_ds > 0.0 and ds <= 0.0:
 			if absf(t.x - x) < NEAR_MISS_DX + (tw - CAR_W) * 0.5 and spin_t <= 0.0:
-				_add_score(5000.0)
-				events.append(["near_miss", t.id])
+				events.append(["near_miss", t.id, _link(NEAR_MISS_POINTS)])
 			else:
 				_add_score(500.0)
 				events.append(["pass", t.id])

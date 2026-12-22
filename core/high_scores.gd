@@ -7,8 +7,8 @@ const SIZE := 10
 ## D-903: games with a table for each difficulty ("shmup_hard"), and the
 ## difficulties' names. What such a game had under its own id is kept in the
 ## file but no longer shown: it mixed every difficulty and starting stage.
-const BY_DIFFICULTY := ["shmup"]
-const DIFFICULTY_NAMES := {"easy": "SS_DIFF_EASY", "normal": "SS_DIFF_NORMAL", "hard": "SS_DIFF_HARD"}
+const BY_DIFFICULTY := ["shmup", "racer"]   # D-920: Turbo Run's are its cars, and "pursuit"
+const DIFFICULTY_NAMES := {"easy": "SS_DIFF_EASY", "normal": "SS_DIFF_NORMAL", "hard": "SS_DIFF_HARD", "pursuit": "RC_PURSUIT"}
 
 var _file := ConfigFile.new()
 
