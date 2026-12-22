@@ -52,7 +52,7 @@ func _solo_shown() -> bool:
 ## screen share their heights, D-254.)
 func _ends() -> Vector2:
 	if solo and game != null and is_instance_valid(game._time_caption) and is_instance_valid(game._tacho):
-		return Vector2(float(game._tacho.global_position.y) + float(game._tacho.hub().y) - float(game._tacho.radius) - MARK_R - MARK_RIM,
+		return Vector2(float(game._tacho.global_position.y) + float(game._tacho.hub().y) - float(game._tacho.radius) - MARK_R - MARK_RIM - (16.0 if game._gfx_hd else 0.0),   # (D-926: HD's gauge has a bezel)
 			float(game._time_caption.global_position.y) + CAPTION_PAD + FINISH_SQ + 2.0)
 	return Vector2(size.y - BOTTOM, TOP)
 

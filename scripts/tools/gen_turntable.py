@@ -16,7 +16,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 OUT = argv[0] if len(argv) > 0 else os.path.join(ROOT, "assets", "models", "shell", "turntable.glb")
 PREVIEW = argv[1] if len(argv) > 1 else ""
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
-bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
 
 _mats = {}
 

@@ -11,7 +11,7 @@ import bpy
 from mathutils import Vector
 
 src, out = sys.argv[sys.argv.index("--") + 1:][:2]
-bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
 bpy.ops.import_scene.gltf(filepath=src)
 sc = bpy.context.scene
 cam = bpy.data.cameras.new("c")

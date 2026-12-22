@@ -70,7 +70,7 @@ def render():
         if ONLY and name not in ONLY:
             continue
         model, view, w, h = spec[:4]
-        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
         for part, at in ([(model, (0, 0, 0))] if isinstance(model, str) else model):
             before = set(bpy.data.objects)
             bpy.ops.import_scene.gltf(filepath=os.path.join(ROOT, "assets", "models", "shmup", part + ".glb"))

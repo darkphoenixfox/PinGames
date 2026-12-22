@@ -7526,3 +7526,31 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Driver names:** 0.6 of their size, in the painted title font in every graphics mode, and only from 140 m to 40 m ahead: hidden once the car is close.
 - **Dev:** `--rc-rival-gap=M` with `--rc-rival-show`.
 - **Status:** Accepted
+
+## D-924: Blender scripts start from an empty file, never from factory settings
+- **Date:** 2026-12-22
+- **Decision (director):** every script in `scripts/tools/` that runs in Blender clears the scene with `read_homefile(use_empty=True)`. `read_factory_settings` also switched the user's add-ons off, and Blender then uninstalled the Python packages StableGen had unpacked (D-922). Don't start Blender with `--factory-startup` either.
+- **Status:** Accepted
+
+## D-925: Turbo Run: the place on the left, the clock on its right
+- **Date:** 2026-12-22
+- **Decision (director; swaps D-923's order):** POS, then TIME. The place has a slot of fixed width, so the clock never moves.
+- **Status:** Accepted
+
+## D-926: Turbo Run: a rendered dashboard in HD
+- **Date:** 2026-12-22
+- **Decision (director):** HD's tachometer, speedometer and shifter get PS2-era fidelity. The 16-BIT and 8-BIT dashboards don't change.
+- **Gauges:** chrome bezel, turned black face, printed scale, red needle with a shadow, hub and glass. A glowing track (`gauge_arc.gdshader`) fills up to the needle, green in the perfect-shift band and red in the red zone. The speed is a digital readout in the speedometer, yellow on nitro. The shift lamp moves to the lower right of the face, clear of the numbers. At night the metal and face go darker and the scale stays lit.
+- **Shifter:** a steel gate and a ball-knob lever, nine rendered positions, H or L lit on the plate. The SHIFT hint uses it too.
+- **Bars:** the nitro bar and the two-player rev bar are lit tubes. No pixel font on the HD dashboard.
+- **How:** Blender renders the parts (`gen_racer_gauges.py`), `prepare_racer_gauges.py` adds scales, lettering and digits; `Dial.set_hd()` and `GearLever.set_hd()` switch with the graphics mode. The arcs keep their place, so the REV! hand still points at the band; the race map stops a little higher in HD.
+- **Exception to D-009:** RPM, x1000, MPH, H and L are part of the HD art, not `tr()` texts. The game is English only so far; a translation would need its own scale pictures.
+- **Status:** Accepted (for the director to see)
+
+## D-927: Turbo Run: HD gauges in the corners, see-through faces, the shifter only when shifting
+- **Date:** 2026-12-22
+- **Decision (director; changes D-926, HD only):** the gauges stand in the very corners of the screen, 10 px from its edges (their shadow just fits), also on screens wider than 16:9 (the rest of the HUD keeps its 16:9 block). The dark faces are half transparent; bezel, scale and needle stay solid.
+- **Shifter:** hidden; it appears at a gear change for 0.7 s and while the engine overrevs in L, then fades. Its space is kept, so nothing moves.
+- **Touch screens** keep the gauges where they were, clear of the buttons.
+- **How:** in HD the UI layer covers the whole TABLE and the HUD's block sits in its middle (`_ui_margin`). The pixel modes are laid out as before.
+- **Status:** Accepted

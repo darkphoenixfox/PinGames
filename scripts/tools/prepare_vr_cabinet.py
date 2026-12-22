@@ -17,7 +17,7 @@ from mathutils import Vector, Matrix
 args = sys.argv[sys.argv.index("--") + 1:]
 src, out_dir = args[0], args[1]
 os.makedirs(out_dir, exist_ok=True)
-bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
 bpy.ops.import_scene.gltf(filepath=src)
 obj = [o for o in bpy.data.objects if o.type == 'MESH'][0]
 me = obj.data

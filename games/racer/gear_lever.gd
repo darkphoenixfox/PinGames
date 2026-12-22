@@ -14,6 +14,18 @@ const KNOB_R := 26.0
 const STEPS := 3.0            # frames of knob travel
 const TRAVEL_TIME := 0.12     # s
 
+## D-926: in HD, a rendered shifter: a picture for each of its positions, H first.
+const HD_SHEET := "res://assets/textures/racer/hud/shifter.png"
+const HD_FRAMES := 9
+const HD_TRAVEL := 0.15       # s
+
+var hd := false
+var night := 0.0:
+	set(v):
+		if hd and absf(v - night) > 0.01:
+			night = v
+			queue_redraw()
+var _sheet: Texture2D
 var high := false             # current gear
 var _pos := 1.0               # 0 = H (top), 1 = L (bottom)
 var _h_label: Label
@@ -38,6 +50,17 @@ func _letter(text: String, y: float) -> Label:
 	return l
 
 
+func set_hd(on: bool) -> void:
+	if on == hd:
+		return
+	hd = on
+	if on and _sheet == null:
+		_sheet = load(HD_SHEET)
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS if on else CanvasItem.TEXTURE_FILTER_PARENT_NODE
+	_refresh_letters()
+	queue_redraw()
+
+
 func set_gear(is_high: bool) -> void:
 	if is_high != high:
 		high = is_high
@@ -56,6 +79,8 @@ func snap_low() -> void:
 func _refresh_letters() -> void:
 	if _h_label == null:
 		return
+	_h_label.visible = not hd   # (they are on the plate)
+	_l_label.visible = not hd
 	UI.set_color(_h_label, UI.WHITE if high else UI.GREY)
 	UI.set_color(_l_label, UI.YELLOW if not high else UI.GREY)
 
@@ -63,11 +88,18 @@ func _refresh_letters() -> void:
 func _process(delta: float) -> void:
 	var target := 0.0 if high else 1.0
 	if _pos != target:
-		_pos = move_toward(_pos, target, delta / TRAVEL_TIME)
+		_pos = move_toward(_pos, target, delta / (HD_TRAVEL if hd else TRAVEL_TIME))
 		queue_redraw()
 
 
 func _draw() -> void:
+	if hd:
+		var cell := Vector2(_sheet.get_width() / float(HD_FRAMES), _sheet.get_height())
+		var wide := H * cell.x / cell.y
+		var day := lerpf(1.0, 0.72, night)
+		draw_texture_rect_region(_sheet, Rect2((W - wide) * 0.5, 0.0, wide, H),
+			Rect2(Vector2(cell.x * roundi(_pos * (HD_FRAMES - 1)), 0.0), cell), Color(day, day, day))
+		return
 	# No plate (D-149): just the gate slot, outlined so it reads on the road.
 	var cx := W * 0.5 - 10.0
 	draw_rect(Rect2(cx - 12, SLOT_TOP - 12, 24, SLOT_BOTTOM - SLOT_TOP + 24), UI.GREY)

@@ -24,7 +24,7 @@ ARM_HALF = math.radians(30.0)   # kept: this far either side of the line to the 
 
 for name in ["drone_red", "drone_blue"]:
     path = os.path.join(ROOT, "assets", "models", "shmup", name + ".glb")
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
     bpy.ops.import_scene.gltf(filepath=path)
     cut = 0
     for o in [o for o in bpy.context.scene.objects if o.type == "MESH"]:

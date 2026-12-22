@@ -53,6 +53,7 @@ func _initialize() -> void:
 	test_window_places()
 	test_exported_translation()
 	test_export_includes_data()
+	test_racer_hd_dash()
 	print("\n%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -5473,3 +5474,24 @@ func test_jukebox() -> void:
 	var gone := listed.filter(func(p): return not ResourceLoader.exists(p))
 	check(missing.is_empty() and gone.is_empty() and listed.size() >= 30,
 		"D-874: the jukebox lists every song (%d; not listed: %s; not there: %s)" % [listed.size(), str(missing), str(gone)])
+
+
+## D-926: HD's gauges and shifter leave the pixel modes' own as they were.
+func test_racer_hd_dash() -> void:
+	var dial: Control = load("res://games/racer/dial.gd").new()
+	dial.setup(150.0, 16, [[0.0, "0"], [1.0, "8"]])
+	var lever: Control = load("res://games/racer/gear_lever.gd").new()
+	lever._ready()   # (never in the tree here)
+	var box := dial.custom_minimum_size
+	var point: Vector2 = dial.arc_point(0.5)
+	var filter := dial.texture_filter
+	for g in [dial, lever]:
+		g.set_hd(true)
+	check(dial.custom_minimum_size.y > box.y and not dial.get_child(0).visible, "HD shows the round gauge without the pixel numbers")
+	check(dial.arc_point(0.5) == point, "the REV! hand's target does not move in HD")
+	for g in [dial, lever]:
+		g.set_hd(false)
+	check(dial.custom_minimum_size == box and dial.texture_filter == filter, "the pixel dial gets its size back")
+	check(dial.get_child(0).visible and lever._h_label.visible and not dial._arc.visible and not dial._top.visible, "the pixel dial and lever get their drawing back")
+	dial.free()
+	lever.free()

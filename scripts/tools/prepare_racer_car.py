@@ -13,7 +13,7 @@ src, dst = args[0], args[1]
 target = int(args[2]) if len(args) > 2 else 0
 tex = int(args[3]) if len(args) > 3 else 256
 length = float(args[4]) if len(args) > 4 else 4.4
-bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
 bpy.ops.import_scene.gltf(filepath=src)
 obj = [o for o in bpy.data.objects if o.type == 'MESH'][0]
 bpy.context.view_layer.objects.active = obj

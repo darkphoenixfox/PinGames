@@ -318,7 +318,7 @@ Rules:
 - **Rivals (D-921):** in a solo race five named drivers are ahead: Dolly Vance, Moose, Kit Sparrow, Nina Volt and the Duke, each with a car, livery and manner of their own. The player starts sixth; the first time past each one pays and chains, and the place at the finish pays a bonus. They keep their own pace, with no rubber band.
 - **Score:** distance, drift points, near misses, passes and checkpoints. Near misses, drifts and perfect shifts chain: each pays one time more than the last, up to 5 times, until 8 s pass without one or the car crashes (D-919). A high score table for each car and one for pursuits; races begun at a later stage are practice (D-920).
 - **Sense of speed (D-915 to D-917):** the view widens and closes in with speed, wind streaks and roadside marker posts rush past, nitro leaves the camera behind for a moment, and a gamepad shakes with the road, the gears and every knock. HD has its own soft smoke.
-- **Dashboard (D-103):** the bottom of the TABLE shows a tachometer, a gear box and a speedometer, drawn as segmented dials in the director's reference style. The DMD shows a segmented speed dial, digital speed, score, gear box, clock and a horizontal tachometer bar.
+- **Dashboard (D-103):** the bottom of the TABLE shows a tachometer, a gear box and a speedometer, drawn as segmented dials in the director's reference style. In HD the dials and the shifter are rendered: chrome gauges with a needle, a lit scale and a digital speed, and a metal gate with a lever (D-926). The DMD shows a segmented speed dial, digital speed, score, gear box, clock and a horizontal tachometer bar.
 - **Not done yet:**
   - Route forks
   - Rear-view mirror or minimap in the bottom of the TABLE

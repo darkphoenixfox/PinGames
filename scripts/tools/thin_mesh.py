@@ -14,7 +14,7 @@ import bpy
 
 src, out, faces = sys.argv[sys.argv.index("--") + 1:][:3]
 faces = int(faces)
-bpy.ops.wm.read_factory_settings(use_empty=True)
+bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
 bpy.ops.import_scene.gltf(filepath=src, merge_vertices=True)
 meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 bpy.ops.object.select_all(action="DESELECT")

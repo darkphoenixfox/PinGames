@@ -114,7 +114,7 @@ TRIS = 16000
 for name, length, nose, top, opt in JOBS:
     if ONLY and name not in ONLY and opt.get("out", name) not in ONLY:
         continue
-    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.wm.read_homefile(use_empty=True)   # not read_factory_settings: it uninstalls add-on packages (D-922)
     folder = os.path.join(ROOT, "assets", "source", "shmup", "gen") if opt.get("gen") else INBOX
     bpy.ops.import_scene.gltf(filepath=os.path.join(folder, opt.get("file", name) + ".glb"))
     meshes = [o for o in bpy.context.scene.objects if o.type == "MESH"]

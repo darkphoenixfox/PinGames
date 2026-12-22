@@ -780,12 +780,21 @@ var _hud_left: VBoxContainer
 var _hud_mid: VBoxContainer
 var _hud_bottom: HBoxContainer
 var _hud_gap: Control
+## D-927: how far the UI layer reaches past the HUD's block on each side (HD on
+## a screen wider than 16:9), so that the gauges can stand in its corners.
+var _ui_margin := Vector2.ZERO
+const DASH_EDGE := 10.0          # HD: from the gauges to the screen's edges: room for their shadow
+const GEAR_SHOW := 0.7           # s: HD's shifter stays after a gear change
+var _gear_show_t := 0.0
+var _gear_seen := -1
 var _flex_req := false
 var _time_label: Label
 var _score_label: Label
 var _hud_map: Control           # D-507: the race map (1P)
 var _stage_label: Label
 var _speed_label: Label
+var _dash_pixel: Array = []    # D-926: the dashboard's pixel captions, hidden in HD
+var _nitro_hd: Label
 var _speedo: Control
 var _tacho: Control
 var _rev_hint: Control       # D-197: pointing hand + REV! during the countdown
@@ -1569,6 +1578,7 @@ func _apply_gfx(mode: String) -> void:
 	_set_ui_res.call_deferred()   # D-233
 	var on := mode == "hd"
 	_gfx_hd = on
+	_dash_hd()   # D-926
 	var low := _low_res(mode)   # D-254: at the TABLE's shape
 	_retro_post.set_shader_parameter("low_res", Vector2(low))
 	_retro_post.set_shader_parameter("nes", mode == "nes")
@@ -2290,7 +2300,12 @@ func _hud_compact() -> void:
 		_tach_bar.custom_minimum_size = Vector2(_speedo.custom_minimum_size.x, 22.0)
 		_tach_bar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_speedo.get_parent().add_child(_tach_bar)
-	# The gear column as tall as the speedo + tacho block, its lever centred on it.
+	_tach_bar.hd = _gfx_hd
+	_gear_column_height()
+
+
+## The gear column as tall as the speedo + tacho block, its lever centred on it.
+func _gear_column_height() -> void:
 	var sbox := _speedo.get_parent() as Control
 	(_gear_lever.get_parent().get_parent() as Control).custom_minimum_size.y = sbox.get_combined_minimum_size().y
 
@@ -2303,6 +2318,7 @@ class TachBar extends Control:
 	var good_from := 2.0
 	var good_to := 2.0
 	var red_from := 7.0 / 8.0
+	var hd := false   # D-926
 
 	func set_state(v: float, g0: float, g1: float) -> void:
 		if is_equal_approx(v, value) and is_equal_approx(g0, good_from) and is_equal_approx(g1, good_to):
@@ -2313,6 +2329,10 @@ class TachBar extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
+		if hd:
+			Dial.draw_tube(self, Rect2(Vector2.ZERO, size), value, [[0.0, good_from, Color("ffd23e")],
+				[good_from, good_to, Color("4fff7a")], [good_to, red_from, Color("ffd23e")], [maxf(red_from, good_to), 1.0, Color("ff3b4f")]])
+			return
 		var w := size.x / SEGS
 		for i in SEGS:
 			var f := (i + 0.5) / SEGS
@@ -3016,6 +3036,15 @@ func _hud_touch_lift() -> void:
 	_hud_bottom.offset_top = HUD_BOTTOM_TOP - (TOUCH_HUD_LIFT if on else 0.0)
 	_hud_bottom.pivot_offset = Vector2(w * 0.5, HUD_BOTTOM_FOOT - HUD_BOTTOM_TOP)
 	_hud_bottom.scale = Vector2.ONE * (TOUCH_HUD_SCALE if on else 1.0)
+	# D-927: HD's gauges stand in the screen's corners (touch screens keep
+	# theirs clear of the buttons).
+	var corner := _gfx_hd and not on
+	_hud_bottom.offset_left = DASH_EDGE - _ui_margin.x if corner else 24.0
+	_hud_bottom.offset_right = _ui_margin.x - DASH_EDGE if corner else -24.0
+	if corner:
+		_hud_bottom.offset_bottom = _ui_margin.y - DASH_EDGE
+	if not _two:
+		_hud_gap.visible = corner or _landscape()
 
 
 ## D-283: phones and browsers only; cabinets and the PC build keep full quality.
@@ -3163,9 +3192,16 @@ func _set_ui_res() -> void:
 		_scan.visible = low and bool(Config.get_value("operator", "scanlines")) and _pix_vp_r == null
 		(_scan.material as ShaderMaterial).set_shader_parameter("rows", float(_low_res(_gfx_mode).y))
 	var base := _ui_base()   # D-254
-	_ui_vp.size_2d_override = base
+	var full := base
+	_ui_margin = Vector2.ZERO
+	if not low:   # D-927: the whole screen, the HUD's block in its middle
+		_ui_margin = ((Vector2(_table_base()) - Vector2(base)) * 0.5).max(Vector2.ZERO).floor()
+		full = base + Vector2i(_ui_margin * 2.0)
+	_ui_vp.size_2d_override = full
+	_ui_root.position = _ui_margin
 	_ui_root.size = Vector2(base)
-	var res: Vector2i = base
+	_hud_touch_lift()
+	var res: Vector2i = full
 	if low:
 		var short := NES_SHORT if _gfx_mode == "nes" else 480.0
 		var k := short / float(mini(base.x, base.y))
@@ -3174,14 +3210,14 @@ func _set_ui_res() -> void:
 		# Full resolution: the TABLE's own pixels for the area the UI covers.
 		var tb := Vector2(_table_base())
 		var px := _table_px() / tb
-		res = Vector2i(roundi(base.x * px.x), roundi(base.y * px.y))
+		res = Vector2i(roundi(full.x * px.x), roundi(full.y * px.y))
 	_ui_vp.size = res
 	_ui_vp.snap_2d_transforms_to_pixel = low
 	_ui_vp.snap_2d_vertices_to_pixel = low
 	_ui_vp.canvas_item_default_texture_filter = Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_NEAREST if low \
 		else Viewport.DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_LINEAR
 	_ui_view.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if low else CanvasItem.TEXTURE_FILTER_LINEAR
-	_ui_px = float(res.x) / float(base.x)
+	_ui_px = float(res.x) / float(full.x)
 	_size_pixel_layers()   # D-544
 	for n in _ui_root.find_children("*", "Label", true, false):
 		_refont(n as Label)
@@ -5034,6 +5070,45 @@ func _animate(delta: float) -> void:
 	_stereo_frame()
 
 
+## D-926: the dashboard for the graphics mode: rendered gauges and shifter in
+## HD; the pixel modes' own drawing, untouched, otherwise.
+func _dash_hd() -> void:
+	if not is_instance_valid(_tacho) or not is_instance_valid(_nitro_hd):
+		return
+	for g in [_tacho, _speedo, _gear_lever, _nag_lever]:
+		g.set_hd(_gfx_hd)
+	for c in _dash_pixel:
+		(c as Control).visible = not _gfx_hd
+	_nitro_hd.visible = _gfx_hd
+	_gear_lever.modulate.a = 0.0 if _gfx_hd else 1.0   # D-927: HD's shows only around a shift
+	_hud_touch_lift()
+	_nitro_strip.self_modulate.a = 0.0 if _gfx_hd else 1.0   # (HD draws a tube round it)
+	(_nitro_strip.get_parent() as Control).queue_redraw()
+	if _tach_bar != null:
+		_tach_bar.hd = _gfx_hd
+		_tach_bar.queue_redraw()
+		_gear_column_height()
+
+
+## D-927: HD's shifter shows briefly at a gear change, and while the engine
+## overrevs in L (`shift_now`). It keeps its place: nothing else moves.
+func _show_gear(shift_now: bool, delta: float) -> void:
+	var racing := sim.state == Sim.State.RACE
+	if sim.gear != _gear_seen:
+		if racing and _gear_seen >= 0:
+			_gear_show_t = GEAR_SHOW
+		_gear_seen = sim.gear
+	_gear_show_t = maxf(0.0, _gear_show_t - delta)
+	var on := racing and (shift_now or _gear_show_t > 0.0)
+	_gear_lever.modulate.a = move_toward(_gear_lever.modulate.a, 1.0 if on else 0.0, delta / (0.06 if on else 0.25))
+
+
+## HD's nitro bar (D-926), in the plain strip's place.
+func _draw_nitro_tube(on: Control) -> void:
+	if _gfx_hd and sim != null and sim.boost_t > 0.0:
+		Dial.draw_tube(on, Rect2(0, -2, on.size.x, 16), sim.boost_t / Sim.NITRO_TIME, [[0.0, 1.0, UI.CYAN]])
+
+
 # --- the rivals (D-921) ------------------------------------------------------------------
 const Rivals = preload("res://games/racer/rivals.gd")
 ## Each driver's car and livery, in Rivals.DRIVERS' order: the model, the
@@ -5458,7 +5533,6 @@ func _build_hud() -> void:
 	mid.add_child(pair)
 	var clock := UI.vstack(0)
 	clock.alignment = BoxContainer.ALIGNMENT_BEGIN
-	clock.custom_minimum_size.x = 0 if _two else 170   # three digits: the place beside it stays put
 	pair.add_child(clock)
 	clock.add_child(_time_caption)
 	_time_label = UI.styled_label("45", TITLE_FONT, 5 if _two else 3, HORIZONTAL_ALIGNMENT_CENTER, true)   # D-389; D-500: fixed-width digits
@@ -5471,7 +5545,9 @@ func _build_hud() -> void:
 	_place_label = UI.styled_label(tr("RC_ORD_6"), TITLE_FONT, 3, HORIZONTAL_ALIGNMENT_LEFT, true)
 	pbox.add_child(_place_label)
 	_place_box.add_child(pbox)
+	_place_box.custom_minimum_size.x = 210   # the widest place (4TH): the clock beside it stays put
 	pair.add_child(_place_box)
+	pair.move_child(_place_box, 0)   # D-925: the place first, then the clock
 	_hud_col.add_child(mid)
 	_hud_col.move_child(mid, 0)
 	_hud_mid = mid
@@ -5521,6 +5597,7 @@ func _build_hud() -> void:
 	var tbox := UI.vstack(0)
 	tbox.alignment = BoxContainer.ALIGNMENT_END
 	_tacho = Dial.new()
+	_tacho.skin = "tacho"
 	var tl := []
 	for i in 9:
 		if i % 2 == 0:
@@ -5562,6 +5639,7 @@ func _build_hud() -> void:
 	_nitro_strip.color = UI.CYAN
 	_nitro_strip.size = Vector2(0, 12)
 	strip_bg.add_child(_nitro_strip)
+	strip_bg.draw.connect(_draw_nitro_tube.bind(strip_bg))
 	gbox.add_child(strip_bg)
 	bottom.add_child(gbox)
 	# Speedometer: 0..360 km/h, digital readout under the hub.
@@ -5623,6 +5701,15 @@ func _build_hud() -> void:
 	_radar_bar.position = Vector2(0, 2)
 	_radar_bar.size = Vector2(1080, _radar_bar.custom_minimum_size.y)
 	_hud.add_child(_radar_bar)
+	# D-926: what HD shows in place of the pixel captions.
+	_dash_pixel = [rpm_l, kmh, _speed_label, _nitro_label]
+	_nitro_hd = UI.styled_label(tr("RC_NITRO"), TITLE_FONT, 1)
+	_nitro_hd.remove_meta("styled")
+	_nitro_hd.add_theme_font_size_override("font_size", roundi(_nitro_hd.get_theme_font_size("font_size") * 0.7))
+	_nitro_hd.modulate.a = 0.0
+	gbox.add_child(_nitro_hd)
+	gbox.move_child(_nitro_hd, _nitro_label.get_index())
+	_dash_hd()
 
 
 
@@ -5708,6 +5795,12 @@ func _update_hud(delta: float) -> void:
 	_speed_label.text = str(sim.speed_mph())
 	UI.set_color(_speed_label, UI.CYAN if sim.boosting else UI.WHITE)
 	_speedo.set_value(sim.v * Sim.MPH / SPEEDO_MAX)
+	if _gfx_hd:   # D-926
+		_speedo.set_readout(sim.speed_mph(), UI.YELLOW if sim.boosting else Color("9fe8ff"))
+		for g in [_speedo, _tacho, _gear_lever, _nag_lever]:
+			g.night = _lamps
+		_nitro_hd.modulate.a = 1.0 if sim.boosting else 0.0
+		(_nitro_strip.get_parent() as Control).queue_redraw()
 	_tacho.set_value(_tach_value())
 	if _tach_bar != null:   # D-293: 2P's bar tachometer, with the start band on the grid
 		var cd := sim.state == Sim.State.COUNTDOWN
@@ -5723,6 +5816,8 @@ func _update_hud(delta: float) -> void:
 	_update_rev_hint(countdown)
 	_gear_lever.set_gear(sim.gear == Sim.Gear.HIGH)
 	var shift_now := sim.gear == Sim.Gear.LOW and sim.rpm >= Sim.REDLINE
+	if _gfx_hd:
+		_show_gear(shift_now, delta)
 	# Held at the redline in L for SHIFT_NAG s: a big blinking SHIFT in the
 	# middle of the screen, in the timer's font (D-116).
 	_redline_t = _redline_t + delta if shift_now and sim.state == Sim.State.RACE else 0.0
