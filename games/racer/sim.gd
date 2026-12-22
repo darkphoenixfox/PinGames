@@ -30,9 +30,9 @@ const NITRO_SPEED := 100.0     # m/s while nitro burns (normal car; see CARS)
 const CARS := [
 	# time: the starting clock (s); bonus: added to every checkpoint's time and
 	# to its floor (D-183), so the easy car gets more time, the hard car less.
-	{"name": "RC_CAR_EASY", "hue": 0.0, "top": 72.0, "grip": 1.25, "time": 55.0, "bonus": 10.0},     # D-432: the saloon in its own blue (was the hot hatch at 0.13)
-	{"name": "RC_CAR_NORMAL", "hue": 0.06, "top": 80.0, "grip": 1.0, "time": START_TIME, "bonus": 0.0},   # green (D-210; the red car's paint rotated)
-	{"name": "RC_CAR_HARD", "hue": 10.89, "top": 88.0, "grip": 0.8, "time": 40.0, "bonus": -4.0},     # the supercar's own yellow (D-210)
+	{"name": "RC_CAR_EASY", "top": 72.0, "grip": 1.25, "time": 55.0, "bonus": 10.0},     # D-432: the saloon
+	{"name": "RC_CAR_NORMAL", "top": 80.0, "grip": 1.0, "time": START_TIME, "bonus": 0.0},
+	{"name": "RC_CAR_HARD", "top": 88.0, "grip": 0.8, "time": 40.0, "bonus": -4.0},
 ]
 const DEFAULT_CAR := 1
 ## Shown speeds (D-147): the game's own speeds are arcade-fast; on screen
@@ -2297,7 +2297,7 @@ func _spawn_speeder(at: float) -> void:
 	speeder = {"id": _next_id, "s": at, "x": Track.LANES[2], "lane": 2, "v": 0.0,
 		"dmg": 0.0, "state": "run", "hit_cd": 0.0, "sway": 0.0, "t": 0.0, "think": 0.0,
 		"car": target_car if lv == 0 else _rng.randi() % CARS.size(),
-		"paint": -1 if lv == 0 else _rng.randi() % 8,
+		"paint": -1 if lv == 0 else _rng.randi() % 4,   # (looks.gd)
 		# D-473: gentler steps (D-468's were a big jump from the first to the second).
 		"top": float(CARS[target_car].top) + minf(1.0 * lv, 8.0),
 		"grip": float(CARS[target_car].grip) * (1.0 + minf(0.02 * lv, 0.15)),

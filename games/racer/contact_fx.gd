@@ -27,6 +27,7 @@ const GROUND := 0.02             # m: a piece lying on the road
 const CELLS := 48                # the texture is searched on a CELLS x CELLS grid
 const HUE_STEP := 0.02           # shard materials are shared between paints this close
 
+const Looks = preload("res://games/racer/looks.gd")
 var game: Node                   # the view: its `sim` and `_role`
 var _shards: Array = []          # each: {node, s, x, h, vs, vx, vh, axis, ang, spin, yaw, life, down}
 var _followers: Array = []       # emitters that move with a car: {node, who, s, x, h, v, stop, t}
@@ -90,6 +91,9 @@ static func shard_material(path: String, hue: float) -> ShaderMaterial:
 		m.shader = SHARD_SHADER
 		m.set_shader_parameter("tex", load(path))
 		m.set_shader_parameter("hue", hue)
+		if Looks.is_look(hue):   # D-929
+			var c := (Looks.of(hue)[0] as Color).srgb_to_linear()
+			m.set_shader_parameter("paint", Vector4(c.r, c.g, c.b, Looks.ref_of(hue)))
 		_shard_mats[key] = m
 	return _shard_mats[key]
 

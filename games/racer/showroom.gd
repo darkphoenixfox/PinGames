@@ -131,7 +131,7 @@ func build(make_car: Callable, sky_tex: Texture2D, title_font: String) -> void:
 		ring.visible = not pursuit
 		root.add_child(ring)
 		_rings.append(ring)
-		var car: Node3D = make_car.call(float(Sim.CARS[i].hue), i)   # each car's own model (D-205)
+		var car: Node3D = make_car.call(0.0, i)   # each car's own model (D-205)
 		car.position = Vector3(cp.x, y, 0)
 		root.add_child(car)
 		_cars.append(car)

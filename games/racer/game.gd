@@ -895,15 +895,15 @@ func start(_players: int) -> void:
 	if Config.cli.has("rc-pursuit"):   # dev: a pursuit (D-460); --rc-target=N picks the speeder's car
 		_pursuit = true
 		_target_car = clampi(int(str(Config.cli.get("rc-target", "1"))), 0, Sim.CARS.size() - 1)
-	if Config.cli.has("rc-paint"):   # dev: that car in paint N of PAINTS (D-391)
-		_car_paint[_chosen_car] = clampi(int(str(Config.cli["rc-paint"])), 0, PAINTS.size() - 1)
+	if Config.cli.has("rc-paint"):   # dev: that car in its look N, 0 to 3 (D-929)
+		_car_paint[_chosen_car] = clampi(int(str(Config.cli["rc-paint"])), 0, Looks.COUNT - 1)
 	if Config.cli.has("rc-2p"):   # dev: a 2-player race (D-289); --rc-car2=N is player 2's car
 		_two = true
 		CabinetInput.set_two_player(true)
 		_p2_car = clampi(int(str(Config.cli.get("rc-car2", "2"))), 0, Sim.CARS.size() - 1)
 		_hues = [_car_hue(_chosen_car), _car_hue(_p2_car, 1)]
-		if _p2_car == _chosen_car:
-			_hues[1] = _turn_hue(_hues[0], float(PAINTS[1]))
+		if is_equal_approx(_hues[1], _hues[0]):
+			_hues[1] = Looks.other(_hues[0])
 	if Config.cli.has("rc-radio"):   # dev: straight to the music select (D-301)
 		_enter_attract()
 		_begin_radio()
@@ -1437,60 +1437,37 @@ func _dmd_sprite(model: String) -> Image:
 	return _dmd_sprites[model]
 
 
-## The sprite in the car's paint (D-244): the same hue turn the 3D car gets,
-## on the painted (saturated) dots only, so windows and tyres stay as they are.
+## The sprite in the car's look (D-244, D-929): on the painted (saturated) dots
+## only, so windows and tyres stay as they are.
 func _painted(img: Image, hue: float) -> Image:
-	if img == null or is_zero_approx(hue):
+	if img == null or not Looks.is_look(hue):
 		return img
 	var out := img.duplicate() as Image
 	for y in out.get_height():
 		for x in out.get_width():
 			var c := out.get_pixel(x, y)
 			if c.a > 0.5 and c.s > 0.35:
-				if hue >= 9.5:   # D-312: a deepened paint
-					c.h = fposmod(c.h + hue - 10.0, 1.0)
-					c.s = minf(1.0, c.s * 1.8)
-				elif hue >= 1.5:   # D-312: black shows as dark grey on the (black) DMD
-					var g := 0.3 + 0.25 * c.v if hue < 2.5 else 0.55 + 0.35 * c.v
-					c = Color(g, g, g, c.a)
-				else:
-					c.h = fposmod(c.h + hue, 1.0)
-				out.set_pixel(x, y, c)
+				out.set_pixel(x, y, Looks.dot(hue, c, float(x) / out.get_width()))
 	return out
 
 
-## Paint (D-236): on the car select screen the magna buttons step the
-## highlighted car through PAINTS (tints on top of its own paint, 0 = as it
-## comes); kept for the session.
-const PAINTS := [0.0, 0.36, 0.62, 0.08, 0.13, 0.8, 0.5, 0.92, PAINT_BLACK, PAINT_GREY]
-## D-312: neutral paints (the car shader's hue >= 1.5): not hue turns.
-const PAINT_BLACK := 2.0
-const PAINT_GREY := 3.0
+## The looks (D-929; D-236's paints before): on the car select screen the magna
+## buttons step the highlighted car through them; kept for the session.
+const Looks = preload("res://games/racer/looks.gd")
 static var _car_paint := [0, 0, 0]
-## D-292 (director): player 2's paints, by default a different colour from
-## player 1's (the second paint); their magna buttons change their own.
+## D-292 (director): player 2's own, by default a different one from player 1's.
 static var _car_paint_p2 := [1, 1, 1]
 
 
 func _car_hue(i: int, player: int = 0) -> float:
 	var paint: Array = _car_paint_p2 if player == 1 else _car_paint
-	var p: float = PAINTS[int(paint[i])]
-	if p >= 1.5:
-		return p   # black / grey (D-312)
-	return _turn_hue(float(Sim.CARS[i].hue), p)
-
-
-## A paint turned by d (D-312): a deepened paint (10 + turn) stays deepened.
-static func _turn_hue(h: float, d: float) -> float:
-	if h >= 9.5:
-		return 10.0 + fposmod(h - 10.0 + d, 1.0)
-	return fposmod(h + d, 1.0)
+	return Looks.hue_of(i, int(paint[i]))
 
 
 func _repaint(d: int) -> void:
 	var i: int = _showroom.selected
 	var paint: Array = _car_paint_p2 if _select_p2 else _car_paint
-	paint[i] = posmod(int(paint[i]) + d, PAINTS.size())
+	paint[i] = posmod(int(paint[i]) + d, Looks.COUNT)
 	_showroom.set_hue(i, _car_hue(i, 1 if _select_p2 else 0))
 	_phase_t = 0.0
 	_sfx("rc_shift")
@@ -1820,7 +1797,7 @@ func _confirm_car() -> void:
 		_p2_car = _showroom.selected
 		_hues[1] = _car_hue(_p2_car, 1)
 		if _p2_car == _chosen_car and is_equal_approx(_hues[1], _hues[0]):
-			_hues[1] = _turn_hue(_hues[0], float(PAINTS[1]))   # never two identical cars
+			_hues[1] = Looks.other(_hues[0])   # never two identical cars
 		_select_p2 = false
 	elif _pursuit:
 		_target_car = _showroom.selected   # D-460: the speeder's car
@@ -3463,6 +3440,9 @@ func _car_instance(hue: float, model: String = CAR_MODEL, texture: String = CAR_
 			for k in lb:
 				if k != "tail_glow":   # (_place_tails' own)
 					mat.set_shader_parameter(k, lb[k])
+		if model in CAR_MODELS:
+			Looks.set_up(mat, CAR_MODELS.find(model))   # D-929
+			_livery_grain(mat)
 		_car_mats[model] = mat
 	for m in node.find_children("*", "MeshInstance3D", true, false):
 		var mi := m as MeshInstance3D
@@ -3527,6 +3507,7 @@ func _build_cars() -> void:
 	_car = Node3D.new()
 	_root.add_child(_car)
 	_build_body(CAR_MODELS[_chosen_car])
+	_paint_hero()
 	_build_puffs()
 	_rush = Rush.new()
 	_root.add_child(_rush)
@@ -5076,11 +5057,34 @@ func _animate(delta: float) -> void:
 			_cam.position = tr_.point(float(rc.s) - 5.4 * cos(turn), float(rc.x) + 5.4 * sin(turn), 2.5)
 			_cam.look_at(tr_.point(float(rc.s), float(rc.x), 0.6), Vector3.UP)
 			_cam.fov = 48.0
+	if Config.cli.has("rc-looks-show"):
+		_show_looks(tr_)
 	_rush.blow(delta, tr_, sim.s - back, sim.x, sim.v if sim.spin_t <= 0.0 else 0.0, sim.boosting, _night)
 	_run_over_posts()
 	_rumble_road(delta)
 	_apply_steps()   # D-449: with this frame's camera
 	_stereo_frame()
+
+
+## Dev (D-929), --rc-looks-show=DEG: every car in every look, driving along in
+## front of the camera, turned DEG round.
+var _look_cars: Array = []
+
+
+func _show_looks(tr_) -> void:
+	var turn := deg_to_rad(str(Config.cli["rc-looks-show"]).to_float())
+	for i in CAR_MODELS.size() * Looks.COUNT:
+		if _look_cars.size() <= i:
+			var m: String = CAR_MODELS[i / Looks.COUNT]
+			var c := _car_instance(Looks.hue_of(i / Looks.COUNT, i % Looks.COUNT), m, MODEL_TEXTURES[m])
+			_root.add_child(c)
+			_look_cars.append(c)
+		var car: Node3D = _look_cars[i]
+		car.transform = tr_.frame(sim.s + 40.0 + 5.2 * (i / Looks.COUNT), (i % Looks.COUNT - 1.5) * 5.2)
+		car.basis = car.basis * Basis(Vector3.UP, turn) * MODEL_TURN
+	_cam.position = tr_.point(sim.s + 30.0, 0.0, 9.5)
+	_cam.look_at(tr_.point(sim.s + 44.6, 0.0, 0.0), Vector3.UP)
+	_cam.fov = 48.0
 
 
 ## D-926: the dashboard for the graphics mode: rendered gauges and shifter in
@@ -6971,7 +6975,7 @@ func _start_dispatch() -> void:
 	# D-480: the clocked speed: somewhere between 15 mph under and 25 over its top, to the nearest 5.
 	var top_mph := float(sim.speeder.get("top", Sim.CARS[_target_car].top)) * Sim.MPH
 	var mph := roundi(randf_range(top_mph - 15.0, top_mph + 25.0) / 5.0) * 5
-	var colour := tr(_colour_name(_speeder_hue(sim.speeder), car_i))
+	var colour := tr(Looks.of(_speeder_hue(sim.speeder))[2])
 	# D-471: "an" before a vowel sound (AN ORANGE), "a" otherwise.
 	var art := "RC_ARTICLE_AN" if colour.substr(0, 1) in ["A", "E", "I", "O", "U"] else "RC_ARTICLE_A"
 	_dispatch_msg = tr("RC_DISPATCH") % [tr(art) % colour, tr(kind), mph]
@@ -6992,46 +6996,6 @@ func _dispatch_start() -> void:
 	_dmd.stop_anim()
 	_dmd.clear_flash()
 	_dispatch_player = _sfx("rc_dispatch")   # D-467: "calling all units"
-
-
-## The paint's name, from the painted DMD picture's saturated dots.
-func _colour_name(hue_v: float, car_i: int) -> String:
-	var img := _painted(_dmd_sprite(CAR_MODELS[car_i]), hue_v)
-	if img == null:
-		return "RC_COL_RED"
-	var hx := 0.0
-	var hy := 0.0
-	var lum := 0.0
-	var n := 0
-	var m := 0
-	for r in img.get_height():
-		for c in img.get_width():
-			var px := img.get_pixel(c, r)
-			if px.a < 0.5:
-				continue
-			m += 1
-			lum += px.get_luminance()
-			if px.s > 0.45 and px.v > 0.25:
-				hx += cos(px.h * TAU)
-				hy += sin(px.h * TAU)
-				n += 1
-	if n < 12:
-		var l := lum / maxf(m, 1)
-		return "RC_COL_BLACK" if l < 0.25 else ("RC_COL_GREY" if l < 0.6 else "RC_COL_WHITE")
-	var h := fposmod(atan2(hy, hx) / TAU, 1.0) * 360.0
-	if h < 15.0 or h >= 340.0:
-		return "RC_COL_RED"
-	if h < 40.0:
-		return "RC_COL_ORANGE"
-	if h < 70.0:
-		return "RC_COL_YELLOW"
-	if h < 165.0:
-		return "RC_COL_GREEN"
-	if h < 250.0:
-		return "RC_COL_BLUE"
-	if h < 300.0:
-		return "RC_COL_PURPLE"
-	return "RC_COL_PINK"
 
 
 ## The radio on the DMD's left (a handset with a lit band and a blinking
@@ -7065,7 +7029,7 @@ func _speeder_hue(d: Dictionary) -> float:
 	var car_i := int(d.get("car", _target_car))
 	if paint < 0:
 		return _car_hue(_target_car)
-	return _turn_hue(float(Sim.CARS[car_i].hue), float(PAINTS[paint]))
+	return Looks.hue_of(car_i, paint)
 
 
 ## D-469: the light bar's glow: a wide soft oval with two white-hot cores

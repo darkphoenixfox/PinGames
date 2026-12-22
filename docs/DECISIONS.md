@@ -7560,3 +7560,13 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Bug:** two players, 16-BIT or 8-BIT, the operator's SCANLINES on (D-387): player 2's half was black. The scanlines read the screen, and the engine copies it by itself only for the first reader, player 1's, before player 2's half is drawn.
 - **Fix:** a `BackBufferCopy` right before each view's scanlines, on only while they are.
 - **Status:** Accepted
+
+## D-929: Turbo Run: four street-tuner looks for each of the player's cars
+- **Date:** 2026-12-22
+- **Decision (director; replaces the ten tints of D-236, D-312 and the default colours of D-202):** new colours, and decals for every option, in an early-2000s street style. Easy: midnight blue with lightning, pearl white with rally slashes, gunmetal with circuit lines, burgundy with a gold dragon. Normal: orange with black tribal, lime with blue shards, black with purple flames, silver with red claws. Hard: red with a phoenix, black with cyan shards, yellow with tiger stripes, violet to teal with koi.
+- **Original:** the emblems are our own; nothing is taken from the films' cars. Results that came close to a known character or badge were made again.
+- **No lettering (director):** made-up tuner names on the glass, sides and bumper were tried and removed. The rivals keep their names and numbers (D-922).
+- **How:** `looks.gd` holds the paints. A look travels as a car's `hue` from 20 up, so the car select, both players, shards, speeders, wrecks, the DMD pictures and the police radio's colour all follow it. `car.gdshader` puts on the paint directly (no hue turn) and projects the decals, one texture array per car (`looks_*.png`, `prepare_racer_looks.py`), as for the rivals (D-921). Coloured rims and the number plate stay; the supercar's stripes take each look's colour. The pixel modes draw it in coarse pixels.
+- **Choosing:** as before, the magna buttons on the car select (optional, D-007).
+- **Dev:** `--rc-paint=0..3`, `--rc-looks-show=DEG` lines up all twelve.
+- **Status:** Accepted (for the director to see)

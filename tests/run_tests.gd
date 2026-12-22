@@ -55,6 +55,7 @@ func _initialize() -> void:
 	test_export_includes_data()
 	test_racer_hd_dash()
 	test_racer_split_scanlines()
+	test_racer_looks()
 	print("\n%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -5511,3 +5512,22 @@ func test_racer_split_scanlines() -> void:
 	half.free()
 	game._owned.clear()
 	game.free()
+
+
+## D-929: four looks for each of the player's cars.
+func test_racer_looks() -> void:
+	var L = load("res://games/racer/looks.gd")
+	var cars: int = load("res://games/racer/sim.gd").CARS.size()
+	var texts := FileAccess.get_file_as_string("res://core/locale/strings.csv")
+	check(L.LOOKS.size() == cars and L.ART.size() == cars and L.REF.size() == cars, "every car has its looks")
+	var seen := {}
+	var named := true
+	for i in cars:
+		var art = load(L.ART[i])
+		check(art is TextureLayered and art.get_layers() == L.COUNT, "car %d: a picture for each look" % i)
+		for k in L.COUNT:
+			var h: float = L.hue_of(i, k)
+			seen[h] = true
+			named = named and L.of(h) == L.LOOKS[i][k] and ("\n%s," % L.of(h)[2]) in texts and int(h + 0.5) % 4 == k
+			check(L.is_look(h) and L.other(h) != h and L.of(L.other(h)) in L.LOOKS[i], "a second player's look differs, on the same car")
+	check(named and seen.size() == cars * L.COUNT and not L.is_look(0.99), "each look has a number and a colour name of its own")
