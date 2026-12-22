@@ -19,6 +19,8 @@ const MARK_RED := Color("e8202a")
 const FINISH_SQ := 9.0           # the finish marker: 2 rows of 6 chequers (1P: 4, D-508)
 const ICON := Vector2(26.0, 46.0)
 const ICON_OFF := 19.0           # 2P: each icon's centre, from the line's centre
+const RIVAL_R := 7.0             # D-921: a rival's dot ...
+const RIVAL_OFF := 24.0          # ... its centre, from the line's
 const COLORS := [Color("ffd23e"), Color("3ec7ff")]   # P1 yellow, P2 cyan, as on the DMD (D-289)
 
 var game: Node                   # the view it belongs to: its `sim` is the race
@@ -84,6 +86,10 @@ func _draw() -> void:
 	if game == null or game.sim == null:
 		return
 	if solo:
+		for r in game.sim.rivals.cars:   # D-921: the rivals, beside the line in their colours
+			var at := Vector2(cx + RIVAL_OFF, _map_y(progress(float(r.s))))
+			draw_circle(at, RIVAL_R + MARK_RIM, Color.BLACK, true, -1.0, true)
+			draw_circle(at, RIVAL_R, game.Rivals.DRIVERS[r.i].color, true, -1.0, true)
 		_draw_car(Vector2(cx, _map_y(progress(float(game.sim.player_get(0, "s"))))), COLORS[0])
 	elif game.sim.two_player:
 		for i in 2:

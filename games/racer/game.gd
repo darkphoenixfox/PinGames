@@ -147,9 +147,9 @@ const SUPERCAR_TEXTURE := "res://assets/models/racer/supercar_albedo.png"
 ## The player's model per car (Sim.CARS order: easy, normal, hard).
 const CAR_MODELS := [SALOON_MODEL, CAR_MODEL, SUPERCAR_MODEL]   # D-432: easy = saloon
 ## Each player model's albedo, and its key in TAIL_AT / NIGHT light spots.
-const MODEL_TEXTURES := {CAR_MODEL: CAR_TEXTURE, HOTHATCH_MODEL: HOTHATCH_TEXTURE, SUPERCAR_MODEL: SUPERCAR_TEXTURE,
+const MODEL_TEXTURES := {HATCH_MODEL: HATCH_TEXTURE, CAR_MODEL: CAR_TEXTURE, HOTHATCH_MODEL: HOTHATCH_TEXTURE, SUPERCAR_MODEL: SUPERCAR_TEXTURE,
 	SALOON_MODEL: SALOON_TEXTURE, POLICE_MODEL: POLICE_TEXTURE}   # D-460: the police car is the player's in a pursuit
-const MODEL_LIGHTS := {CAR_MODEL: "car", HOTHATCH_MODEL: "hothatch", SUPERCAR_MODEL: "supercar", SALOON_MODEL: "saloon",
+const MODEL_LIGHTS := {HATCH_MODEL: "hatch", CAR_MODEL: "car", HOTHATCH_MODEL: "hothatch", SUPERCAR_MODEL: "supercar", SALOON_MODEL: "saloon",
 	POLICE_MODEL: "police"}
 ## Exhaust tips per model (model space, rear is -Z): where the nitro and
 ## backfire flames come out. The hot hatch has two pipes together on its left.
@@ -812,6 +812,12 @@ var _pickup_nodes: Array = []   # pooled nitro canisters
 const PICKUP_ROCK := 0.2         # rad each way (D-408)
 const PICKUP_ROCK_RATE := 5.0    # rad/s of the rocking's phase
 var _drift_label: Label
+var _place_box: MarginContainer   # D-921: POSITION 4/6
+var _place_label: Label
+var _place_pop := 0.0            # s its flash has left after a change
+var _rival_nodes: Array = []     # D-921: one car per driver, and the next one's name tag
+var _rival_name: VBoxContainer
+var _rival_turn := 0.0           # their wheels
 var _chain_label: Label          # D-919: CHAIN X3, and the time left to add to it
 var _chain_bar: ColorRect
 var _chain_lost_t := 0.0
@@ -1351,8 +1357,18 @@ func _new_sim() -> void:
 	var n := _start_stage
 	if Config.cli.has("rc-stage"):  # dev: start at the beginning of stage N (D-204)
 		n = maxi(1, int(str(Config.cli["rc-stage"])))
+	if not _two and not _pursuit and not _tut_on and not Config.cli.has("rc-no-rivals"):   # D-921
+		sim.setup_rivals(randi() if not Config.cli.has("rc-tseed") else int(str(Config.cli["rc-tseed"])))
+		_build_rivals()
 	if n > 1:   # the start-stage screen (D-216) or the dev flag
 		sim.start_at_stage(n)
+	if Config.cli.has("rc-rival-show") and not sim.rivals.cars.is_empty():   # dev (D-921): rival N (1-5) just ahead, the others behind it
+		var show_i := clampi(int(str(Config.cli["rc-rival-show"])), 1, 5) - 1
+		for r in sim.rivals.cars:
+			r.s = sim.s + float(str(Config.cli.get("rc-rival-gap", "14"))) + 11.0 * posmod(int(r.i) - show_i, 5)
+			r.plan = r.s
+			r.ahead = true
+			r.beaten = false
 	if Config.cli.has("rc-at-trap"):   # dev: start N m (default 45) before the next speed camera (D-298)
 		sim.track.ensure(sim.s + 4000.0)
 		var trap: Dictionary = sim.track.next_trap(sim.s)
@@ -1575,6 +1591,7 @@ func _apply_gfx(mode: String) -> void:
 		_road_mat.set_shader_parameter("hd", on)
 		_puddle_mat.set_shader_parameter("hd", on)
 	for m in _car_mats.values():
+		_livery_grain(m)   # D-921
 		(m as ShaderMaterial).set_shader_parameter("hd", on)
 	if on:
 		_refilter(_root)
@@ -1890,6 +1907,32 @@ func _paint_hero() -> void:
 			InstParam.set_param(gi, "hue", hue)
 
 
+## D-921: across the line it is the place that counts.
+func _result_title() -> String:
+	if not sim.finished:
+		return tr("DMD_GAME_OVER")
+	return tr("RC_PLACE_%d" % sim.rivals.place) if sim.rivals.place > 0 else tr("RC_FINISH")
+
+
+## D-921: the drivers in order, the player's line in yellow; two columns of three.
+func _order_list() -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grid.add_theme_constant_override("h_separation", 60)
+	grid.add_theme_constant_override("v_separation", 10)
+	var order: Array = sim.rivals.order()
+	for row in 3:
+		for at in [row, row + 3]:
+			var who: int = order[at]
+			var l := UI.styled_label("%d  %s" % [at + 1, tr("RC_YOU") if who < 0 else tr(Rivals.DRIVERS[who].name)], TITLE_FONT, 1)
+			if who >= 0:   # the player's own line stands out
+				l.modulate = Color(0.72, 0.72, 0.8)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			grid.add_child(l)
+	return grid
+
+
 func _begin_finale() -> void:
 	_phase = "finale"
 	_finale_t = 0.0
@@ -1901,30 +1944,38 @@ func _finale(delta: float) -> void:
 	if before < FINALE_TEXT_AT and _finale_t >= FINALE_TEXT_AT:
 		if is_instance_valid(_center):   # D-234: the results title replaces the banner
 			_center.queue_free()
-		_finale_ui = UI.vstack(40)
+		var tight := _landscape() and not sim.rivals.cars.is_empty()   # D-921: the order has to fit too
+		_finale_ui = UI.vstack(12 if tight else 40)
 		if _two:   # D-289: each half shows its player's place
 			var won: bool = sim.winner == _role
 			_finale_ui.add_child(UI.styled_label(tr("RC_WINNER") if won else tr("RC_SECOND"), TITLE_FONT, 3))
 			_finale_ui.add_child(UI.styled_label(tr("RC_PLAYER_N") % (_role + 1), TITLE_FONT, 2))
 			_dmd.show_text(tr("RC_P_WINS") % (maxi(sim.winner, 0) + 1), "", Dmd.YELLOW, Dmd.WHITE)
 		else:
-			_finale_ui.add_child(UI.styled_label(tr("RC_FINISH") if sim.finished else tr("DMD_GAME_OVER"), TITLE_FONT, 3))
-		_finale_ui.add_child(UI.spacer(30))
+			_finale_ui.add_child(UI.styled_label(_result_title(), TITLE_FONT, 3))
+		_finale_ui.add_child(UI.spacer(0 if tight else 30))
 		if sim.pursuit:   # D-460: how many were caught
 			_finale_ui.add_child(UI.styled_label(tr("RC_BUSTS") % sim.busts, TITLE_FONT, 2))
+		if sim.finished and sim.rivals.place_bonus > 0:   # D-921
+			_finale_ui.add_child(UI.styled_label(tr("RC_PLACE_BONUS") % ScoreTable.format_score(sim.rivals.place_bonus), TITLE_FONT, 1 if tight else 2))
 		if sim.finished and not _two:   # D-221
-			_finale_ui.add_child(UI.styled_label(tr("RC_TIME_BONUS") % ScoreTable.format_score(sim.time_bonus), TITLE_FONT, 2))
+			_finale_ui.add_child(UI.styled_label(tr("RC_TIME_BONUS") % ScoreTable.format_score(sim.time_bonus), TITLE_FONT, 1 if tight else 2))
 		if not _two:   # (2P: a race, not a score, D-289)
-			_finale_ui.add_child(UI.styled_label(tr("RC_FINAL_SCORE"), TITLE_FONT, 2))
+			_finale_ui.add_child(UI.styled_label(tr("RC_FINAL_SCORE"), TITLE_FONT, 1 if tight else 2))
 			_finale_ui.add_child(UI.styled_label(ScoreTable.format_score(sim.score), TITLE_FONT, 2))
 		if not _two and score_table() == "":   # D-920: begun at a later stage
-			_finale_ui.add_child(UI.label(tr("RC_PRACTICE"), 36, UI.YELLOW))
+			_finale_ui.add_child(UI.styled_label(tr("RC_PRACTICE"), TITLE_FONT, 1))
 		# Distance in the score's styled font, tinted cyan (D-116).
 		var dist := UI.styled_label(tr("RC_DISTANCE") % (sim.s / 1609.34), TITLE_FONT, 2)   # miles (D-147)
 		dist.add_theme_color_override("font_color", Color(0.55, 0.9, 1.0))
-		_finale_ui.add_child(dist)
+		if tight and sim.finished:   # (the whole way: nothing to tell)
+			dist.free()
+		else:
+			_finale_ui.add_child(dist)
+		if not sim.rivals.cars.is_empty():
+			_finale_ui.add_child(_order_list())
 		_add_ui(_finale_ui)
-		_dmd.show_text(tr("RC_FINISH") if sim.finished else tr("DMD_GAME_OVER"), ScoreTable.format_score(sim.score), Dmd.YELLOW if sim.finished else Dmd.RED, Dmd.YELLOW)
+		_dmd.show_text(_result_title(), ScoreTable.format_score(sim.score), Dmd.YELLOW if sim.finished else Dmd.RED, Dmd.YELLOW)
 	if _finale_t >= FINALE_END_AT:
 		_finale_t = -100.0
 		set_process(false)
@@ -2561,6 +2612,10 @@ func _collision_fx(e: Array, who: int) -> void:
 					if d < near:
 						near = d
 						other_paint = _traffic_paint(t)
+		"rival_bump":   # D-921
+			other = sim.rivals.hit
+			var rm: String = RIVAL_LOOKS[int(e[1])][0]
+			other_paint = [MODEL_TEXTURES[rm], 0.0]
 		"police_ram", "police_bumped":
 			var pol: Dictionary = sim.player_get(who, "police")
 			if not pol.is_empty():
@@ -2664,12 +2719,14 @@ func _handle_events() -> void:
 					_music(MUSIC_RACE[_song], 0.3, true)   # D-311: back from the time-over jingle
 				_dmd_anim("checkpoint", [tr("RC_CHECKPOINT"), tr("RC_EXTENDED") % int(e[2])])
 			"finish":
+				if not sim.rivals.cars.is_empty():
+					_place_pop = 0.0
 				if not _two:
 					_music(JINGLE_GOAL, 0.3, true, false)   # D-311 (was the fanfare)
 				if _two:   # D-289: first or second across the line
 					_center_message(tr("RC_WINNER") if sim.winner == _role else tr("RC_SECOND"), 4.0)
 				else:
-					_center_message(tr("RC_FINISH"), 4.0)
+					_center_message(_result_title(), 4.0)
 				_dmd.flash(tr("RC_FINISH"), 4.0, Dmd.YELLOW)
 				_bg_flash = 0.6
 			"time_up":
@@ -2788,6 +2845,23 @@ func _handle_events() -> void:
 						POLICE_PAINT, [MODEL_TEXTURES[CAR_MODELS[int(sd.get("car", _target_car))]], _speeder_hue(sd)])
 			"speeder_bump":
 				_sfx("rc_bump")
+			"rival_bump":   # D-921
+				_sfx("rc_bump")
+				_shake = maxf(_shake, 0.25)
+			"rival_spin":
+				if absf(float(sim.rivals.cars[int(e[1])].s) - sim.s) < 150.0:
+					_sfx("rc_chirp")
+			"rival_pass":
+				_place_pop = 1.2
+				if int(e[2]) > 0:
+					_sfx("rc_checkpoint")
+					_bg_flash = 0.6
+					_dmd_anim("near_miss", [tr("RC_RIVAL_PASSED") % tr(Rivals.DRIVERS[int(e[1])].name), "+" + ScoreTable.format_score(int(e[2]))])
+				else:
+					_sfx("rc_near_miss")
+			"rival_lost":
+				_place_pop = 1.2
+				_dmd.flash(tr(Rivals.DRIVERS[int(e[1])].name), 1.0, Dmd.RED)
 			"speeder_busted":
 				_center_message(tr("RC_BUSTED"), 2.5, COPS_FONT)
 				_cops_flash = true
@@ -2869,12 +2943,13 @@ func _hud_layout() -> void:
 	if _hud_mid.get_parent() != want:
 		_hud_mid.get_parent().remove_child(_hud_mid)
 		want.add_child(_hud_mid)
-		if want == _hud_col:
-			_hud_col.move_child(_hud_mid, 0)
+		if want == _hud_col or want == _hud_left:
+			want.move_child(_hud_mid, 0)
 		elif want == _hud_top:
 			_hud_top.move_child(_hud_mid, 1)
 	_hud_mid.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_hud_gap.visible = land
+	_place_box.visible = not _two and not _pursuit
 	# D-813: 2P, portrait halves: the position in the corner beside the DMD.
 	var cornered := _two and not land and is_instance_valid(_pos_corner)
 	if is_instance_valid(_pos_corner):
@@ -4870,6 +4945,7 @@ func _animate(delta: float) -> void:
 			(_traffic_pool[kind][i] as Node3D).visible = false
 	_animate_rival(delta, cam_yaw)
 	_animate_speeder(delta, cam_yaw)   # D-460
+	_animate_rivals(delta, cam_yaw)   # D-921
 	_animate_police(delta, cam_yaw)
 	_animate_roadblock()   # D-521
 	_light_cat_eyes()      # D-521
@@ -4944,11 +5020,133 @@ func _animate(delta: float) -> void:
 	# D-916: was 6 at top speed, 8 more with nitro.
 	var fov := CAM_FOV + fast * fast * FOV_SPEED + (FOV_NITRO if sim.boosting else (5.0 if sim.perfect_t > 0.0 else 0.0))
 	_cam.fov = lerpf(_cam.fov, fov, 1.0 - exp(-delta * 4.0))
+	if Config.cli.has("rc-rival-cam") and not sim.rivals.cars.is_empty():   # dev (D-921): close to the next rival, seen from N degrees round from behind
+		var rc: Dictionary = sim.rivals.next_up()
+		if not rc.is_empty():
+			var turn := deg_to_rad(str(Config.cli["rc-rival-cam"]).to_float())
+			_cam.position = tr_.point(float(rc.s) - 5.4 * cos(turn), float(rc.x) + 5.4 * sin(turn), 2.5)
+			_cam.look_at(tr_.point(float(rc.s), float(rc.x), 0.6), Vector3.UP)
+			_cam.fov = 48.0
 	_rush.blow(delta, tr_, sim.s - back, sim.x, sim.v if sim.spin_t <= 0.0 else 0.0, sim.boosting, _night)
 	_run_over_posts()
 	_rumble_road(delta)
 	_apply_steps()   # D-449: with this frame's camera
 	_stereo_frame()
+
+
+# --- the rivals (D-921) ------------------------------------------------------------------
+const Rivals = preload("res://games/racer/rivals.gd")
+## Each driver's car and livery, in Rivals.DRIVERS' order: the model, the
+## livery picture (prepare_racer_liveries.py), the paint, and how bright the
+## paintwork is in the model's own texture (linear, printed by that script).
+const RIVAL_LOOKS := [
+	[HATCH_MODEL, "res://assets/textures/racer/livery_dolly.png", Color("a5ead2"), 0.474],
+	[SALOON_MODEL, "res://assets/textures/racer/livery_moose.png", Color("24523a"), 0.429],
+	[HOTHATCH_MODEL, "res://assets/textures/racer/livery_kit.png", Color("f2f4f8"), 0.610],
+	[CAR_MODEL, "res://assets/textures/racer/livery_nina.png", Color("6a1fc4"), 0.708],
+	[SUPERCAR_MODEL, "res://assets/textures/racer/livery_duke.png", Color("2a2a30"), 0.930],
+]
+const RIVAL_TAG_FROM := 140.0    # m ahead at which its name shows: once the car itself can be made out
+const RIVAL_TAG_FADE := 25.0     # ... coming up over this many m
+const RIVAL_TAG_NEAR := 40.0     # hidden closer than this (D-923) ...
+const RIVAL_TAG_OUT := 12.0      # ... fading out over the m before
+const RIVAL_TAG_SIZE := 0.6
+
+
+func _build_rivals() -> void:
+	if not _rival_nodes.is_empty() and is_instance_valid(_rival_nodes[0]):
+		return
+	_rival_nodes.clear()
+	for look in RIVAL_LOOKS:
+		var m: String = look[0]
+		var car := _car_instance(0.0, m, MODEL_TEXTURES[m])
+		var key: String = look[1]
+		if not _car_mats.has(key):
+			var mat: ShaderMaterial = (_car_mats[m] as ShaderMaterial).duplicate()
+			var c: Color = (look[2] as Color).srgb_to_linear()
+			mat.set_shader_parameter("livery", load(key))
+			mat.set_shader_parameter("livery_paint", Vector4(c.r, c.g, c.b, look[3]))
+			_car_mats[key] = mat
+		_livery_grain(_car_mats[key])
+		for n in car.find_children("*", "MeshInstance3D", true, false):
+			var gi := n as MeshInstance3D
+			if gi.material_override != null:
+				gi.material_override = _car_mats[key]
+		_add_headlights(car, "car")
+		car.set_meta("night", Night.add_car_lights(car, "car", _puff_texture(), TAIL_AT[MODEL_LIGHTS[m]]))
+		_place_tails(car, car.get_meta("night"), m)
+		car.visible = false
+		_root.add_child(car)
+		_rival_nodes.append(car)
+
+
+## The pixel modes draw the livery as coarse as the car's own small texture.
+func _livery_grain(mat: ShaderMaterial) -> void:
+	mat.set_shader_parameter("livery_px", 0.0 if _gfx_hd else 64.0)
+
+
+func _animate_rivals(delta: float, cam_yaw: float) -> void:
+	if _rival_nodes.is_empty() or not is_instance_valid(_rival_nodes[0]):
+		return
+	var cars: Array = sim.rivals.cars
+	var next: Dictionary = sim.rivals.next_up() if not cars.is_empty() else {}
+	var tr_ := sim.track
+	_rival_turn = fmod(_rival_turn + WHEEL_MAX * delta, TAU * 100.0)
+	for i in _rival_nodes.size():
+		var node: Node3D = _rival_nodes[i]
+		var r: Dictionary = cars[i] if i < cars.size() else {}
+		if r.is_empty() or r.gone or float(r.s) - sim.s > VIEW_AHEAD or float(r.s) - sim.s < -30.0:
+			node.visible = false
+			continue
+		node.visible = true
+		var rs: float = r.s
+		var rv: float = r.v
+		node.transform = tr_.frame(rs, float(r.x))
+		var yaw: float = float(r.sway) + float(r.drift)
+		if float(r.spin) > 0.0:
+			var k: float = 1.0 - float(r.spin) / Rivals.SPIN_TIME
+			yaw += _anim_steps(k, Rivals.SPIN_TIME) * TAU
+			_contact_fx().scrape_smoke(-1, rs, float(r.x), rv)
+		var h := tr_.heading(rs)
+		node.basis = node.basis * Basis(Vector3.UP, _sprite_yaw(h + yaw, cam_yaw) - h) * MODEL_TURN
+		_step_later(node)
+		for m in node.find_children("*", "MeshInstance3D", true, false):
+			var gi := m as MeshInstance3D
+			if gi.material_override != null:
+				InstParam.set_param(gi, "spin", 1.0)
+				InstParam.set_param(gi, "wheel_phase", _rival_turn if rv > 2.0 else 0.0)
+				InstParam.set_param(gi, "wheel_blur", clampf((rv - 6.0) / 20.0, 0.0, 1.0))
+				InstParam.set_param(gi, "lamps", _car_lamps)
+				InstParam.set_param(gi, "overhead", _overhead(rs))
+		(node.get_meta("night") as Node3D).visible = _lamps > 0.0
+	# The name of the next one to catch.
+	var ahead: float = float(next.s) - sim.s if not next.is_empty() else INF
+	var top := Vector3.ZERO
+	var k_tag := 0.0
+	if sim.state == Sim.State.RACE and ahead < RIVAL_TAG_FROM and ahead > RIVAL_TAG_NEAR:
+		top = tr_.point(float(next.s), float(next.x), 1.75)
+		if not _cam.is_position_behind(top):
+			k_tag = clampf(minf((RIVAL_TAG_FROM - ahead) / RIVAL_TAG_FADE, (ahead - RIVAL_TAG_NEAR) / RIVAL_TAG_OUT), 0.0, 1.0)
+	_rival_name.modulate.a = k_tag
+	if k_tag > 0.0:
+		var d: Dictionary = Rivals.DRIVERS[next.i]
+		var name_l := _rival_name.get_child(0) as Label
+		name_l.text = tr(d.name)
+		_rival_name.size = _rival_name.get_combined_minimum_size()
+		# From the 3D picture to the HUD's own place on the screen.
+		var at := _cam.unproject_position(top) / _cam.get_viewport().get_visible_rect().size * Vector2(_table_base())
+		at -= (Vector2(_table_base()) - Vector2(_ui_base())) * 0.5   # (a wide screen: the HUD is a block in its middle)
+		_rival_name.position = (at - Vector2(_rival_name.size.x * 0.5, _rival_name.size.y)).round()
+
+
+func _show_place(delta: float) -> void:
+	if sim.rivals.cars.is_empty():
+		_place_box.modulate.a = 0.0
+		return
+	_place_box.modulate.a = 1.0
+	_place_pop = maxf(0.0, _place_pop - delta)
+	_place_label.text = tr("RC_ORD_%d" % (sim.rivals.place if sim.rivals.place > 0 else sim.rivals.position()))
+	_place_label.modulate.a = 0.25 if fmod(_place_pop, 0.24) > 0.12 else 1.0
 
 
 # --- the chain (D-919) -------------------------------------------------------------------
@@ -5007,6 +5205,7 @@ func _run_over_posts() -> void:
 	var others: Array = sim.police_cars()
 	if not sim.speeder.is_empty():
 		others = others + [sim.speeder]
+	others = others + sim.rivals.cars
 	for c in others:
 		_rush.knock(sim.track, float(c.s), float(c.x), Sim.CAR_LEN * 0.5 + 0.4, Sim.CAR_W * 0.5)
 
@@ -5017,7 +5216,7 @@ const RUMBLES := {
 	"perfect_start": [0.5, 0.5, 0.35], "perfect_shift": [0.5, 0.35, 0.22], "shift": [0.15, 0.3, 0.08],
 	"nitro": [0.9, 0.7, 0.45], "nitro_refill": [0.9, 0.7, 0.45], "near_miss": [0.35, 0.0, 0.12],
 	"bump": [0.4, 0.6, 0.2], "police_ram": [0.7, 0.9, 0.35], "police_bumped": [0.5, 0.6, 0.25],
-	"barrier": [0.5, 0.7, 0.25], "speeder_hit": [0.6, 0.8, 0.3], "speeder_bump": [0.3, 0.5, 0.18],
+	"barrier": [0.5, 0.7, 0.25], "speeder_hit": [0.6, 0.8, 0.3], "rival_bump": [0.45, 0.65, 0.22], "rival_pass": [0.3, 0.0, 0.15], "speeder_bump": [0.3, 0.5, 0.18],
 	"speeder_busted": [0.6, 0.6, 0.5], "crash": [1.0, 1.0, 0.7],
 }
 const HUM_EVERY := 0.1           # s between the road's own shakes, each a little longer than that
@@ -5221,6 +5420,19 @@ func _build_hud() -> void:
 	_size_pixel_layers()
 	# D-389: portrait = the clock alone on the first row, score and stage on
 	# the row under it (the title font is too wide for three in a row).
+	# D-921: the next rival's name over its car: small, on the HUD (not in the 3D
+	# world, where the scenery cut it up and the pixel modes made it huge).
+	_rival_name = UI.vstack(0)
+	_rival_name.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_rival_name.modulate.a = 0.0
+	_rival_name.custom_minimum_size.x = 320
+	_rival_name.add_child(UI.styled_label("", TITLE_FONT, 1))   # (never the pixel font: the director)
+	# Smaller than the title font's smallest, in every graphics mode (D-923).
+	var tag := _rival_name.get_child(0) as Label
+	tag.remove_meta("styled")
+	tag.add_theme_font_size_override("font_size", roundi(tag.get_theme_font_size("font_size") * RIVAL_TAG_SIZE))
+	_hud.add_child(_rival_name)
+	_rival_name.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)   # (vstack fills the screen)
 	_hud_col = VBoxContainer.new()
 	_hud_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud_col.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
@@ -5240,10 +5452,26 @@ func _build_hud() -> void:
 	var mid := UI.vstack(0)
 	mid.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_time_caption = UI.styled_label(tr("RC_POSITION" if _two else "RC_TIME"), TITLE_FONT, 1)   # D-401
-	mid.add_child(_time_caption)
-	_time_label = UI.styled_label("45", TITLE_FONT, 5, HORIZONTAL_ALIGNMENT_CENTER, true)   # D-389; D-500: fixed-width digits
-	mid.add_child(_time_label)
+	# D-923: the clock and the place side by side, the same size (2P: the place alone, large).
+	var pair := HBoxContainer.new()
+	pair.add_theme_constant_override("separation", 36)
+	mid.add_child(pair)
+	var clock := UI.vstack(0)
+	clock.alignment = BoxContainer.ALIGNMENT_BEGIN
+	clock.custom_minimum_size.x = 0 if _two else 170   # three digits: the place beside it stays put
+	pair.add_child(clock)
+	clock.add_child(_time_caption)
+	_time_label = UI.styled_label("45", TITLE_FONT, 5 if _two else 3, HORIZONTAL_ALIGNMENT_CENTER, true)   # D-389; D-500: fixed-width digits
+	clock.add_child(_time_label)
 	_build_pursuit_hud(mid)   # D-461: right under the clock
+	_place_box = MarginContainer.new()
+	var pbox := UI.vstack(0)
+	pbox.alignment = BoxContainer.ALIGNMENT_BEGIN
+	pbox.add_child(UI.styled_label(tr("RC_POS"), TITLE_FONT, 1, HORIZONTAL_ALIGNMENT_LEFT))
+	_place_label = UI.styled_label(tr("RC_ORD_6"), TITLE_FONT, 3, HORIZONTAL_ALIGNMENT_LEFT, true)
+	pbox.add_child(_place_label)
+	_place_box.add_child(pbox)
+	pair.add_child(_place_box)
 	_hud_col.add_child(mid)
 	_hud_col.move_child(mid, 0)
 	_hud_mid = mid
@@ -5529,6 +5757,7 @@ func _update_hud(delta: float) -> void:
 	else:
 		_drift_label.modulate.a = maxf(0.0, _drift_label.modulate.a - delta * 0.8)
 	_show_chain(delta)
+	_show_place(delta)
 	_nitro_pop_t = maxf(0.0, _nitro_pop_t - delta)
 	_nitro_pop.modulate.a = 1.0 if _nitro_pop_t > 0.0 and fmod(_nitro_pop_t, 0.2) > 0.06 else 0.0
 	if _cops_flash and is_instance_valid(_center):

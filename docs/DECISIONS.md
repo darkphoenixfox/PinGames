@@ -7500,3 +7500,29 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Practice (Claude's, as D-903):** a race or pursuit begun at a later stage goes to no table, and the results say so. Two-player races still go to none (D-289).
 - **Old scores:** the old `racer` table stays in `scores.cfg`, not shown; the chain makes its scores no match for new ones anyway. Resetting the game's scores clears it and all four.
 - **Status:** Accepted
+
+## D-921: Turbo Run: rivals in solo races
+- **Date:** 2026-12-22
+- **Decision (director, from Claude's proposal):** five named drivers to overtake; the player starts sixth and still races the clock. Pursuits and two-player races have none. Logic in `games/racer/rivals.gd`.
+- **Drivers:** Dolly Vance (hatchback; slow in bends, makes mistakes), Moose (saloon; moves into the player's lane, wins side bumps), Kit Sparrow (hot hatch; quick in bends), Nina Volt (sports car; drifts, uses nitro when the player closes in), the Duke (supercar; leads, few mistakes).
+- **Pace:** each keeps to a plan set by the clock's time for the chosen car: finishing at 1.4, 1.28, 1.16, 1.0 and 0.97 times it, from 300 to 2,100 m ahead. Nothing the player does makes one faster than its plan, except Nina's short nitro; they ease off by a fifth while the player is crashed. A stand-in at a steady pace (`scripts/tools/racer_rivals.gd`): just making the finish = 3rd; 3 % quicker = 2nd; 6 % quicker passes the Duke at about stage 10; 20 % slower = 4th.
+- **Scoring:** the first time past a rival pays 10,000 and is a link of the chain (D-919). At the finish: 100,000, 60,000, 40,000, 20,000, 10,000, 0.
+- **Contact:** bumps, never a crash. None while the player is getting over a crash (D-125).
+- **Shown:** POSITION (1ST to 6TH: the title font has no slash), the next driver's name over their car, small and on the HUD in the title font (never the pixel font: the director dislikes it), once it is within 120 m (first drawn in the 3D world from 330 m: huge in the pixel modes and cut up by the scenery; the director turned it down), a dot each on the race map, and the final order in the results.
+- **A later start stage:** the rivals are where a good run would meet them, so some are already behind.
+- **Dev:** `--rc-rival-show=N`, `--rc-rival-cam=DEG`, `--rc-no-rivals`.
+- **Status:** Accepted (names, pace and layout for the director to judge)
+
+## D-922: Turbo Run: the rivals' liveries
+- **Date:** 2026-12-22
+- **Decision (director):** each rival's car has decals of its own, made with Blender or ComfyUI.
+- **How:** an emblem and a side graphic per driver from Qwen-Image 2.1 (D-035); Blender's flat views of the cars say where there is paintwork; `scripts/tools/prepare_racer_liveries.py` puts the art, a race number and the name on one picture per car (`livery_*.png`), which `car.gdshader` projects onto the body from the sides, above and behind, over a new paint colour. The models and their textures are untouched. The pixel modes draw it in coarse pixels.
+- **Tool fix:** `render_car_views.py` no longer loads Blender's factory settings: that switched the add-ons off, and Blender then uninstalled the Python packages StableGen had unpacked (restored). Other Blender scripts in `scripts/tools/` still do it.
+- **Status:** Accepted (for the director to see)
+
+## D-923: Turbo Run: the clock and the place side by side, smaller driver names
+- **Date:** 2026-12-22
+- **Decision (director, after driving; changes D-921's layout and D-389's clock size):** TIME and POS (short: the 8-BIT font is wide) stand next to each other, both smaller (the clock at 3/5 of its size; pursuits' clock too). The two-player HUD is unchanged.
+- **Driver names:** 0.6 of their size, in the painted title font in every graphics mode, and only from 140 m to 40 m ahead: hidden once the car is close.
+- **Dev:** `--rc-rival-gap=M` with `--rc-rival-show`.
+- **Status:** Accepted

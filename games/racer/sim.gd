@@ -18,6 +18,7 @@
 extends RefCounted
 
 const Track = preload("res://games/racer/track.gd")
+const Rivals = preload("res://games/racer/rivals.gd")
 
 enum State { COUNTDOWN, RACE, OVER }
 
@@ -412,6 +413,7 @@ const CATCH_FULL := 300.0
 const CATCH_TOP := 0.08          # + this share of top speed at the full gap
 const CATCH_PULL := 0.25         # + this share of engine pull at the full gap
 var two_player := false
+var rivals := Rivals.new()       # D-921: solo races only (setup_rivals); none otherwise
 var roadblock: Dictionary = {}   # D-521: {id, s, broken: [bool, bool]} or empty; shared by both players
 var _roadblock_id := 0
 var _roadblock_from := 0.0       # no new one before this distance
@@ -471,6 +473,11 @@ func player_set(i: int, f: String, val: Variant) -> void:
 		_pl[i][f] = val
 
 
+## D-921: the five drivers ahead. After the player's car is set, before start_at_stage.
+func setup_rivals(seed_in: int) -> void:
+	rivals.setup(self, seed_in)
+
+
 ## Puts every player at stage n's start (2P: side by side).
 func start_at_stage(n: int) -> void:
 	for i in (2 if two_player else 1):
@@ -479,6 +486,8 @@ func start_at_stage(n: int) -> void:
 		s = (n - 1) * CHECKPOINT_EVERY + 150.0
 		next_checkpoint = n * CHECKPOINT_EVERY
 	_use(0)
+	if not rivals.cars.is_empty():
+		rivals.skip_to(s)
 	track.ensure(s + 1500.0)
 
 
@@ -637,6 +646,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 			_drive(dt, false, false, false, false)
 			steer_axis = axis
 			_update_traffic(dt)
+			rivals.update(dt)
 			if pursuit:
 				_update_speeder(dt)
 			_collide_objects()
@@ -700,6 +710,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 		_call_roadblock()
 	_update_roadblock()
 	_update_traffic(dt)
+	rivals.update(dt)
 	_update_pickups()
 	_collide_objects()
 	if s >= next_checkpoint:
@@ -738,7 +749,7 @@ func _finish() -> void:
 	finished = true
 	_end_drift()
 	time_bonus = int(ceilf(time_left)) * TIME_BONUS_PER_S
-	_add_score(FINISH_BONUS + time_bonus)
+	_add_score(FINISH_BONUS + time_bonus + rivals.finish())   # D-921: and the place's bonus
 	state = State.OVER
 	over_t = 0.0
 	if boosting:

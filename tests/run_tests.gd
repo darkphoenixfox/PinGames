@@ -34,6 +34,7 @@ func _initialize() -> void:
 	test_racer_first_nitro()
 	test_racer_rush()
 	test_racer_chain()
+	test_racer_rivals()
 	test_racer_police_rams()
 	test_racer_police_backup()
 	test_racer_roadblock()
@@ -1457,6 +1458,75 @@ func test_racer_chain() -> void:
 	names.append(game.score_table())
 	check(names == ["racer_easy", "racer_normal", "racer_hard", "racer_pursuit", ""], "Turbo Run's tables (%s)" % [names])
 	game.free()
+
+
+## D-921: five drivers ahead in a solo race.
+func test_racer_rivals() -> void:
+	var Sim = load("res://games/racer/sim.gd")
+	var Rivals = load("res://games/racer/rivals.gd")
+	var sm = Sim.new()
+	sm.setup(7)
+	check(sm.rivals.cars.is_empty() and sm.rivals.finish() == 0, "no rivals unless they are asked for (2P, pursuit)")
+	sm.setup_rivals(3)
+	check(sm.rivals.cars.size() == 5 and sm.rivals.position() == 6, "the player starts sixth")
+	check(sm.rivals.next_up().i == 0 and sm.rivals.order() == [4, 3, 2, 1, 0, -1], "Dolly first up, the Duke in the lead")
+	sm.state = Sim.State.RACE
+	sm.freeze_time = true
+	# Past one: paid once, a link of the chain; it can come back, and is not paid again.
+	var dolly: Dictionary = sm.rivals.cars[0]
+	var before: int = sm.score
+	sm.s = float(dolly.s) + 10.0
+	sm.events.clear()
+	sm.rivals._places()
+	check(sm.rivals.position() == 5 and sm.score - before == int(Rivals.PASS_POINTS) and sm.chain == 1, "overtaking pays and chains")
+	sm.s = float(dolly.s) - 10.0
+	sm.rivals._places()
+	check(sm.rivals.position() == 6 and sm.events.any(func(e): return e[0] == "rival_lost"), "it can take its place back")
+	sm.s = float(dolly.s) + 10.0
+	before = sm.score
+	sm.rivals._places()
+	check(sm.rivals.position() == 5 and sm.score == before, "the second time pays nothing")
+	# Never through each other; the heavy one shoves harder.
+	var shove := []
+	for i in [0, 1]:
+		var r: Dictionary = sm.rivals.cars[i]
+		sm.grace_t = 0.0
+		sm.v = 60.0
+		r.v = 60.0
+		r.s = sm.s
+		sm.x = 0.0
+		r.x = 1.5
+		sm.lat_v = 0.0
+		sm.rivals._contact(r)
+		shove.append(-float(sm.lat_v))
+		check(float(r.x) - float(sm.x) > 1.6, "side by side they bounce apart (%d)" % i)
+	check(float(shove[1]) > float(shove[0]) * 1.5, "Moose wins a side bump")
+	# No rubber band: the same time gone by, whatever the player does.
+	var ends := []
+	for fast in [30.0, 85.0]:
+		var r = Sim.new()
+		r.setup(7)
+		r.freeze_time = true
+		r.setup_rivals(3)
+		r.state = Sim.State.RACE
+		for i in 60 * 40:
+			r.v = fast
+			r.s += fast / 60.0
+			r.track.ensure(r.s + 1500.0)
+			r.rivals.update(1.0 / 60.0)
+		ends.append(float(r.rivals.cars[4].s))
+	check(absf(float(ends[0]) - float(ends[1])) < 160.0, "the leader keeps its own pace (%s)" % [ends])
+	# The finish: the place's bonus. A later start stage: some are already behind.
+	for r in sm.rivals.cars:
+		r.ahead = int(r.i) == 4
+	check(sm.rivals.finish() == 60000 and sm.rivals.place == 2, "second place pays its bonus")
+	var late = Sim.new()
+	late.setup(7)
+	late.setup_rivals(3)
+	late.start_at_stage(6)
+	check(late.rivals.position() == 3, "at stage 6 two are left to catch (%d)" % late.rivals.position())
+	for look in load("res://games/racer/game.gd").RIVAL_LOOKS:
+		check(ResourceLoader.exists(look[1]), "livery %s" % look[1])
 
 
 ## D-198: rams only count close together; running into the police slows it.

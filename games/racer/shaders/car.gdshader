@@ -46,6 +46,13 @@ uniform float tail_soft = 0.06;   // D-478: the tail box's feather (m); thin str
 // D-391: how far inside the lamp boxes a repaint leaves the texture alone.
 uniform float keep_inset = 0.035;
 
+// D-921: a rival's livery (prepare_racer_liveries.py): its own paint colour (w =
+// the paint's brightness in the model's texture, 0 = no livery) and a picture
+// projected from the sides, above and behind. livery_px > 0: that many px a metre.
+uniform vec4 livery_paint = vec4(0.0);
+uniform sampler2D livery : source_color, filter_linear_mipmap;
+uniform float livery_px = 0.0;
+
 varying vec3 mp;
 
 // D-250: turning wheels. Each wheel's rim (centre z, y and radius, model
@@ -102,6 +109,33 @@ vec3 neutral_paint(vec3 c, float kind) {
 	return mix(c, col, paint);
 }
 
+// The livery at a point of the body: the picture's four parts are the right side,
+// the left side, the top and the rear, 4.8 m to its width and 6.3 m to its height.
+vec4 livery_at(vec3 p, vec3 n) {
+	if (livery_px > 0.0) {
+		p = (floor(p * livery_px) + 0.5) / livery_px;
+	}
+	vec3 a = abs(n);
+	vec2 m;
+	bool back = n.z < -0.5 && a.z > a.x;   // (a hatchback's sloping window too)
+	if (!back && a.y > 0.45 && n.y > 0.0 && a.y > a.x * 0.8) {
+		if (abs(p.x) > 1.04) {
+			return vec4(0.0);
+		}
+		m = vec2(p.z + 2.4, 2.7 + 1.05 - p.x);
+	} else if (back) {
+		if (p.y > 1.49) {
+			return vec4(0.0);
+		}
+		m = vec2(1.05 - p.x, 4.8 + 1.5 - p.y);
+	} else if (a.x > 0.45 && p.y < 1.34) {
+		m = p.x < 0.0 ? vec2(p.z + 2.4, 1.35 - p.y) : vec2(2.4 - p.z, 2.7 - p.y);
+	} else {
+		return vec4(0.0);
+	}
+	return textureLod(livery, m / vec2(4.8, 6.3), livery_px > 0.0 ? 1.5 : 0.0);
+}
+
 void fragment() {
 	vec3 c = hd ? texture(tex_hd, UV).rgb : texture(tex, UV).rgb;
 	// hue >= 9.5 (D-312): a hue turn of (hue - 10), then the paint's colour
@@ -119,6 +153,12 @@ void fragment() {
 	} else {
 		painted = hue_rotate(c, hue * 6.2831853);
 	}
+	if (livery_paint.w > 0.0) {
+		float l_hi = max(c.r, max(c.g, c.b));
+		float l_lo = min(c.r, min(c.g, c.b));
+		float shade = clamp(l_hi / livery_paint.w, 0.0, 1.25);
+		painted = mix(c, livery_paint.rgb * shade, smoothstep(0.35, 0.55, l_hi > 0.001 ? (l_hi - l_lo) / l_hi : 0.0));
+	}
 	float redness = (c.r > tail_red.x && c.r > c.g * tail_red.y && c.r > c.b * tail_red.y) ? 1.0 : 0.0;
 	// D-391: a repaint leaves the lamps their own colours: the tail lamps
 	// (the same area that lights up when braking) and the head lamps.
@@ -135,6 +175,10 @@ void fragment() {
 	float lamp_keep = max(soft_box(mp, tail_min + inset, tail_max - inset, 0.012) * (tail_red_only ? lens : 1.0),
 		soft_box(mp, head_min + inset, head_max - inset, 0.012));
 	painted = mix(painted, c, lamp_keep);
+	if (livery_paint.w > 0.0) {   // (after the lamps: a lamp box may take in the rear window)
+		vec4 art = livery_at(mp, normalize(mn));
+		painted = mix(painted, art.rgb, art.a);
+	}
 	ALBEDO = painted * bright;
 	float lum = dot(c, vec3(0.3, 0.59, 0.11));
 	if (spin > 0.5 && wheel_n > 0 && abs(mp.x) > 0.5 && mn.x * sign(mp.x) > 0.3) {

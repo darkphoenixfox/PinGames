@@ -6,7 +6,10 @@
 # models longer than 6 m); side: right = rear (-Z), centre y 0.85; top: up = rear.
 import bpy, sys, math, mathutils
 a = sys.argv[sys.argv.index("--") + 1:]
-bpy.ops.wm.read_factory_settings(use_empty=True)
+# (Not read_factory_settings: it switches the add-ons off, and Blender then
+# uninstalls the Python packages the user's extensions unpacked.)
+for o in list(bpy.data.objects):
+    bpy.data.objects.remove(o)
 bpy.ops.import_scene.gltf(filepath=a[0])
 sc = bpy.context.scene
 img = bpy.data.images.load(a[1])
