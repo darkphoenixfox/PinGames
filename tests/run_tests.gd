@@ -1709,7 +1709,58 @@ func test_setup_wizard() -> void:
 
 ## D-362: every radio station has a song, a title, a credit, a frequency and
 ## a join point, and both of Tilt Breaker's gameplay tracks are there.
+## D-908: the lance's bomb: a beam ahead of it.
+func _check_lance_bomb() -> void:
+	var Sim = load("res://games/shmup/sim.gd")
+	var dt := 1.0 / 60.0
+	var s = Sim.new()
+	s.jet = "lance"
+	s.setup(3)
+	s.jet = "lance"
+	for i in int(Sim.TAKEOFF_TIME / dt) + 2:
+		s.step(dt, false, false)
+	s._wave_i = 9999
+	s._flank_t = 9999.0
+	s.auto_fire = false
+	s.player_x = 0.0
+	var ahead: Dictionary = s._spawn("fighter", Vector2(0.3, -3.0), "line", {"speed": 0.0, "hp": 500})
+	var aside: Dictionary = s._spawn("fighter", Vector2(4.0, -3.0), "line", {"speed": 0.0, "hp": 500})
+	s._aimed(Vector2(3.0, -4.0), Vector2(3.0, 4.0), 2.0)
+	var had: int = s.bombs
+	s.step(dt, false, false, true)
+	check(s.bombs == had - 1 and s.cur.lance_t > 0.0 and s.bomb_t == 0.0, "D-908: the lance's bomb is a beam: no climb")
+	check(s.bullets.is_empty(), "every bullet goes as it starts")
+	s.step(dt, false, false)
+	check(not s.enemies.has(ahead) and s.enemies.has(aside) and int(aside.hp) == int(aside.max_hp), "it burns what is ahead and leaves what is to the side")
+	s.step(dt, false, false, true)
+	check(s.bombs == had - 1, "one at a time")
+	var x0: float = s.player_x
+	for i in 30:
+		s.step(dt, false, true)
+	check(s.player_x > x0 + 0.5, "and it steers while it burns")
+	for i in int(Sim.LANCE_TIME / dt):
+		s.step(dt, false, false)
+	check(s.cur.lance_t == 0.0 and s.safe_t > 0.0, "it ends, the jet safe a moment longer")
+	# Held on a boss all along it takes LANCE_BOSS of it.
+	s.enemies.clear()
+	s.player_x = 0.0
+	s.player_vx = 0.0
+	var big: Dictionary = s._spawn("fighter", Vector2(0.0, -3.0), "line", {"speed": 0.0, "hp": 3000})
+	big.boss = true
+	big.hp = 3000
+	big.max_hp = 3000
+	s.cur.lance_t = Sim.LANCE_TIME
+	for i in int(Sim.LANCE_TIME / dt) + 2:
+		s._lance_beam(dt)
+		s.cur.lance_t = maxf(0.0, s.cur.lance_t - dt)
+	check(absf(3000.0 * (1.0 - Sim.LANCE_BOSS) - float(big.hp)) < 12.0, "a boss held in it all along loses %d %% (%d left of 3000)" % [int(Sim.LANCE_BOSS * 100), int(big.hp)])
+	var e = Sim.new()
+	e.setup(3)
+	check(str(Sim.JETS[e.jet].bomb) == "blast", "the first jet's bomb is the blast")
+
+
 func test_shmup_bomb_wipe() -> void:
+	_check_lance_bomb()
 	var Sim = load("res://games/shmup/sim.gd")
 	# D-665: a boss lets go a P at each third of its life lost.
 	var bp = Sim.new()

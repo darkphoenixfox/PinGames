@@ -73,6 +73,16 @@ const BOMB_BLAST := 1.0            # s its blast takes to sweep the screen
 const BOMB_DESCEND := 0.6          # D-605: s the jet then takes to come back down
 const BOMB_EARLY := BOMB_BLAST     # D-854, D-855: the jet starts down as the bomb goes off (it stayed up to the blast's end)
 const BOMB_TOTAL := BOMB_CLIMB + BOMB_FALL + BOMB_BLAST - BOMB_EARLY + BOMB_DESCEND
+## D-908: the lance's bomb is a beam from its nose. Every bullet goes as it
+## starts; then it burns what is ahead of the jet, which still steers, slowly:
+## a small enemy at once, a big one LANCE_BIG of its full strength and a boss
+## LANCE_BOSS of it if held on it all along. What is off to the side is left.
+const LANCE_TIME := 2.4            # s it burns
+const LANCE_HALF := 1.5            # its half width (D-910: 0.8 at first)
+const LANCE_BIG := 1.0
+const LANCE_BOSS := 0.2
+const LANCE_STEER := 0.55          # of the jet's speed across, while it burns
+const LANCE_SAFE := 1.2            # s of invulnerability after it
 const BOMB_AT_Y := -1.0            # D-604: where it lands: the middle of what the screen shows
 
 const ROLL_TIME := 1.8             # s a barrel roll lasts: nothing can hurt the jet in it (D-558; D-562: was 0.6)
@@ -212,8 +222,8 @@ const DIFFICULTY_ORDER := ["easy", "normal", "hard"]
 ## harder with each level, not wider (LANCE_DMG, per shot).
 ## D-884: "gun": what it starts with (a pick-up changes it).
 const JETS := {
-	"eagle": {"speed": 1.0, "hurt": 1.0, "gap": 1.0, "focus": false, "gun": "P"},
-	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.0, "focus": true, "gun": "D"},
+	"eagle": {"speed": 1.0, "hurt": 1.0, "gap": 1.0, "focus": false, "gun": "P", "bomb": "blast"},
+	"lance": {"speed": 1.25, "hurt": 1.4, "gap": 1.0, "focus": true, "gun": "D", "bomb": "beam"},
 }
 const BLUE_GAP := 1.5          # D-884: the blue gun's shots come this much slower (was the lance's "gap")
 const GREEN_GAP := 1.5         # D-904: Smart fires as often as the Laser (D-886: 2.0)
@@ -566,6 +576,7 @@ class Pilot:
 	var missiles: bool = false          # the homing-missile power-up (D-554)
 	var bombs: int = START_BOMBS
 	var bomb_hold: float = 0.0           # how long both flippers have been held
+	var lance_t: float = 0.0             # D-908: its beam burns while > 0
 	var bomb_t: float = 0.0              # a bomb is on its way, or its blast is running, while > 0
 	var bomb_at: Vector2 = Vector2.ZERO    # D-604: where it lands
 	var bomb_up: float = 0.0             # D-604: 0..1, how high the jet has climbed to drop it (the view's)
@@ -1197,6 +1208,7 @@ func _begin_stage() -> void:
 	carrier_y = PLAYER_Y
 	for pl in pilots:
 		pl.deck_yaw = 0.0
+		pl.lance_t = 0.0
 	alt = 0.0
 	speed = 0.0
 	_speed_target = float(stage_def().get("speed", SCROLL_SPEED))
@@ -1289,6 +1301,7 @@ func _step(dt: float) -> void:
 				if pl.in_roll:
 					_roll()
 				_fire(dt)
+				_lance_beam(dt)
 			cur = _lead()
 		State.CLEAR:
 			for pl in pilots:
@@ -1364,6 +1377,10 @@ func _step(dt: float) -> void:
 			bomb_up = smoothstep(0.0, BOMB_CLIMB, el) * (1.0 - smoothstep(BOMB_TOTAL - BOMB_DESCEND, BOMB_TOTAL, el))
 		else:
 			bomb_up = 0.0
+		if pl.lance_t > 0.0:   # D-908 (the boss down, it dies away)
+			pl.lance_t = maxf(0.0, (pl.lance_t if state == State.PLAY and alive else minf(pl.lance_t, 0.2)) - dt)
+			if pl.lance_t == 0.0:
+				events.append(["lance_end", pl.index])
 		safe_t = maxf(0.0, safe_t - dt)
 		roll_t = maxf(0.0, roll_t - dt)
 		if roll_t == 0.0 and pl.thrown > 0:   # D-900: the roll is over: what it threw back
@@ -1443,6 +1460,8 @@ func _move_player(dt: float, left: bool, right: bool, steer: bool = true) -> voi
 		dir = 0.0
 	cur.steer = dir
 	var k := DIGITAL_SPEED if (axis_digital or ((left or right) and absf(axis) < 0.01)) else 1.0   # D-883
+	if cur.lance_t > 0.0:
+		k *= LANCE_STEER   # D-908
 	if absf(dir) > 0.01:
 		player_vx = move_toward(player_vx, dir * PLAYER_MAX_SPEED * k * float(JETS[jet].speed), PLAYER_ACCEL * float(JETS[jet].speed) * dt)
 	else:
@@ -1574,7 +1593,7 @@ func roll_max() -> int:
 ## A barrel roll (D-558): for ROLL_TIME nothing can hurt the jet. It still
 ## steers and fires. Ready again ROLL_COOLDOWN after it started.
 func _roll() -> void:
-	if not alive or alt < 0.9:
+	if not alive or alt < 0.9 or cur.lance_t > 0.0:
 		return
 	if rolls <= 0 or roll_t > 0.0:
 		events.append(["no_roll"])
@@ -1591,12 +1610,20 @@ func _roll() -> void:
 ## middle of the field and goes off there. Nothing can touch the jet meanwhile.
 func _drop_bomb() -> void:
 	for pl in pilots:   # D-777: one bomb at a time, whoever's
-		if pl.bomb_t > 0.0:
+		if pl.bomb_t > 0.0 or pl.lance_t > 0.0:
 			return
 	if bombs <= 0:
 		events.append(["no_bombs"])
 		return
 	bombs -= 1
+	if str(JETS[jet].bomb) == "beam":   # D-908
+		cur.lance_t = LANCE_TIME
+		safe_t = maxf(safe_t, LANCE_TIME + LANCE_SAFE)
+		events.append(["lance", Vector2(player_x, player_y), cur.index])
+		_credit = cur.index
+		_wipe_bullets()
+		_check_score()
+		return
 	bomb_t = BOMB_TOTAL
 	bomb_at = Vector2(view_x, BOMB_AT_Y)
 	_bomb_armed = true
@@ -1612,10 +1639,7 @@ func _bomb_blast() -> void:
 	_bomb_armed = false
 	events.append(["bomb_blast", bomb_at])
 	_credit = cur.index
-	_score(bullets.size() * 10)
-	for b in bullets:
-		events.append(["bullet_pop", b.pos])
-	bullets.clear()
+	_wipe_bullets()
 	for e in enemies.duplicate():
 		if e.pos.y > -HALF_H - 0.5 and not e.entering:
 			# D-657: it wipes the screen. Only bosses and the big ones
@@ -1629,9 +1653,44 @@ func _bomb_blast() -> void:
 	_check_score()
 
 
+func _wipe_bullets() -> void:
+	_score(bullets.size() * 10)
+	for b in bullets:
+		events.append(["bullet_pop", b.pos])
+	bullets.clear()
+
+
+## D-908: the lance's beam burns for `dt`: what is ahead of the jet (`cur`).
+func _lance_beam(dt: float) -> void:
+	if cur.lance_t <= 0.0 or not alive:
+		return
+	_credit = cur.index
+	for i in range(bullets.size() - 1, -1, -1):
+		var at: Vector2 = bullets[i].pos
+		if at.y < player_y and absf(at.x - player_x) < LANCE_HALF:
+			_score(10)
+			events.append(["bullet_pop", at])
+			bullets.remove_at(i)
+	for e in enemies.duplicate():
+		if e.entering or e.pos.y < -HALF_H - 0.5 or e.pos.y > player_y \
+				or absf(float(e.pos.x) - player_x) > LANCE_HALF + float(e.half.x):
+			continue
+		if not e.boss and not BOMB_SURVIVORS.has(str(e.kind)):
+			_hurt(e, int(e.hp))
+			continue
+		# (Whole points of damage: the parts add up.)
+		var burnt := float(e.get("burnt", 0.0)) + float(e.max_hp) * (LANCE_BOSS if e.boss else LANCE_BIG) * dt / LANCE_TIME
+		e["burnt"] = burnt - floorf(burnt)
+		if burnt >= 1.0:
+			_hurt(e, int(burnt))
+		if state != State.PLAY:
+			break
+	_check_score()
+
+
 # --- the player's guns -------------------------------------------------------------------
 func _fire(dt: float) -> void:
-	if not alive:
+	if not alive or cur.lance_t > 0.0:   # (D-908: its beam is all it fires)
 		return
 	# D-797: no shots (nor wingmen's, nor missiles) from the boss's WARNING
 	# until it is in place; the top gun level's time waits too.

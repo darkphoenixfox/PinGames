@@ -256,10 +256,12 @@ highp vec3 sea(highp vec2 p, highp float depth, highp vec2 w) {
 	// The sky in the slopes, and the sun's glitter.
 	col = mix(col, vec3(0.42, 0.6, 0.78), clamp((1.0 - n.y) * 0.8, 0.0, 0.3));
 	highp float glint = pow(max(dot(n, normalize(SUN + vec3(0.0, 1.0, 0.0))), 0.0), 500.0);
-	col += vec3(1.0, 0.96, 0.85) * glint * 0.7;
+	col += vec3(0.6, 0.8, 0.85) * glint * 0.2;   // D-909: dim, or it is taken for bullets (white, 0.7)
 	// Foam: breaking crests, the shore, wakes and splashes.
-	highp float foam = smoothstep(0.8, 0.9, h) * smoothstep(0.4, 0.7, vnoise(p * 9.0 + t_now * 0.4)) * 0.6 * depth;
-	foam = max(foam, smoothstep(0.16, 0.06, depth + 0.05 * sin(t_now * 1.5 + p.x * 2.0) + 0.06 * vnoise(p * 6.0)));
+	// D-909: the open sea's crests are only a paler blue; the white is for the shore, wakes and splashes.
+	highp float crest = smoothstep(0.8, 0.9, h) * smoothstep(0.4, 0.7, vnoise(p * 9.0 + t_now * 0.4)) * depth;
+	col = mix(col, vec3(0.2, 0.5, 0.6), crest * 0.35);
+	highp float foam = smoothstep(0.16, 0.06, depth + 0.05 * sin(t_now * 1.5 + p.x * 2.0) + 0.06 * vnoise(p * 6.0));
 	// The foam's texture rides with the foam (the water's own drift, and the
 	// wake's), and boils: two patterns, each fading into the other.
 	highp vec2 fc = vec2(w.x, w.y + scroll - ww.z) * 3.2;

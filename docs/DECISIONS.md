@@ -7411,3 +7411,50 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **How:** `shaders/smart_missile.gdshader` draws it (no texture): pointed nose, small fins, a flickering exhaust, 0.065 across and about 0.75 long with the exhaust (first shown at 0.11 and 1.1; the director: thinner and smaller). View only: damage, range, turning and hits are unchanged. Player 2's Smart shots are the same missiles (they were the plain green bolts of D-777).
 - **Kept, not used:** `smart_flame.png` and `flame_shot.gdshader`, until the director has seen the missiles.
 - **Status:** Accepted (for the director to see)
+
+## D-908: Redline Zero: each jet has its own bomb
+- **Date:** 2026-12-21
+- **Decision (director):** make the jets more distinct, by the bomb only (the roll stays the same for both).
+- **RZ-1 Talon:** the blast as it was: the climb, the whole screen wiped, 80 % of a big plane, 10 % of a boss (D-864).
+- **RZ-6 Lance (a proposal, for the director to play):** a beam from its nose for 2.4 s (`LANCE_TIME`), 1.6 wide (3: D-910), with no climb. Every bullet on the screen goes as it starts, and any that comes into it burns. A small enemy in it goes at once; a big one loses all of its strength and a boss 20 % if held in it all along. What is off to the side is left. The jet steers at 55 % of its speed, cannot roll or fire its guns, and nothing can hurt it until 1.2 s after. So the Talon's is for a crowded screen, the Lance's for a boss.
+- **Same for both:** the buttons, how many are held, the pick-up and the landing's bonus; one bomb at a time between two players.
+- **Look:** the bosses' beam (`beam.gdshader`), 1.8 times as big, blue (green for player 2). Its sound is the bosses' beam's. The jets' lines on the selection screen name their bombs.
+- **Status:** Accepted (for the director to play)
+
+## D-909: Redline Zero: a calmer sea
+- **Date:** 2026-12-21
+- **Decision (director):** the white glints on stage 1's water look like the enemies' white-blue bullets: dim the water, leave the bullets.
+- **Change** (`ground.gdshaderinc`, every stage's water and the river): the sun's glitter is a dim blue-green at under a third of its strength, and the open sea's breaking crests are a paler blue, no longer white. The shore, wakes and splashes keep their white foam.
+- **Status:** Accepted (for the director to see)
+
+## D-910: Redline Zero: the beams redrawn; a boss draws in orbs of light before it fires
+- **Date:** 2026-12-22
+- **Decision (director, with two pictures and a video as references for the style):** not happy with the beam attacks. A wide white column with the jet inside its round foot, ragged cyan and blue edges and real rays, straight lines (an arcade shooter's beam); bursts of spikes and ribbons winding round it (an energy beam effect); and before a boss's beam, particles gather at the tip of its gun, like the charge in a fighting game's intro. Supersedes the look in D-706, D-738, D-757 and D-758 and that of D-908.
+- **How:** all drawn from code, no textures, nothing copied from the references. `beam.gdshaderinc` (a white heart, bands of three colours with noise streaming along them, straight rays in lanes) makes `beam.gdshader` (the bosses': also two ribbons, forks of lightning, motes) and `lance_beam.gdshader` (depth tested, so the jet is seen over its beam and the beam covers what is ahead). `beam_burst.gdshader`: the spikes at a boss's gun, and where the Lance's beam meets a boss. `beam_charge.gdshader`: thirty orbs drawn in from all sides, smaller as they near the tip, into a swirling ball, with lightning. It replaces three particle emitters.
+- **Lance:** 3.2 across to the eye and 3 to the rules (`LANCE_HALF` 1.5, was 0.8). Time, damage and steering as D-908.
+- **Bosses:** blue for the wing, the robot and the hovercraft, red for the citadel. The core is 1.24 across; where it hurts (`BEAM_HALF`), the charge's 1.5 s, the thin warning line and the timing are unchanged. The orbs and the ribbons do no harm.
+- **Status:** Accepted (for the director to see)
+
+## D-911: Redline Zero: see-through beams; a flare in place of the spikes
+- **Date:** 2026-12-22
+- **Decision (director, having played D-910):** some transparency for the beams; the spiky burst, where the Lance's beam hits a boss and at a boss's gun, is not liked: more realistic.
+- **Change:** the beams' heart lets about a quarter of what is under it through, in moving streams, and the edges nearly half. `beam_burst.gdshader` is now a soft flare: a white-hot heart, plasma boiling outwards and fine streaks of light, all fading out. Where the Lance's beam hits a boss, sparks fly back off the hull and smoke rises. View only.
+- **Status:** Accepted (for the director to see)
+
+## D-912: Redline Zero: no lightning by the beams; a fine, dense charge
+- **Date:** 2026-12-22
+- **Decision (director, having played D-911):** the thin squiggly lines beside the bosses' beams look like spaghetti: removed. The particles gathered before the shot: much smaller and many more.
+- **Change:** the forks of lightning are gone from the bosses' beams and from the charge. The charge's thirty orbs are now hundreds of tiny motes (0.02 to 0.065, were 0.06 to 0.24) streaming in, thicker as it goes on. Amends D-910; the ball, the timing and the warning line are unchanged.
+- **Status:** Accepted (for the director to see)
+
+## D-913: Redline Zero: a boss's charge is all in the gun when it fires
+- **Date:** 2026-12-22
+- **Decision (director):** all the particles must have gathered in the cannon by the time it fires.
+- **Change:** a mote only sets out if it can reach the gun within 97 % of the charge, so the cloud closes in and none is left at the shot. They now run on the charge's own clock, so this holds for an enraged boss's shorter charge too.
+- **Status:** Accepted (for the director to see)
+
+## D-914: Redline Zero: a spiral swirl where a boss's charge gathers
+- **Date:** 2026-12-22
+- **Decision (director):** the star-shaped ball at the gun's tip belongs in a children's game: a spiral swirl instead.
+- **Change:** two arms of light with finer wisps wind into a white-hot point, spinning faster and growing as it charges, in the beam's colours. Replaces D-910's ball.
+- **Status:** Accepted (for the director to see)
