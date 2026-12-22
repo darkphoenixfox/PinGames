@@ -238,6 +238,7 @@ func sparks(who: int, s: float, x: float, car_v: float, big: bool) -> void:
 ## its origin, the "black circle" on a smoking car (D-464, D-474, D-486).
 const PUFFS_MAX := 256
 var _puffs: MultiMesh
+var _puff_mat: Material          # the pixel modes' puff (D-915)
 var _puff_list: Array = []       # each: {pos, vel, age, life, size, grow, col, rise, damp}
 var _rates := {}                 # steady sources: key -> the time owed
 
@@ -246,6 +247,7 @@ func _build_puffs() -> void:
 	_puffs = MultiMesh.new()
 	_puffs.transform_format = MultiMesh.TRANSFORM_3D
 	_puffs.use_colors = true
+	_puffs.use_custom_data = true   # D-915
 	var q := QuadMesh.new()
 	q.size = Vector2(1.0, 1.0)
 	var sm := StandardMaterial3D.new()
@@ -257,6 +259,7 @@ func _build_puffs() -> void:
 	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	sm.albedo_texture = game._smoke_texture()   # soft (D-474)
 	q.material = sm
+	_puff_mat = sm
 	_puffs.mesh = q
 	_puffs.instance_count = PUFFS_MAX
 	_puffs.visible_instance_count = 0
@@ -273,7 +276,7 @@ func _build_puffs() -> void:
 func puff(pos: Vector3, vel: Vector3, col: Color, size: float, grow: Vector2, life: float, rise: float = 0.7, damp: float = 2.0) -> void:
 	if _puff_list.size() >= PUFFS_MAX:
 		_puff_list.pop_front()
-	_puff_list.append({"pos": pos, "vel": vel, "age": 0.0, "life": life, "size": size, "grow": grow, "col": col, "rise": rise, "damp": damp})
+	_puff_list.append({"pos": pos, "vel": vel, "age": 0.0, "life": life, "size": size, "grow": grow, "col": col, "rise": rise, "damp": damp, "seed": randf()})
 
 
 ## How many puffs a steady source (`key`) owes this frame at `rate` a second.
@@ -427,6 +430,7 @@ func _step_puffs(dt: float) -> void:
 		vel.y += float(p.rise) * dt
 		p.vel = vel
 		p.pos = (p.pos as Vector3) + vel * dt
+	game.dress_puffs(_puffs, _puff_mat)   # D-915
 	_puffs.visible_instance_count = _puff_list.size()
 	for j in _puff_list.size():
 		var p: Dictionary = _puff_list[j]
@@ -435,3 +439,4 @@ func _step_puffs(dt: float) -> void:
 		_puffs.set_instance_transform(j, Transform3D(Basis.from_scale(Vector3.ONE * float(p.size) * lerpf(g.x, g.y, k)), p.pos))
 		var c: Color = p.col
 		_puffs.set_instance_color(j, Color(c.r, c.g, c.b, c.a * minf(k / 0.2, 1.0) * (1.0 - k)))
+		_puffs.set_instance_custom_data(j, Color(p.seed, k, 0.0))

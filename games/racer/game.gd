@@ -753,6 +753,7 @@ var _skids: MultiMesh
 var _skid_n := 0                 # segments written (ring index = n % SKID_MAX)
 var _skid_last: Array = []       # each tyre's last point, while skidding
 var _puff_t := 0.0
+var _puff_mat: Material          # the pixel modes' puff (HD: Rush.smoke_material())
 var _flames: Array = []          # nitro flame meshes
 var _land_t := 0.0              # s since a roll-over landed (D-211)
 var _body_model := ""            # the player's car model built (D-205)
@@ -820,6 +821,8 @@ var _last_tick := -1
 var _finale_t := -1.0
 var _finale_ui: Control
 var _shake := 0.0
+var _rush: Rush                  # D-916: wind streaks, marker posts
+var _kick_t := 99.0              # D-916: s since the nitro kicked in (the car leaps ahead of the camera)
 
 
 func get_info() -> Dictionary:
@@ -1370,6 +1373,8 @@ func _new_sim() -> void:
 	for k in _chunks.keys():
 		_chunks[k].queue_free()
 	_chunks.clear()
+	if _rush != null:
+		_rush.reset()   # D-916
 	_cam_ready = false
 
 
@@ -2136,6 +2141,8 @@ func _start_p2(p1: Node) -> void:
 	for k in _chunks.keys():
 		_chunks[k].queue_free()
 	_chunks.clear()
+	if _rush != null:
+		_rush.reset()   # D-916
 	_cam_ready = false
 	_used_gas = false
 	_over_turn = 0.0
@@ -2590,6 +2597,9 @@ func _handle_events() -> void:
 			var who := int(sim.event_player[k]) if k < sim.event_player.size() else -1
 			if who != _role and who != -1:
 				continue
+		if RUMBLES.has(e[0]):   # D-917
+			var rb: Array = RUMBLES[e[0]]
+			_rumble(rb[0], rb[1], rb[2])
 		match e[0]:
 			"winner":
 				_music(JINGLE_GOAL, 0.3, true, false)   # D-311: (player 1's view plays the music)
@@ -2655,6 +2665,7 @@ func _handle_events() -> void:
 				_bg_flash = 0.6
 				_sfx("rc_nitro")
 				_nitro_pop_t = 0.8   # small notice over the speedometer (D-159)
+				_kick_t = 0.0   # D-916
 				_dmd_anim("nitro", [tr("RC_NITRO")])
 				_shake = 0.3
 			"high_beams":
@@ -3246,7 +3257,7 @@ func warmup_nodes() -> Array[Node]:
 	var holder := Node3D.new()
 	holder.position = Vector3(0.0, 0.0, -8.0)
 	var i := 0
-	for m in [Tunnel.wall_material(), Tunnel.portal_material(), ContactFx.spark_material(), ContactFx.shard_material(CAR_TEXTURE, 0.0)]:   # D-510: and the contact effects' shaders
+	for m in [Tunnel.wall_material(), Tunnel.portal_material(), ContactFx.spark_material(), ContactFx.shard_material(CAR_TEXTURE, 0.0), _rush.wind_material()]:   # D-510: and the contact effects' shaders
 		var q := MeshInstance3D.new()
 		var qm := QuadMesh.new()
 		qm.size = Vector2(1.0, 1.0)
@@ -3255,6 +3266,21 @@ func warmup_nodes() -> Array[Node]:
 		q.position = Vector3(float(i) * 1.2 - 1.0, 0.0, 0.0)
 		holder.add_child(q)
 		i += 1
+	# D-915: the smoke, as it is drawn (one MultiMesh puff), in both dresses.
+	for sm in [Rush.smoke_material(), _puff_mat]:
+		var pm := MultiMesh.new()
+		pm.transform_format = MultiMesh.TRANSFORM_3D
+		pm.use_colors = true
+		pm.use_custom_data = true
+		var pq := QuadMesh.new()
+		pq.material = sm
+		pm.mesh = pq
+		pm.instance_count = 1
+		pm.set_instance_transform(0, Transform3D.IDENTITY)
+		pm.set_instance_color(0, Color.WHITE)
+		var pi := MultiMeshInstance3D.new()
+		pi.multimesh = pm
+		holder.add_child(pi)
 	var lamp := MeshInstance3D.new()
 	lamp.mesh = Tunnel.light_mesh()
 	lamp.position = Vector3(1.5, 0.0, 0.0)
@@ -3351,6 +3377,8 @@ func _build_cars() -> void:
 	_root.add_child(_car)
 	_build_body(CAR_MODELS[_chosen_car])
 	_build_puffs()
+	_rush = Rush.new()
+	_root.add_child(_rush)
 	for kind in _traffic_pool:
 		var count: int = {"car": TRAFFIC_POOL, "hatch": HATCH_POOL, "hothatch": HOTHATCH_POOL,
 			"saloon": SALOON_POOL}.get(kind, Sim.MAX_TRUCKS)
@@ -3386,6 +3414,7 @@ func _build_puffs() -> void:
 	_puffs = MultiMesh.new()
 	_puffs.transform_format = MultiMesh.TRANSFORM_3D
 	_puffs.use_colors = true
+	_puffs.use_custom_data = true   # D-915: its look and age, for HD's smoke
 	var q := QuadMesh.new()
 	q.size = Vector2(0.9, 0.9)
 	var sm := StandardMaterial3D.new()
@@ -3397,6 +3426,7 @@ func _build_puffs() -> void:
 	sm.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	sm.albedo_texture = _puff_texture()
 	q.material = sm
+	_puff_mat = sm
 	_puffs.mesh = q
 	_puffs.instance_count = PUFF_MAX
 	_puffs.visible_instance_count = 0
@@ -3478,7 +3508,7 @@ func _update_puffs(delta: float, smoking: bool, light: bool = false) -> void:
 				var pos := _car.global_transform * Vector3(side, 0.3, 1.6)
 				var vel := Vector3(randf_range(-1, 1), randf_range(1.0, 2.5), randf_range(-1, 1))
 				var sz := randf_range(0.5, 0.9) if light else randf_range(0.8, 1.6)
-				_puff_list.append({"pos": pos, "vel": vel, "age": 0.0, "size": sz, "col": col})
+				_puff_list.append({"pos": pos, "vel": vel, "age": 0.0, "size": sz, "col": col, "seed": randf()})
 	else:
 		_puff_t = 0.0
 	for i in range(_puff_list.size() - 1, -1, -1):
@@ -3489,6 +3519,7 @@ func _update_puffs(delta: float, smoking: bool, light: bool = false) -> void:
 			continue
 		p.vel.y += 0.6 * delta
 		p.pos += p.vel * delta
+	dress_puffs(_puffs, _puff_mat)
 	_puffs.visible_instance_count = _puff_list.size()
 	for i in _puff_list.size():
 		var p: Dictionary = _puff_list[i]
@@ -3497,6 +3528,17 @@ func _update_puffs(delta: float, smoking: bool, light: bool = false) -> void:
 		_puffs.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * sc), p.pos))
 		var c: Color = p.col
 		_puffs.set_instance_color(i, Color(c.r, c.g, c.b, c.a * (1.0 - k)))
+		_puffs.set_instance_custom_data(i, Color(p.seed, k, 0.0))
+
+
+## D-915: puffs wear HD's smoke, or their own material in the pixel modes.
+func dress_puffs(mm: MultiMesh, own: Material) -> void:
+	var q := mm.mesh as QuadMesh
+	var want: Material = Rush.smoke_material() if _gfx_hd else own
+	if q.material != want:
+		q.material = want
+	if _gfx_hd:
+		(want as ShaderMaterial).set_shader_parameter("light", lerpf(1.0, 0.42, _night))
 
 
 ## Headlight flares at the model's nose (model space: front is +Z), hidden
@@ -4318,6 +4360,7 @@ func _build_chunk(k: int) -> Node3D:
 	City.build_walls(node, tr_, s0, s0 + CHUNK)
 	City.build_overpasses(node, tr_, s0, s0 + CHUNK)
 	CatEyes.build(node, tr_, s0, s0 + CHUNK, _cat_material())   # D-521
+	_rush.build_posts(node, tr_, s0, s0 + CHUNK)   # D-916
 	by_kind.erase("building")
 	# D-298 (director): a police car parked behind each speed camera, side on,
 	# nose to the road. Scenery only; chases start as before (D-135).
@@ -4396,6 +4439,7 @@ func _build_chunk(k: int) -> Node3D:
 
 ## Gates are cloth banners hung between two poles (D-415): one painted sprite
 ## (gate_art.gd) on a divided quad, waved by shaders/banner.gdshader.
+const Rush = preload("res://games/racer/rush.gd")   # D-915, D-916
 const GateArt = preload("res://games/racer/gate_art.gd")
 const BANNER_SHADER = preload("res://games/racer/shaders/banner.gdshader")
 const GATE_RETRO_PER_M := 20.0   # RETRO texels per metre (the sprites' ~12; finer so the text reads)
@@ -4850,7 +4894,13 @@ func _animate(delta: float) -> void:
 		if (tm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED) != solid:
 			tm.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED if solid else BaseMaterial3D.TRANSPARENCY_ALPHA
 		tm.albedo_color.a = lerpf(1.0, ARREST_TUNNEL_ALPHA, _tunnel_see)
-	var target := tr_.point(sim.s - CAM_BACK - ARREST_CAM_BACK * ak, _cam_x * 0.85, CAM_HEIGHT + ARREST_CAM_UP * ak)
+	# D-916: as the view widens with speed the camera closes in, so the car keeps
+	# most of its size and the road rushes past; nitro leaves it behind for a moment.
+	_kick_t += delta
+	var fast := clampf(sim.v / Sim.MAX_SPEED, 0.0, 1.0)
+	var back := CAM_BACK * lerpf(1.0, tan(deg_to_rad(CAM_FOV * 0.5)) / tan(deg_to_rad(_cam.fov * 0.5)), CAM_CLOSE_IN)
+	back += NITRO_KICK * (1.0 - exp(-_kick_t * 9.0)) * exp(-_kick_t * 2.2)
+	var target := tr_.point(sim.s - back - ARREST_CAM_BACK * ak, _cam_x * 0.85, CAM_HEIGHT + ARREST_CAM_UP * ak + _road_shake(fast))
 	var look := tr_.point(sim.s + CAM_LOOK, _cam_x * 0.9, 0.5)
 	_cam_pos = target
 	_shake = maxf(0.0, _shake - delta)
@@ -4864,10 +4914,103 @@ func _animate(delta: float) -> void:
 	_cam.rotate_object_local(Vector3.BACK, deg_to_rad(-sim.drift_angle * 0.12))
 	if Config.cli.has("rc-look-up"):   # dev: tilt up (degrees) to check the sky's top (D-190)
 		_cam.rotate_object_local(Vector3.RIGHT, deg_to_rad(float(str(Config.cli["rc-look-up"]))))
-	var fov := CAM_FOV + sim.v / Sim.MAX_SPEED * 6.0 + (8.0 if sim.boosting else (5.0 if sim.perfect_t > 0.0 else 0.0))
+	# D-916: was 6 at top speed, 8 more with nitro.
+	var fov := CAM_FOV + fast * fast * FOV_SPEED + (FOV_NITRO if sim.boosting else (5.0 if sim.perfect_t > 0.0 else 0.0))
 	_cam.fov = lerpf(_cam.fov, fov, 1.0 - exp(-delta * 4.0))
+	_rush.blow(delta, tr_, sim.s - back, sim.x, sim.v if sim.spin_t <= 0.0 else 0.0, sim.boosting, _night)
+	_run_over_posts()
+	_rumble_road(delta)
 	_apply_steps()   # D-449: with this frame's camera
 	_stereo_frame()
+
+
+# --- the sense of speed (D-916) ----------------------------------------------------------
+const FOV_SPEED := 11.0          # degrees wider at top speed
+const FOV_NITRO := 11.0          # and with nitro
+const CAM_CLOSE_IN := 0.5        # how much of the car's size the closing camera keeps (1: all)
+const NITRO_KICK := 2.6          # m the camera is left behind by
+const SHAKE_SPEED := 0.006       # m the road shakes the camera at top speed ...
+const SHAKE_NITRO := 0.014       # ... with nitro
+const SHAKE_ROUGH := 0.018       # ... and off the road
+
+
+## How far the road shakes the camera up or down now (`fast`: 0..1 of top speed).
+func _road_shake(fast: float) -> float:
+	var a := SHAKE_SPEED * smoothstep(0.6, 1.0, fast)
+	if sim.boosting:
+		a = SHAKE_NITRO
+	if sim.offroad:
+		a = maxf(a, SHAKE_ROUGH * clampf(sim.v / 30.0, 0.0, 1.0))
+	if sim.spin_t > 0.0 or sim.state == Sim.State.COUNTDOWN:
+		return 0.0
+	if not _gfx_hd:
+		a *= 0.5   # (a low-resolution picture jumps a whole pixel at a time)
+	return a * (0.6 * sin(_phase_t * 53.0) + 0.4 * sin(_phase_t * 83.0 + 1.0))
+
+
+## Marker posts under the cars: ours, and the police's or the speeder's.
+func _run_over_posts() -> void:
+	if _rush.knock(sim.track, sim.s, sim.x, Sim.CAR_LEN * 0.5 + 0.4, Sim.CAR_W * 0.5):
+		_contact_fx().dust(sim.s, sim.x, sim.v, false)
+		_sfx("rc_bump")
+		_rumble(0.4, 0.4, 0.12)
+	var others: Array = sim.police_cars()
+	if not sim.speeder.is_empty():
+		others = others + [sim.speeder]
+	for c in others:
+		_rush.knock(sim.track, float(c.s), float(c.x), Sim.CAR_LEN * 0.5 + 0.4, Sim.CAR_W * 0.5)
+
+
+# --- the gamepad's rumble (D-917) --------------------------------------------------------
+## What each event shakes: the light motor, the heavy one, for how long (s).
+const RUMBLES := {
+	"perfect_start": [0.5, 0.5, 0.35], "perfect_shift": [0.5, 0.35, 0.22], "shift": [0.15, 0.3, 0.08],
+	"nitro": [0.9, 0.7, 0.45], "nitro_refill": [0.9, 0.7, 0.45], "near_miss": [0.35, 0.0, 0.12],
+	"bump": [0.4, 0.6, 0.2], "police_ram": [0.7, 0.9, 0.35], "police_bumped": [0.5, 0.6, 0.25],
+	"barrier": [0.5, 0.7, 0.25], "speeder_hit": [0.6, 0.8, 0.3], "speeder_bump": [0.3, 0.5, 0.18],
+	"speeder_busted": [0.6, 0.6, 0.5], "crash": [1.0, 1.0, 0.7],
+}
+const HUM_EVERY := 0.1           # s between the road's own shakes, each a little longer than that
+var _rumble_t := 0.0             # s left of an event's shake: the road's waits for it
+var _hum_t := 0.0
+
+
+## Shakes this view's player's gamepad. Only in a race they drive themselves.
+func _rumble(weak: float, strong: float, seconds: float) -> void:
+	if _phase != "race" or _tut_on:
+		return
+	_rumble_t = seconds
+	CabinetInput.rumble(_role if _two else -1, weak, strong, seconds)
+
+
+## What the road and the tyres shake now, as (light motor, heavy motor).
+static func road_hum(s: Sim) -> Vector2:
+	if s.stalled() or s.v < 3.0:
+		return Vector2.ZERO
+	var k := clampf(s.v / 40.0, 0.0, 1.0)
+	if s.spin_t > 0.0:
+		return Vector2(0.4, 0.6)
+	if s.offroad:
+		return Vector2(0.3, 0.45) * k
+	var hum := Vector2.ZERO
+	if absf(s.x) + Sim.CAR_W * 0.5 > Track.ROAD_HALF + 0.15 and not s.in_tunnel:   # a wheel off the edge line
+		hum = Vector2(0.35, 0.12) * k
+	if s.drifting:
+		hum = hum.max(Vector2(0.22, 0.1))
+	if s.boosting:
+		hum = hum.max(Vector2(0.3, 0.18))
+	return hum
+
+
+func _rumble_road(delta: float) -> void:
+	_rumble_t = maxf(0.0, _rumble_t - delta)
+	_hum_t -= delta
+	if _phase != "race" or _tut_on or _rumble_t > 0.0 or _hum_t > 0.0:
+		return
+	_hum_t = HUM_EVERY
+	var hum := road_hum(sim)
+	if hum != Vector2.ZERO:
+		CabinetInput.rumble(_role if _two else -1, hum.x, hum.y, HUM_EVERY * 1.6)
 
 
 # --- news helicopter (D-436) -----------------------------------------------------------
@@ -6907,6 +7050,8 @@ func _tut_jump(to_s: float) -> void:
 	for k in _chunks.keys():
 		_chunks[k].queue_free()
 	_chunks.clear()
+	if _rush != null:
+		_rush.reset()   # D-916
 	_cam_ready = false
 	_puff_list.clear()
 	_skid_n = 0

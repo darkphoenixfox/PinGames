@@ -41,11 +41,12 @@ Layouts are `3screen`, `2screen` (DMD inside the backglass) and `windowed` (thre
 | `start` | Enter · Start/Options | Yes | Start game / add player |
 | `exit` | Backspace · Triangle | Yes | Back to picker, or quit (when started with `--game`) |
 | `magna_l` / `magna_r` | L/R Ctrl · L1/R1 | **No** (4+1 cabinets) | Optional extras only |
+| `fire` | X · Square | No | Redline Zero's guns with AUTO FIRE off, one screen only (D-844) |
 | `coin` | 5 · Share/Back | No | Credits in coin mode |
 | `back` | Escape · Circle | Yes | Cancel / step back in menus; never quits (D-260) |
 
 The pad is the same on every screen layout (D-560).
-In a game, START held for 3 s pauses it and opens the pause menu: QUIT GAME, MAIN MENU, EXIT TO WINDOWS, CANCEL (D-561, D-845).
+In a game, START held for 3 s (on one screen with a gamepad, a press; D-794) pauses it and opens the pause menu: QUIT GAME, MAIN MENU, EXIT TO WINDOWS, CANCEL (D-561, D-845).
 
 Rules:
 - Holding both flippers counts as a third input ("chord"). Games may use it but must show it on screen.
@@ -178,48 +179,106 @@ Rules:
 
 ### 5.2 REDLINE ZERO — vertical shmup (TATE) (M3)
 
-*First playable slice (D-545 to D-549); everything visible is placeholder. In the picker, attract and operator menu again (D-550).*
-**Genre feel:** a modern-jet air combat scrolling shooter over sea and land, in the spirit of the 19XX games and Aero Fighters. TATE is its natural format.
+*Playable from stage 1 to 16, for one or two players. This section describes the game as it is (2026-12-22); the numbers live in `games/shmup/sim.gd`, the reasons in `DECISIONS.md`.*
+**Genre feel:** modern-jet air combat over sea and land, scrolling up the screen, in the spirit of the classic arcade shooters. TATE is its natural format.
 
-**Controls** (director, D-546; supersedes D-022's manual fire and 3 s hold)
-| Input | Action |
-|---|---|
-| Flippers (hold) | Move the jet left / right (**horizontal only**) |
-| Fire | **Automatic**, always |
-| Both flippers held 1 s | **Bomb** (a dial closes round the jet; letting go early cancels) |
-| Magna L / R (opt.) | **Bomb** at once |
-| Launch (Cross) | **Bomb** at once (D-560) |
-| Start | In play: a **barrel roll**, 0.9 s in which nothing can hurt the jet and it blinks (D-562); ready again after 5 s, shown by a cyclone on the DMD (D-558). Elsewhere: START. On a pad: Start/Options, and Circle rolls too in play (D-559, D-560) |
+**The loop:** choose a difficulty, a stage and a jet; take off; a minute and a half to two minutes of waves; a boss (two at once from stage 8); land on a carrier or a runway; see the stage's results; take off again from there.
 
-- While both flippers are held the jet can't move, which makes the 2-button bomb a deliberate risk.
-- Stages are built for a jet that only moves sideways: bullets are aimed or fall in lanes and are dodged left and right; nothing fires from the lowest third of the screen.
+**Controls**
+| | Cabinet (2+1) | One screen, gamepad (D-794) |
+|---|---|---|
+| Fly | Flippers: left / right only | Stick or D-pad: all four directions, up to the top edge (D-701, D-768) |
+| Fire | Automatic | Automatic; with the operator's AUTO FIRE off, Square fires bursts of eight (D-844, D-850) |
+| Bomb | LAUNCH, or both flippers held 1 s (letting go early cancels); a magna save too | Circle, L1 or R1 |
+| Barrel roll | START | Cross |
+| Pause menu | START held 3 s | START |
 
-**Rules (D-547, proposal)**
-- **Shield (D-563):** one jet, with a shield bar of 3 levels in place of spare jets. A hit takes part of a level: an enemy ball half a level, a shell 0.8, flying into an aircraft 1.2 (EASY x0.7, HARD x1.3, chosen after PRESS START). After 2.5 s without a hit it comes back at a level every 10 s, but only up to the top of the levels that still hold something: a level emptied is lost until an **S** capsule or a score bonus (50,000, 150,000, 400,000) gives one back. With all three gone the jet is lost and the game is over. Every hit shakes the jet and the screen; under a quarter of the whole bar the wings burn and trail smoke.
-- **Field (D-551):** the play area is 13.5 units wide and the screen shows a 9:16 slice of it, which pans sideways when the jet nears an edge. The jet flies on a line 80 % of the way down the screen (D-557). Enemies off the side of the screen don't fire.
-- **Main gun:** 5 levels from **P** capsules (2 shots up to 7). Shots hit air and ground targets alike.
-- **Plane power-ups:** **S** a lost shield level back, full (2,000 points when there is none to give), **K** wingmen (two small jets that fire too; each is lost to a single hit, D-573), **H** homing missiles (a pair every 2.55 s that turn onto the nearest target, D-554, D-557), **B** a bomb (up to 5). From red flights shot down whole, and from every bomber.
-- **Scoring (D-900, D-903):** kills, bosses, the landing and the bombs left; a flight shot down whole pays 500 times the chain of whole flights in a row (5,000 at most); a bullet thrown back by a roll 100, a shell 200 (10,000 a stage at most); a stage without a hit 20,000. The results show after each landing (D-901). There is a high score table for each difficulty, for games flown from the start of stage 1; any other start is practice.
-- **Enemies:** fighters, helicopters, bombers; tanks, artillery and gunboats on the ground and the sea.
-- **Stages:** 1 Open Sea (boss: battleship), 2 Desert Coast (land fortress), 3 Jungle River (flying wing), up to 7 Metropolis (Sky Citadel). **Stages 8 to 16 (D-857):** each flies over two of the first seven lands, one half each, and ends with two bosses at once, side by side, each with its own life bar, always one flying and one on the ground or sea (D-860), the flying one sweeping the whole field over the other (D-869): 8 Open Sea / Desert Coast (Desert Crawler + Storm Gunship), 9 Jungle River / Open Sea (Battleship + Flying Wing), 10 Deep Forest / Fallen City (Iron Sentinel + Storm Gunship), 11 Frozen Peaks / Metropolis (Sky Citadel + Iron Sentinel), 12 Desert Coast / Jungle River (Hover Fortress + Flying Wing), 13 Fallen City / Open Sea (Battleship + Sky Citadel), 14 Metropolis / Frozen Peaks (Desert Crawler + Flying Wing), 15 Frozen Peaks / Deep Forest (Storm Gunship + Hover Fortress), 16 BOSS RUSH (D-861): every boss of stages 1 to 7 alone, in their order, each over its own land: the battleship at sea first, the Sky Citadel over the Metropolis last. It starts with a power-up pack for each player (two P, an H, a K; with two players one down each half, D-863). Every boss is 80 % of its model's size (D-872). They keep getting faster and tougher. After stage 16, round again from stage 1, tougher. About a minute of waves, then the boss, whose health shows at the top of the TABLE. Each stage flies at its own speed and changes it on the way; every change shows an afterburner flash on the jet (D-553).
-- **Boss arenas and landing zones (D-552):** at the boss the scenery becomes the boss's own kind (open sea for a ship; the stage's land for a land or air boss) and repeats for as long as the fight lasts. When the boss is down a landing zone is joined on: a carrier at sea, a landing strip on land. It is a place on the ground and doesn't move: the jet races to it and brakes to a stop on it, lining up with its centre line on the way: PERFECT 10,000, GOOD 5,000, ROUGH 1,000, WAVED OFF nothing; 1,000 per bomb left (D-548). The next stage takes off from that same zone and its scenery follows on from there.
-- **Hits (D-553):** Turbo Run's crash particles: sparks, pieces of the plane in its own colours that dissolve in mid air, and smoke.
+- A phone or tablet has a virtual stick and A / B buttons (D-840).
+- On the cabinet, holding both flippers stops the jet, which makes the two-button bomb a deliberate risk.
+- Stages must stay playable for a jet that only moves sideways: ordinary enemies don't fire from off screen, or from so low down that it couldn't be dodged.
 
-**Lives and guns (D-590, D-594):** three jets, each with the three-level shield. A jet lost gives back every barrel roll (D-862). A bomb takes all of a small enemy's armour, 80 % of a big one's and 10 % of a boss's, on every difficulty (D-864). Enemy armour never passes stage 7's; later stages and rounds get harder with faster bullets and bigger side flights and drone swarms (D-866). The gun has five levels from one line of shots to seven shots; the top level lasts 10 s.
+**The two jets (D-769, D-884, D-908)**
+| | RZ-1 TALON | RZ-6 LANCE |
+|---|---|---|
+| Speed | Normal | 1.25 times |
+| Damage from a hit | Normal | 1.4 times |
+| Starts with | Vulkan | Laser |
+| Bomb | **Blast:** it climbs and drops a bomb whose blast covers the field | **Beam:** 2.4 s of a wide beam from its nose, which it can steer slowly |
 
-**Start menu (D-589):** difficulty, then the stage to start on (all open).
+**Guns (D-884 to D-886, D-904, D-905):** three, taken from capsules; either jet can use all of them. A gun capsule changes from one gun to the next every 4 s, so the player chooses by when they catch it.
+- **VULKAN** (red): one line of shots at level 1, a wide fan of seven at level 5.
+- **LASER** (blue): one narrow line that hits harder with each level.
+- **SMART** (green): thin missiles that turn towards an enemy close to them. Best against waves, slow against bosses.
+- Each gun keeps its own level, 1 to 5. Level 5 lasts 10 s, then drops to 4. A lost jet takes one level off every gun.
 
-**Enemy fighters (D-580, D-583):** some flights dive in from above the camera round one wide oval turn.
+**Other pick-ups:** **SHIELD** gives back a lost level, **DRONES** two wingmen that fire too and take three hits each, **MISSILES** a homing pair every 2.55 s, **BOMB** one more (up to 5; a game starts with 2), **1UP** a jet (up to 5), only ever dropped when a jet has been lost. They come from red flights shot down whole and from bombers, and circle for a while so they can be reached. One that isn't needed pays 2,000.
 
-**Water (D-586):** moving waves with sun glitter and light scattered in the crests; ships leave wakes; falling wreckage splashes.
+**Staying alive**
+- **Jets and shield (D-563, D-590, D-661):** three jets, each with a shield of three levels. A ball takes half a level, a shell 0.8, flying into an aircraft 1.2, a boss's beam 1.5, then the difficulty's and the jet's shares. A hit is followed by 1.5 s in which nothing can hurt the jet. After 2.5 s without a hit the shield comes back, a level every 10 s, but never past a level that has been emptied: that one needs a SHIELD capsule or a score bonus (50,000, 150,000, 400,000).
+- **Losing a jet** also loses the wingmen and missiles, and gives back every roll and at least two bombs.
+- **Barrel roll (D-558, D-659, D-661):** 1.8 s in which nothing can hurt the jet and enemy bullets are thrown back at the enemies. Rolls held: 1 on EASY, 2 on NORMAL, 3 on HARD.
+- **Bombs (D-864, D-908):** the blast destroys every small enemy, takes 80 % of a big one's armour (bombers, raiders, gunboats) and 10 % of a boss's, and clears the bullets. The beam destroys small enemies in its path, takes 20 % of a boss's armour if held on it, and clears the bullets as it fires. The jet can't be hurt meanwhile.
+- **Continues (D-785, D-799):** a count from 10 at GAME OVER. In free play each player has 5 on EASY, 3 on NORMAL and 1 on HARD; with coins, one costs a credit. The score starts again from nothing.
 
-**Enemy fighters (D-580):** they fly where their nose points and bank into their turns: V flights straight down, swoops that dive and peel away, hunters that curve onto the jet, fire along their nose and break away, and corkscrews that fly full hard turns on the way down.
+**Difficulty (D-772, D-800, D-848)**
+| | EASY | NORMAL | HARD |
+|---|---|---|---|
+| Damage taken | 0.7 | 0.85 | 1.0 |
+| Bullet speed | 0.8 | 0.88 | 1.05 |
+| Enemy rate of fire | 0.6 | 0.78 | 1.3 |
+| Enemy armour (not bosses) | 0.5 | 0.68 | 0.68 |
+| A used roll comes back in | 5 s | 6.5 s | 10 s |
 
-**Music (D-565, D-567):** the director's Redline Zero on the title screen and menu; Redline Intercept, Angels 20 Bandit, Dark Clouds, Flying High and Firewall in turn, carrying on from game to game (D-570); a mission complete jingle when a boss goes down and a game over track; each title crosses the bottom of the TABLE as its song starts.
+**Two players (D-777, D-785, D-796, D-799):** together, on one screen with a pad each (a cabinet is for one player). Each has their own jet, shield, guns, bombs, rolls, score and continues; player 2's jet is navy, with green shots. Player 2 can join in mid-game with START.
 
-**Screens (D-549):** the TABLE shows bombs, the shield's three levels, the boss bar, a see-through radar of the whole field at the top left with the screen's slice framed in it (D-556), and big messages; the DMD the score, the shield, bombs, gun level and stage; the BACKGLASS is a placeholder.
-**Art direction (D-545):** 3D models over a ground drawn in chunky texels, seen from straight above through an off-centre camera, so the ground and everything on it has depth and the jets cast shadows on it. Today's models are flat-coloured placeholders from `scripts/tools/gen_shmup_models.py`; shots, explosions and clouds are shader quads standing in for sprites.
-**Not done yet:** music; painted or generated scenery, sprites and backglass; final models; an attract demo; DMD animations; mid-bosses; stages 4 and 5; 2 players; stereo 3D; a browser check.
+**Enemies**
+- **Air:** fighters (straight V flights, swoops, hunters that curve onto the jet, corkscrews), helicopters, bombers, ramming drones, and raiders that come up from behind. Flights also come in from the sides.
+- **Ground and sea:** tanks, artillery, missile trucks, roof guns, gunboats, patrol boats.
+- **Harder kinds:** ace fighters, heavy gunships, heavy tanks and stinger drones in their own colours (D-772), and black and gold elites, more of them stage by stage (D-681).
+- **Getting harder (D-866, D-868):** later stages have faster bullets, more fire and bigger flights. Armour has a ceiling, reached at stage 7: tougher enemies are not how the game gets harder.
+
+**Stages:** each has its own speed, and the boss fight's scenery repeats for as long as the fight lasts (D-552).
+| Stage | Land | Boss |
+|---|---|---|
+| 1 | Open Sea | Battleship |
+| 2 | Desert Coast | Desert Crawler |
+| 3 | Jungle River | Flying Wing |
+| 4 | Deep Forest | Storm Gunship |
+| 5 | Fallen City | Iron Sentinel |
+| 6 | Frozen Peaks | Hover Fortress |
+| 7 | Metropolis | Sky Citadel |
+| 8 | Open Sea / Desert Coast | Desert Crawler + Storm Gunship |
+| 9 | Jungle River / Open Sea | Battleship + Flying Wing |
+| 10 | Deep Forest / Fallen City | Iron Sentinel + Storm Gunship |
+| 11 | Frozen Peaks / Metropolis | Sky Citadel + Iron Sentinel |
+| 12 | Desert Coast / Jungle River | Hover Fortress + Flying Wing |
+| 13 | Fallen City / Open Sea | Battleship + Sky Citadel |
+| 14 | Metropolis / Frozen Peaks | Desert Crawler + Flying Wing |
+| 15 | Frozen Peaks / Deep Forest | Storm Gunship + Hover Fortress |
+| 16 | BOSS RUSH: all seven lands | The bosses of stages 1 to 7, one after the other |
+
+- **Pairs of bosses (D-857, D-860, D-869):** each with its own life bar, always one flying and one on the ground or the sea; the one flying crosses over the other.
+- **Boss beams (D-910 to D-914):** motes of light stream into a spiral at the gun, all of them in by the time it fires, then a see-through column of light with straight rays and a soft white-hot flare.
+- **After stage 16** the game goes round again from stage 1: enemies are tougher up to the ceiling, bosses have 50 % more armour a round (double at most), and bullets are 1.5 times as fast. There is no ending yet.
+
+**Take-off and landing (D-548, D-609, D-610, D-906):** the jet runs off the deck and loops up to the camera. When the boss is down a landing zone comes up, a carrier at sea or a runway on land, and the player lines up with its centre line: PERFECT 10,000, GOOD 5,000, ROUGH 1,000, WAVED OFF nothing. It is a skill with a bonus, never a way to lose a jet. For the last third of the approach the jet flies itself, and however far off the line it is, it never flies through the scenery, a ship or the water.
+
+**Scoring (D-900, D-901, D-903)**
+- Kills, bosses, medals from ground targets (worth more for each one caught in a row), the landing, and 1,000 for each bomb left.
+- A flight shot down whole: 500 times the chain of whole flights in a row, 5,000 at most.
+- A bullet thrown back by a roll 100, a shell 200, up to 10,000 a stage. A stage without a hit 20,000.
+- The results show after each landing. There is a high score table for each difficulty, for games flown from the start of stage 1; any other start is practice.
+
+**Screens**
+- **TABLE:** the field is 13.5 units wide and the screen shows a 9:16 slice of it that pans with the jet (D-551). A see-through radar of the whole field, the boss's bar, the score, and one framed panel for each player with shield, gun level, bombs, rolls and spare jets (D-778).
+- **DMD:** score, shield, bombs, gun level, stage, and short scenes. On one landscape screen it lies see-through over the top of the field (D-722); with two players it is hidden.
+- **BACKGLASS:** the director's painting (D-584). On one landscape screen the director's two paintings fill the sides of the field (D-805).
+- **HOW TO PLAY (D-827):** a flown demo before the first take-off, with the player's own controls.
+
+**Art direction (D-545):** 3D models seen from straight above through an off-centre camera, over ground drawn by shaders, so everything has depth and the jets cast shadows. Clear reading comes first: enemy bullets are light blue with a flashing heart, and nothing else on screen may look like them (the sea was calmed for this, D-909).
+**Music (D-565, D-567, D-570):** all the director's. Redline Zero on the title screen and in the menus; Redline Intercept, Angels 20 Bandit, Dark Clouds, Flying High and Firewall in turn during play; a jingle for a boss shot down and a game over track. Each title shows as its song starts.
+
+**Not done yet:** an ending after stage 16; boss phases (below half its armour a boss fires faster and thicker, but does nothing new); mid-bosses; waves of their own for stages 8 to 15; a shorter route for a cabinet game (all 16 stages take about an hour, against pillar 3's 3 to 5 minutes); skipping the time on the deck; a flown attract demo.
 
 ### 5.3 TURBO RUN — super-scaler racer — [PROPOSAL] (M4)
 **Genre feel:** a sprite-scaled pseudo-3D road with hills, curves and route forks, plus an optional pursuit mode.
@@ -257,6 +316,7 @@ Rules:
 - **Traffic:** slower cars in the lanes, more after each checkpoint. Rear-ending one at speed spins you out, a light touch is a bump, and passing close is a NEAR MISS (+5,000).
 - **Roadside objects:** palms, rocks, lamps and signs crash you if you leave the road.
 - **Score:** distance, drift points, near misses, passes and checkpoints.
+- **Sense of speed (D-915 to D-917):** the view widens and closes in with speed, wind streaks and roadside marker posts rush past, nitro leaves the camera behind for a moment, and a gamepad shakes with the road, the gears and every knock. HD has its own soft smoke.
 - **Dashboard (D-103):** the bottom of the TABLE shows a tachometer, a gear box and a speedometer, drawn as segmented dials in the director's reference style. The DMD shows a segmented speed dial, digital speed, score, gear box, clock and a horizontal tachometer bar.
 - **Not done yet:**
   - Route forks
@@ -281,23 +341,18 @@ Rules:
 | **M0** ✅ | Repo, docs, bootable 3-window shell, game stubs, tests |
 | **M1** ✅ | Core shell: operator menu, Display Setup wizard, remapping, attract mode, high scores, credits, audio buses, DMD API and pixel font. Still to do: music playback in attract, per-game attract demos (they need real games) |
 | **M2** | Block Breaker vertical slice: one complete world, then all of it |
-| **M3** | Redline Zero |
+| **M3** | Redline Zero: 16 stages playable, for one or two players; what is left is under "Not done yet" in §5.2 |
 | **M4** | Turbo Run (road renderer spike first) |
 | **M5** | Hardware DMD (dmdserver), frontend integration docs, export presets, Win/Linux packages |
 | **M6** | Art and audio pass, language files |
 
 ## 7. Open questions
 1. Final names for the bundle, the shmup and the racer. The block breaker is TILT BREAKER (D-037).
-2. Redline Zero (§5.2), after the first slice:
-   - The bomb hold on both flippers is 1.0 s (D-546); D-022 said 3 s. Keep 1.0?
-   - On a cabinet LAUNCH still does nothing (D-025). Should it drop a bomb too?
-   - The rules of D-547: 3 jets, the 5 gun levels, shield / wingmen / bomb capsules, medals, extra jets at 50,000 / 150,000 / 400,000.
-   - The carrier landing as a line-up skill with a bonus, never a way to lose a jet (D-548).
-   - Stage themes and bosses: Open Sea / battleship, Desert Coast / land fortress, Jungle River / flying wing. Which themes for stages 4 and 5 (the GDD planned 5), and does the game end or loop?
-   - Era and look: modern jets now. Graphics modes like Turbo Run's 8-BIT / 16-BIT / HD, or one look?
-   - Status on the TABLE (bombs, jets, boss bar) or DMD only, as Tilt Breaker (D-051)?
+2. Redline Zero (§5.2):
+   - What happens after stage 16: an ending, and then a harder second round, or straight round again as now?
+   - Should a cabinet game be a shorter route than all 16 stages?
+   - Should SMART stay slow against bosses (the gun for waves)?
    - The name: REDLINE ZERO is still a working title, and needs the same check Tilt Breaker's had (D-037).
-   - Art and sound to come from the director: models (jet, enemies, bosses, carrier), scenery, explosion and bullet sprites, backglass, logo, music.
 3. Block Breaker: should the paddle behave differently in stages with flippers? (§5.1, decide in playtests)
 4. Should multiplayer work like pinball (players take turns)? The shell is ready for `start(players)`.
 5. Should nudge or an analog plunger be used at all (they aren't guaranteed)?
@@ -345,4 +400,5 @@ These are AI-generated or royalty-free, and each needs a row in `assets/CREDITS.
 | Tilt Breaker: attract mode | "My Very Own Dead Ship" by yd | https://opengameart.org/content/background-space-track | CC0 (confirmed by the director) | ✅ In game (D-082) |
 | Tilt Breaker: game music | "Tilt Breaker" (original theme); "Tilt Breaker 2" for levels 11–20; "Earth's End" at game over | The director | Director-made | ✅ In game (D-318, D-320, D-362; n-Dimensions removed, D-439) |
 | Turbo Run (racer): attract, radio stations, chase, jingles | Start Your Engines (attract); radio: Turbo Run, Full Throttle, Turbo Run (Out of the Park Mix), High Tide, Abrupt Cutoff; In Pursuit (chase); Racing Goal, Time Over | The director | Director-made | ✅ In game (Bogart VGM songs removed, D-439) |
+| Redline Zero: title and menus, play, jingles | Redline Zero (title and menus); Redline Intercept, Angels 20 Bandit, Dark Clouds, Flying High, Firewall (play); mission complete, game over | The director | Director-made | ✅ In game (D-565, D-567) |
 | Game selection menu | "Start Menu" | The director | Director-made | ✅ In game (D-403) |

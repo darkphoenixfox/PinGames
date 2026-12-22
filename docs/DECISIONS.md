@@ -7458,3 +7458,23 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **Decision (director):** the star-shaped ball at the gun's tip belongs in a children's game: a spiral swirl instead.
 - **Change:** two arms of light with finer wisps wind into a white-hot point, spinning faster and growing as it charges, in the beam's colours. Replaces D-910's ball.
 - **Status:** Accepted (for the director to see)
+
+## D-915: Turbo Run: real smoke in HD
+- **Date:** 2026-12-22
+- **Context:** the director asked what would raise Turbo Run's quality and picked the first three points of the list: smoke, the sense of speed, rumble. In HD the tyre smoke was still the pixel modes' 16 x 16 puff, seen as big grey squares.
+- **Change:** in HD every puff (tyres, dust, crashes, a damaged car) is a ragged, turning cloud that thins into wisps, darker at night, and fades out before it can fill the camera (`shaders/smoke.gdshader`). 8-BIT and 16-BIT keep their own puffs.
+- **Status:** Accepted (for the director to see)
+
+## D-916: Turbo Run: a stronger sense of speed
+- **Date:** 2026-12-22
+- **Decision (director, from the list; the figures are Claude's):**
+  - **Camera:** the view widens by 11 degrees at top speed (was 6), most of it near the top, and 11 more with nitro (was 8), while the camera closes in so the car keeps about half of the size it would lose. Nitro leaves the camera 2.6 m behind for a moment. The road shakes the picture a little from 60 % of top speed, more with nitro and off the road; half as much in the pixel modes. (Director, having driven it: too much. Cut to about a third: 6 mm at top speed, 14 with nitro, 18 off the road.)
+  - **Wind:** thin streaks standing in the world, which the car rushes past, from 62 % of top speed, stronger with nitro; never over the car or the lane ahead.
+  - **Marker posts:** white with a red reflector, both sides, every 12.5 m, except in the city, the tunnels, the finish town and by the gates. A car that hits one lays it flat, with a knock and dust; it costs no speed.
+- **Where:** `games/racer/rush.gd`, `shaders/wind.gdshader`. The car's own speed, handling and clock are unchanged.
+- **Status:** Accepted (for the director to drive)
+
+## D-917: Turbo Run: gamepad rumble
+- **Date:** 2026-12-22
+- **Decision (director, from the list):** the pad shakes as in Redline Zero (D-902; the operator's GAMEPAD RUMBLE turns it off). An event has its own shake: gear shifts, perfect start and shift, nitro, near miss, bumps, police rams, barriers, posts, crashes. Between them the road is felt: the road's edge, off the road, drifting, nitro, a spin. With two players each feels their own car. Only in a race the player drives.
+- **Status:** Accepted (strengths for the director to tune)

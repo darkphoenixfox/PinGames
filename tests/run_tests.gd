@@ -32,6 +32,7 @@ func _initialize() -> void:
 	test_racer_time_of_day()
 	test_racer_hd_assets()
 	test_racer_first_nitro()
+	test_racer_rush()
 	test_racer_police_rams()
 	test_racer_police_backup()
 	test_racer_roadblock()
@@ -1361,6 +1362,49 @@ func test_racer_first_nitro() -> void:
 	sm.step(1.0 / 60.0, false, false)
 	var first: Dictionary = sm.pickups[0]
 	check(absf(float(first.x) - sm.x) < Sim.PICKUP_DX and first.s > sm.s, "the first nitro sits in front of the car")
+
+
+## D-916, D-917: the sense of speed and the gamepad's road rumble.
+func test_racer_rush() -> void:
+	var Sim = load("res://games/racer/sim.gd")
+	var Rush = load("res://games/racer/rush.gd")
+	var sm = Sim.new()
+	sm.setup(7)
+	sm.track.ensure(30000.0)
+	check(Rush.wind_strength(40.0, false) == 0.0 and Rush.wind_strength(80.0, false) > 0.3
+		and Rush.wind_strength(100.0, true) > Rush.wind_strength(80.0, false), "wind streaks come with speed, more with nitro")
+	var some := 0
+	var wrong := 0
+	for i in int(27000.0 / Rush.POST_EVERY):
+		var at: float = i * Rush.POST_EVERY
+		if Rush.has_posts(sm.track, at):
+			some += 1
+			if sm.track.in_tunnel(at) or sm.track.in_town(at) or sm.track.area_w(at, "city") > 0.5:
+				wrong += 1
+	check(some > 500 and wrong == 0, "marker posts by the open road, none in tunnels, the city or the town (%d, %d wrong)" % [some, wrong])
+	var rush = Rush.new()
+	var holder := Node3D.new()
+	var n := 40
+	while not Rush.has_posts(sm.track, n * Rush.POST_EVERY):
+		n += 1
+	var s0: float = n * Rush.POST_EVERY
+	rush.build_posts(holder, sm.track, s0, s0 + 1.0)
+	check(not rush.knock(sm.track, s0, 0.0, 2.6, 1.0), "a car on the road touches no post")
+	check(rush.knock(sm.track, s0, Rush.POST_X, 2.6, 1.0) and not rush.knock(sm.track, s0, Rush.POST_X, 2.6, 1.0), "a post goes down once")
+	holder.free()
+	rush.free()
+	var G = load("res://games/racer/game.gd")
+	sm.state = Sim.State.RACE
+	sm.v = 60.0
+	sm.x = 0.0
+	check(G.road_hum(sm) == Vector2.ZERO, "a smooth road does not shake the pad")
+	sm.x = 8.0
+	var edge: Vector2 = G.road_hum(sm)
+	sm.x = 12.0
+	sm.offroad = true
+	check(edge.x > 0.0 and G.road_hum(sm).y > edge.y, "the road's edge shakes it, off the road more")
+	sm.v = 0.0
+	check(G.road_hum(sm) == Vector2.ZERO, "a car standing still does not")
 
 
 ## D-198: rams only count close together; running into the police slows it.
