@@ -167,3 +167,4 @@ Keep proof of the license, such as a screenshot or saved page dated at download,
 |---|---|---|---|---|
 | `native/dualsense/` (D-930) | Our own code, after Ghost Relay's; DualSense report layout learnt from godot-dualsense and Linux's hid-playstation | parsee (godot-dualsense) | via Ghost Relay | MIT (`native/dualsense/LICENSE-parrssee.txt`) |
 | `native/bin/*.dll` | godot-cpp, linked in | Godot Engine contributors | https://github.com/godotengine/godot-cpp | MIT (`native/dualsense/LICENSE-godot-cpp.md`) |
+| `native/enginesound/firing_order.h` (D-932) | Engine sound simulation, sections 1 to 6 of Firing Order | Meenic | https://github.com/Meenic/firing-order (commit 1db35e4) | MIT (`native/enginesound/LICENSE-firing-order.txt`) |

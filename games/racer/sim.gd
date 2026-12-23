@@ -80,6 +80,26 @@ const GEAR_L_PULL := 1.25        # x ACCEL off the line in L
 const GEAR_H_PULL_MIN := 0.3     # x ACCEL at 0 rpm in H (lugging) ...
 const GEAR_H_PULL_MAX := 1.05    # ... rising to this at 60 % rpm
 const SHIFT_HOLD := 0.5          # s both flippers held to shift
+## D-933: the transmission. AUTO shifts L-H by itself, LH is the two-gear box,
+## MANUAL is sequential: each gear's top speed as a share of the car's.
+enum Trans { AUTO, LH, MANUAL }
+const RATIOS_5 := [0.36, 0.55, 0.72, 0.87, 1.0]
+const RATIOS_6 := [0.31, 0.48, 0.63, 0.77, 0.89, 1.0]
+const MANUAL_PULL_FIRST := 0.55  # x ACCEL in first ...
+const MANUAL_PULL_LAST := 0.38    # ... down to this in top
+const MANUAL_CURVE := 6.0        # D-934: the pull holds nearly to the limiter (L and H fade with a 2)
+## D-936: L-H and MANUAL have less grip, so bends can't all be taken flat out
+## and there is a reason to shift down; AUTOMATIC can't, and keeps its grip.
+const SHIFT_GRIP := 0.75
+const SHIFT_TIME := [1.04, 1.13, 1.17]   # x each car's clock (the grip's cost in race time)
+const SHIFT_TIME_PURSUIT := 1.13
+const MANUAL_REV_DROP := 0.6     # D-935: the revs a gear starts at: what the needle and the engine show
+const MANUAL_TOP := 1.06         # D-934: top speed over the car's, the reward for its slower start
+const MANUAL_BOG := 0.6          # share of the pull left at 0 rpm (not in first)
+const MANUAL_OVERREV := 1.12     # a downshift past this share of the gear's top is refused
+const MANUAL_DOWN_HOLD := 0.25   # s both flippers held to shift down (2+1 buttons)
+const MANUAL_PERFECT := 0.4      # a perfect shift's kick here (there are more of them) ...
+const MANUAL_PERFECT_WAIT := 2.0 # ... and at most one in this time
 const REDLINE := 0.88
 ## Perfect shift window on the tachometer (D-116): upshift from L in this rpm
 ## band, just before the redline, for a small boost.
@@ -300,7 +320,10 @@ var countdown := 3.0
 var events: Array = []
 var manual := false            # 4-button layout: shifter + brake (auto-detected or forced, D-189)
 var pedal := false             # D-794: a gamepad on one screen: only the accelerator (R2) drives and revs
-var shift_request := false     # 4-button shifter pressed: flip the gear on the next race step
+var shift_request := false     # 4-button shifter pressed: flip the gear on the next race step (MANUAL: up)
+var down_request := false      # D-933: MANUAL: shift down on the next race step
+var trans: int = Trans.LH      # D-933
+var _perfect_wait := 0.0
 var touch_shift := false       # D-840: the touch pad's A in the 2-button mode: flip the gear too
 var autopilot := false         # attract demo + dev screenshots
 
@@ -395,7 +418,7 @@ var done := false
 ## D-288: local 2-player (split screen). Each player's car state lives in
 ## PLAYER_FIELDS, swapped in by _use(i), so the 1-player code runs unchanged
 ## for whichever car is live. Shared: the track, traffic and the random stream.
-const PLAYER_FIELDS := ["state", "countdown", "manual", "pedal", "shift_request", "touch_shift", "autopilot", "s", "x", "v",
+const PLAYER_FIELDS := ["state", "countdown", "manual", "pedal", "shift_request", "down_request", "trans", "_perfect_wait", "touch_shift", "autopilot", "s", "x", "v",
 	"lat_v", "steer", "throttle", "steer_axis", "gas_axis", "braking", "auto_braking", "offroad",
 	"drifting", "drift_dir", "drift_angle", "drift_points", "chain", "chain_t", "_drift_entry", "_drift_exit", "_drift_brake_ok", "_drift_sustained", "drift_resume_t", "boost_t",
 	"boosting", "pickups", "_next_pickup_s", "_next_id_pickups", "car", "gear", "_launch_t",
@@ -585,12 +608,12 @@ func speed_mph() -> int:
 
 func checkpoint_bonus() -> float:
 	var extra := float(CARS[car].bonus)
-	return maxf(BONUS_FLOOR + extra, CHECKPOINT_BONUS + extra - BONUS_DECAY * checkpoints)
+	return maxf(BONUS_FLOOR + extra, CHECKPOINT_BONUS + extra - BONUS_DECAY * checkpoints) * time_scale()
 
 
 ## The starting clock for the chosen car (D-183).
 func start_time() -> float:
-	return PURSUIT_TIME if pursuit else float(CARS[car].time)
+	return (PURSUIT_TIME if pursuit else float(CARS[car].time)) * time_scale()
 
 
 ## left/right = flippers, brake = left magna save (4-button mode only). `_gas` is
@@ -607,6 +630,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 	match state:
 		State.COUNTDOWN:
 			shift_request = false   # the shifter does nothing on the grid
+			down_request = false
 			touch_shift = false
 			# Flippers rev the engine on the grid (D-112).
 			var rev := (left or right) and not pedal   # D-794: the pedal alone revs
@@ -678,7 +702,12 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 		_end_drift()
 		events.append(["time_up"])
 		return
-	if manual:
+	_perfect_wait = maxf(0.0, _perfect_wait - dt)
+	if trans == Trans.MANUAL:   # D-933
+		_sequential_input(dt, left and right)
+	elif trans == Trans.AUTO:
+		_autoshift()
+	elif manual:
 		# 4 buttons (D-189): the shifter button, not both flippers.
 		if shift_request:
 			shift(Gear.HIGH if gear == Gear.LOW else Gear.LOW)
@@ -687,6 +716,7 @@ func step(dt: float, left: bool, right: bool, _gas: bool = false, brake: bool = 
 			shift(Gear.HIGH if gear == Gear.LOW else Gear.LOW)
 		_shift_input(dt, left and right)
 	shift_request = false
+	down_request = false
 	touch_shift = false
 	if left and right:
 		left = false
@@ -797,22 +827,77 @@ func _shift_input(dt: float, both: bool) -> void:
 		shift(Gear.HIGH if gear == Gear.LOW else Gear.LOW)
 
 
-func shift(g: int) -> void:
+## D-933: MANUAL's two buttons: up and down. With 2+1 buttons LAUNCH is up and
+## both flippers held are down.
+func _sequential_input(dt: float, both: bool) -> void:
+	if shift_request or touch_shift:
+		shift(gear + 1)
+	if down_request:
+		shift(gear - 1)
+	if manual or pedal or not both:
+		shift_hold = 0.0
+		_shift_lock = false
+		return
+	shift_hold += dt
+	if shift_hold >= MANUAL_DOWN_HOLD and not _shift_lock:
+		_shift_lock = true
+		shift(gear - 1)
+
+
+func gears() -> int:
+	if trans != Trans.MANUAL:
+		return 2
+	return _ratios().size()
+
+
+func _ratios() -> Array:
+	return RATIOS_5 if not pursuit and car == 0 else RATIOS_6
+
+
+func top_gear() -> int:
+	return gears() - 1
+
+
+## Is there a gear for the player to shift up to?
+func can_upshift() -> bool:
+	return trans != Trans.AUTO and gear < top_gear()
+
+
+## The strong, grippy half of the box (L; MANUAL: the lower gears).
+func is_low() -> bool:
+	return gear < gears() / 2
+
+
+## `force`: a crash drops to first whatever the speed.
+func shift(g: int, force := false) -> void:
+	g = clampi(g, 0, top_gear())
 	if g == gear:
 		return
-	var perfect := g == Gear.HIGH and state == State.RACE and spin_t <= 0.0 		and rpm >= PERFECT_FROM and rpm < PERFECT_TO
+	var up := g > gear
+	if trans == Trans.MANUAL and not up and not force and v > top_speed() * MANUAL_TOP * float(_ratios()[g]) * MANUAL_OVERREV:
+		events.append(["shift_refused"])
+		return
+	var perfect := up and trans != Trans.AUTO and state == State.RACE and spin_t <= 0.0 		and rpm >= PERFECT_FROM and rpm < PERFECT_TO and (trans != Trans.MANUAL or _perfect_wait <= 0.0)
 	gear = g
-	events.append(["shift", gear])
+	events.append(["shift", gear, up])
 	if perfect:
 		# Perfect shift (D-116): a kick of speed and a moment of extra pull.
-		v += PERFECT_KICK
-		perfect_t = PERFECT_TIME
-		events.append(["perfect_shift", _link(PERFECT_POINTS)])
+		var share := MANUAL_PERFECT if trans == Trans.MANUAL else 1.0
+		v += PERFECT_KICK * share
+		perfect_t = PERFECT_TIME * share
+		_perfect_wait = MANUAL_PERFECT_WAIT
+		events.append(["perfect_shift", _link(PERFECT_POINTS * share)])
 
 
 ## Autopilot (attract demo): shift up near the redline, down when slow.
 func _autoshift() -> void:
 	if state != State.RACE:
+		return
+	if trans == Trans.MANUAL:
+		if gear < top_gear() and rpm >= REDLINE:
+			shift(gear + 1)
+		elif gear > 0 and v < top_speed() * MANUAL_TOP * float(_ratios()[gear - 1]) * 0.75:
+			shift(gear - 1)
 		return
 	if gear == Gear.LOW and rpm >= REDLINE:
 		shift(Gear.HIGH)
@@ -820,7 +905,22 @@ func _autoshift() -> void:
 		shift(Gear.LOW)
 
 
+## The tachometer and the engine's note, 0..1. MANUAL's ratios are close, so
+## there each gear runs from MANUAL_REV_DROP at the top of the gear below to 1
+## at its own: a big drop at every upshift, with the speed left as it is (D-935).
+func revs() -> float:
+	var top := gear_top()
+	if trans != Trans.MANUAL or gear == 0:
+		return clampf(v / top, 0.0, 1.0)
+	var from := top_speed() * MANUAL_TOP * float(_ratios()[gear - 1])
+	if v < from:
+		return clampf(v / from, 0.0, 1.0) * MANUAL_REV_DROP
+	return lerpf(MANUAL_REV_DROP, 1.0, clampf((v - from) / (top - from), 0.0, 1.0))
+
+
 func gear_top() -> float:
+	if trans == Trans.MANUAL:
+		return top_speed() * MANUAL_TOP * float(_ratios()[clampi(gear, 0, top_gear())])
 	return l_top() if gear == Gear.LOW else top_speed()
 
 
@@ -838,11 +938,22 @@ func nitro_speed() -> float:
 
 
 func grip() -> float:
-	return float(PURSUIT_CAR.grip) if pursuit else float(CARS[car].grip)
+	var g := float(PURSUIT_CAR.grip) if pursuit else float(CARS[car].grip)
+	return g if trans == Trans.AUTO else g * SHIFT_GRIP
+
+
+## D-936: the player who can shift has longer on the clock, for the slower bends.
+func time_scale() -> float:
+	if trans == Trans.AUTO:
+		return 1.0
+	return SHIFT_TIME_PURSUIT if pursuit else float(SHIFT_TIME[car])
 
 
 ## Engine pull at the current speed, as a multiple of ACCEL (before drag).
 func gear_pull() -> float:
+	if trans == Trans.MANUAL:
+		var p := lerpf(MANUAL_PULL_FIRST, MANUAL_PULL_LAST, gear / float(top_gear()))
+		return p if gear == 0 else p * lerpf(MANUAL_BOG, 1.0, clampf(v / gear_top() / 0.6, 0.0, 1.0))
 	if gear == Gear.LOW:
 		return GEAR_L_PULL
 	return lerpf(GEAR_H_PULL_MIN, GEAR_H_PULL_MAX, clampf(rpm / 0.6, 0.0, 1.0))
@@ -1396,16 +1507,17 @@ func _drive(dt: float, left: bool, right: bool, gas: bool, brake: bool) -> void:
 	var push := c * v * v * CENTRIFUGAL           # to the outside: +x on a left curve
 	# Gears change the handling (D-120): H slides wide in bends, L grips, so
 	# downshifting is how you hold the inside line.
-	push *= (H_SLIDE if gear == Gear.HIGH else L_PUSH) / grip()
+	push *= (L_PUSH if is_low() else H_SLIDE) / grip()
 	# Sideways speed grows with forward speed (D-119): slow cars barely move
 	# across the road; full authority from STEER_FULL_V.
-	var authority := clampf(v / STEER_FULL_V, 0.0, 1.0) * STEER * (L_GRIP if gear == Gear.LOW else 1.0) * grip()
+	var authority := clampf(v / STEER_FULL_V, 0.0, 1.0) * STEER * (L_GRIP if is_low() else 1.0) * grip()
 	_update_drift(dt, want, c, brake)
 	var band := catch_up()   # D-501
 	var vmax := (nitro_speed() if boosting else gear_top()) * (1.0 + CATCH_TOP * band)
-	rpm = clampf(v / gear_top(), 0.0, 1.0)
+	rpm = revs()
 	var pull := gear_pull() * (1.0 + CATCH_PULL * band)
 	# Throttle and brakes
+	var curve := MANUAL_CURVE if trans == Trans.MANUAL else 2.0
 	var accel := 0.0
 	auto_braking = false
 	if state == State.OVER or spin_t > 0.0 or busted_t > 0.0:
@@ -1418,13 +1530,13 @@ func _drive(dt: float, left: bool, right: bool, gas: bool, brake: bool) -> void:
 		var g := 1.0 if gas_axis < 0.0 else gas_axis
 		throttle = 0.0 if brake else g
 		braking = brake
-		accel = -BRAKE if brake else ACCEL * pull * g * (1.0 - pow(minf(v / vmax, 1.2), 2.0))
+		accel = -BRAKE if brake else ACCEL * pull * g * (1.0 - pow(minf(v / vmax, 1.2), curve))
 		if not brake and g < 0.05:
 			accel = -COAST_DRAG
 	else:
 		throttle = 1.0
 		braking = false
-		accel = ACCEL * pull * (1.0 - pow(minf(v / vmax, 1.2), 2.0))
+		accel = ACCEL * pull * (1.0 - pow(minf(v / vmax, 1.2), curve))
 		# Auto-brake: a corner would throw the car off and it isn't drifting.
 		if not drifting and absf(push) > authority * 0.95 and push * x > 0.0 and absf(x) > Track.ROAD_HALF * 0.35:
 			auto_braking = true
@@ -1604,7 +1716,7 @@ func _crash(kind: String, side: float = 0.0, slide: bool = true) -> void:
 	spin_t = crash_anim + CRASH_STOP
 	v = minf(v, (FLIP_SPEED if slide else 6.0) if flipping else 14.0)
 	crash_slide = false
-	shift(Gear.LOW)   # a crash drops to low gear by itself (D-112)
+	shift(Gear.LOW, true)   # a crash drops to low (first) gear by itself (D-112)
 	if boosting:
 		boosting = false
 		boost_t = 0.0
@@ -2535,7 +2647,7 @@ func _bust_speeder() -> void:
 	speeder = {}
 	engaged = false
 	busts += 1
-	time_left += PURSUIT_BONUS_TIME
+	time_left += PURSUIT_BONUS_TIME * time_scale()
 	_next_speeder_t = -1.0   # (after the arrest, D-466)
 	# We go round on the side with more road (`pass`; arrest_side is the heading's).
 	arrest = {"phase": "catch", "t": 0.0, "pass": -1.0 if float(wreck.x) > 0.0 else 1.0}
@@ -2545,7 +2657,7 @@ func _bust_speeder() -> void:
 		boost_t = 0.0
 		events.append(["nitro_end"])
 	_end_drift()
-	events.append(["speeder_busted", busts, PURSUIT_BONUS_TIME, 0])
+	events.append(["speeder_busted", busts, roundf(PURSUIT_BONUS_TIME * time_scale()), 0])
 
 
 ## The busted car skids to a stop at the roadside, smoking; gone once far behind.
@@ -2632,7 +2744,7 @@ func _update_arrest(dt: float) -> void:
 		if absf(lat) > 0.15:
 			arrest_side = -signf(lat)
 		arrest_swing = move_toward(arrest_swing, clampf(ang, 0.0, 0.8), 2.0 * dt)
-	rpm = clampf(v / gear_top(), 0.0, 1.0)
+	rpm = revs()
 	throttle = 0.0
 	braking = v > 2.0 and str(arrest.get("phase", "")) != "leave"
 	s += v * dt

@@ -7592,3 +7592,48 @@ un.ps1 --layout=single` ran in woven 3D with the Odyssey's 3D off.
 - **How:** `CabinetInput.steer_or_lean()` reads which way is down (Godot's mix of gyroscope and accelerometer), not the turning speed, so it never drifts and needs no calibration. Flat or held up like a wheel, it is the same. 2.5 degrees of dead zone; full lock at 45, 30 or 20 degrees (GYRO SENSITIVITY). The stick or the D-pad wins while used. In Tilt Breaker a full lean moves the ship 1.7 times as fast as the stick does (director: the same top speed was not enough); small leans stay as fine.
 - **Off by default:** a pad is rarely held level, so it would pull at everyone who plays with the stick. Pressing the touchpad during a race or a level switches it, and it is remembered; also in the operator menu.
 - **Status:** Accepted (sensitivity for the director to judge)
+
+## D-932: Turbo Run: simulated engine sound (a port of Firing Order)
+- **Date:** 2026-12-23
+- **Decision (director):** port https://github.com/Meenic/firing-order (MIT, commit 1db35e4) to Godot for the racing game. It simulates each engine (cylinders, valves, exhaust pipes) while it plays.
+- **How:** a GDExtension, `EngineSound` (`native/enginesound/`, `scripts/build_enginesound.ps1`; the DLL is committed), an AudioStream that runs on Godot's sound thread. GDScript can't run a 96 kHz simulation. Its sections 1 to 6 are kept nearly as they are (`firing_order.h`), so newer versions can be dropped in. Our one change: the game owns the revs (`govern`), and the firing still shakes the crank; the gearbox, car and pedals of the original are not used, as Turbo Run has its own.
+- **The race drives it:** revs from the tachometer (H uses 0.8 of the range, so top speed cruises, D-499; nitro lifts it), load from the throttle, the limiter in L and on the grid, a 90 ms spark cut at a gear change. Player car only; traffic, sirens and wind are as before.
+- **Engines (Claude's picks, for the director):** easy = Turbo Straight-six, normal = Flat-plane V8, hard = Exotic V10, police = Muscle V8. All 19 are built in.
+- **Elsewhere:** web, Android and macOS keep the synthesised loops (D-116): the DLL is Windows only.
+- **Cost:** about 8 to 13 % of one core per car (measured, `enginesound_test`); two players run two.
+- **Known issue (director: not worth chasing):** Godot sometimes crashes while quitting, after a race (3 of 30 automated runs). A playback here no longer holds a reference to a Godot object, which was one cause found; it did not end the crashes.
+- **Dev:** `--rc-engine=N` (0 to 18) tries another engine, `--rc-old-engine` brings the loops back. `enginesound_test <folder>` writes a WAV of every engine.
+- **Status:** Accepted (the sound and the car's engines for the director to judge)
+
+## D-933: Turbo Run: AUTOMATIC, L-H and MANUAL transmissions
+- **Date:** 2026-12-23
+- **Decision (director):** three modes; MANUAL is sequential with two buttons, 5 gears on the easy car and 6 on the others, with its own shifter UI.
+- **Choosing (Claude, for the director):** a TRANSMISSION screen after each car select (each player in two-player races). Player 1's choice is remembered (`racer.transmission`); L-H at first.
+- **AUTOMATIC:** the L-H box shifted by the game. No perfect shifts. A perfect start still counts.
+- **MANUAL:** top speeds per gear in `Sim.RATIOS_5/6`; lower gears pull harder and higher ones bog at low revs; a downshift that would over-rev is refused. A perfect shift counts, at 0.4 strength and at most every 2 s, as there are more of them and they could be farmed. The police car has 6 gears.
+- **Buttons:** pad R1 up, L1 down (Cross also up; L2 brakes); cabinet right magna up, left magna down (no brake button, so the auto-brake works); 2+1: LAUNCH up, both flippers 0.25 s down (D-007); touch: its two buttons become UP and DOWN. A keyboard brakes with the down arrow, as Left Ctrl shifts down.
+- **UI:** a gear number in the title font over a ladder of lamps, an arrow at each change, always shown; the DMD shows the number.
+- **Not done:** score tables don't separate the modes; no rendered HD version of the new indicator.
+- **Status:** Accepted (feel, ratios and look for the director to judge)
+
+## D-934: Turbo Run: longer manual gears
+- **Date:** 2026-12-23
+- **Report (director):** the gears are super short (they lasted 1.3 to 2 s).
+- **How:** less pull in MANUAL (0.55 in first to 0.38 in top), held nearly to the limiter (`MANUAL_CURVE`), and ratios spread more evenly. Measured flat out: about 2 to 3.5 s a gear.
+- **Trade (Claude, for the director):** MANUAL now reaches speed later than L-H, so its top speed is 6 % higher (`MANUAL_TOP`).
+- **Status:** Accepted (to be tried)
+
+## D-935: Turbo Run: MANUAL's revs drop at each upshift
+- **Date:** 2026-12-23
+- **Report (director):** the gears feel short because shifting loses very little RPM; the drop must be in the engine sound too.
+- **How:** the revs shown and heard are no longer speed / gear top: each gear runs from 0.6 to 1 (`Sim.revs`, `MANUAL_REV_DROP`). Speed and acceleration are unchanged. The perfect-shift window and the redline follow the needle, so both come a little later in a gear. L-H and AUTOMATIC already drop to about half and are unchanged.
+- **Open (director):** full throttle nearly all the way, with no reason to shift down in bends. Claude proposed a few signposted sharp bends on stage 1 to try.
+- **Status:** Accepted (to be tried)
+
+## D-936: Turbo Run: less grip and more time where you can shift
+- **Date:** 2026-12-23
+- **Decision (director; instead of D-935's sharp bends):** less grip makes flat out impossible without changing the road, and longer time extensions make up for it. Only in L-H and MANUAL: AUTOMATIC can't shift down and keeps its grip and clock.
+- **How:** grip x 0.75 (`SHIFT_GRIP`); start time and every extension x 1.04 / 1.13 / 1.17 for easy / normal / hard, x 1.13 in a pursuit. The rivals' pace follows the clock.
+- **From (calculated, not driven):** the bends then slow the easy car on 7 % of the road, the normal on 25 %, the hard on 44 %, costing about 4, 13 and 17 % of the race time without drifting.
+- **Note:** drifting still carries speed through a bend. The car select card shows AUTOMATIC's times.
+- **Status:** Accepted (to be tried)

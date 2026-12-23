@@ -57,6 +57,8 @@ func _initialize() -> void:
 	test_racer_split_scanlines()
 	test_racer_looks()
 	test_dualsense()
+	test_engine_sound()
+	test_transmission()
 	print("\n%d checks, %d failures" % [_checks, _failures])
 	quit(1 if _failures > 0 else 0)
 
@@ -2838,6 +2840,7 @@ func test_racer_sim() -> void:
 		var c = Sim.new()
 		c.setup(7)
 		c.car = i
+		c.trans = Sim.Trans.AUTO   # D-936: the clock as it was
 		times.append(c.start_time())
 		bonuses.append(c.checkpoint_bonus())
 		c.checkpoints = 50
@@ -3463,6 +3466,7 @@ func test_racer_sim() -> void:
 	# D-430: steering back in within DRIFT_RESUME carries on the same drift.
 	var dc = Sim.new()
 	dc.setup(7)
+	dc.trans = Sim.Trans.AUTO   # D-936: the grip these drifts were set up with
 	dc.state = Sim.State.RACE
 	dc.track.ensure(8000.0)
 	dc.s = s_curve
@@ -5516,6 +5520,103 @@ func test_racer_split_scanlines() -> void:
 
 
 ## D-929: four looks for each of the player's cars.
+## D-933: AUTOMATIC, L-H and the sequential MANUAL box.
+func test_transmission() -> void:
+	var S = load("res://games/racer/sim.gd")
+	var t = S.new(7)
+	t.trans = S.Trans.MANUAL
+	t.car = 0
+	check(t.gears() == 5, "the easy car has 5 gears")
+	t.car = 1
+	check(t.gears() == 6, "the normal car has 6")
+	t.car = 2
+	check(t.gears() == 6 and t.top_gear() == 5 and t.can_upshift(), "the hard car has 6")
+	check(is_equal_approx(t.l_top(), t.top_speed() * S.GEAR_L_TOP / S.MAX_SPEED), "L is as before")
+	t.state = S.State.RACE
+	var last := 0.0
+	for g in 6:
+		t.gear = g
+		check(t.gear_top() > last, "gear %d reaches further" % (g + 1))
+		last = t.gear_top()
+	check(is_equal_approx(last, t.top_speed() * S.MANUAL_TOP), "top gear goes a little past the car's top speed")
+	t.gear = 0
+	t.shift(1)
+	t.shift(2)
+	check(t.gear == 2, "one gear at a time, up")
+	t.v = t.top_speed()
+	t.shift(1)
+	check(t.gear == 2, "a downshift that would over-rev is refused")
+	t.shift(0, true)
+	check(t.gear == 0, "a crash drops to first at any speed")
+	t.shift(99)
+	check(t.gear == 5, "never past top")
+	# D-935: the needle and the engine drop at each upshift.
+	for g in 5:
+		t.gear = g
+		t.v = t.gear_top() * 0.99
+		var before: float = t.revs()
+		t.gear = g + 1
+		check(before > 0.9 and t.revs() < S.MANUAL_REV_DROP + 0.01, "the revs fall from gear %d to %d" % [g + 1, g + 2])
+	# D-936: less grip and more time where you can shift.
+	var full = S.new(7)
+	full.trans = S.Trans.AUTO
+	for mode in [S.Trans.LH, S.Trans.MANUAL]:
+		t.trans = mode
+		t.car = full.car
+		check(t.grip() < full.grip() and t.start_time() > full.start_time() and t.checkpoint_bonus() > full.checkpoint_bonus(), "shifting: less grip, more time")
+	t.trans = S.Trans.MANUAL
+	t.car = 2
+	# The buttons: up and down, and both flippers down with 2+1.
+	t.gear = 2
+	t.v = 10.0
+	t.shift_request = true
+	t._sequential_input(0.02, false)
+	t.shift_request = false
+	t.down_request = true
+	t._sequential_input(0.02, false)
+	t.down_request = false
+	check(t.gear == 2, "up, then down")
+	for i in 30:
+		t._sequential_input(0.02, true)
+	check(t.gear == 1, "both flippers held shift down once")
+	# Automatic: never a player's shift, never a perfect one.
+	var a = S.new(7)
+	a.trans = S.Trans.AUTO
+	a.state = S.State.RACE
+	check(not a.can_upshift(), "automatic: nothing to shift")
+	a.rpm = 0.8
+	a.events.clear()
+	a.shift(S.Gear.HIGH)
+	check(a.events.size() == 1, "automatic earns no perfect shift")
+
+
+## D-932: the simulated engine: which one each car has and how the tachometer
+## maps to its revs; the native stream where it is built.
+func test_engine_sound() -> void:
+	var E = load("res://games/racer/engine_voice.gd")
+	check(E.engine_for(0, false) == E.CAR_ENGINES[0] and E.engine_for(2, false) == E.CAR_ENGINES[2], "each car has its engine")
+	check(E.engine_for(2, true) == E.POLICE_ENGINE, "the police car has its own")
+	check(is_equal_approx(E.revs(0.0, false, false, 900.0, 8900.0), 900.0) and is_equal_approx(E.revs(1.0, false, false, 900.0, 8900.0), 8900.0), "L: idle to the redline")
+	check(E.revs(1.0, true, false, 900.0, 8900.0) < 7500.0 and E.revs(1.0, true, true, 900.0, 8900.0) > E.revs(1.0, true, false, 900.0, 8900.0), "H cruises lower; nitro lifts it")
+	if OS.get_name() != "Windows":
+		return
+	check(E.available(), "the engine sound's native part is loaded")
+	var names: PackedStringArray = ClassDB.class_call_static(&"EngineSound", &"engine_names")
+	check(names.size() == 19, "19 engines")
+	for i in E.CAR_ENGINES + [E.POLICE_ENGINE]:
+		var s: AudioStream = ClassDB.instantiate(&"EngineSound")
+		s.call(&"set_engine", i)
+		check(s.call(&"get_redline") > s.call(&"get_idle"), "engine %d" % i)
+		var p := s.instantiate_playback()
+		p.start()
+		s.call(&"drive", s.call(&"get_redline") * 0.7, 1.0)
+		var peak := 0.0
+		for k in 40:
+			for f in p.mix_audio(1.0, 735):
+				peak = maxf(peak, absf(f.x))
+		check(peak > 0.02 and peak <= 1.0, "engine %d is heard" % i)
+
+
 ## D-930, D-931: the DualSense's extras and leaning to steer, without a pad.
 func test_dualsense() -> void:
 	var D = load("res://core/dualsense.gd")

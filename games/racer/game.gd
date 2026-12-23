@@ -398,6 +398,8 @@ const SOUND_SPEED := 85.0   # m/s, exaggerated so the Doppler shift is obvious (
 const ENGINE_GAIN_DB := -0.92   # D-192: the hero car's engine 10% lower (0.9x)
 const ENGINE_H_PITCH := 1.15    # D-499: pitch rise over H's rev range (L: 1.5)
 const ENGINE_H_WHINE_DB := 15.0 # D-499: the whine's rise over H's rev range (L: 22 dB)
+const VOICE_DB := -8.0          # D-932: the simulated engine's level
+const EngineVoice := preload("res://games/racer/engine_voice.gd")
 const PASS_DUCK_DB := 4.0       # D-192: engine + wind dip while a car passes close
 const PASS_DUCK_RANGE := 15.0   # m
 ## D-311: the director's jingles, played once in place of the race's song:
@@ -526,6 +528,14 @@ var _players_sel := 0       # 0 = 1 player, 1 = 2 players
 var _players_ui: Control
 var _players_rows: Array = []
 var _select_p2 := false     # 2P car select: player 2's turn
+# D-933: the transmission screen, after each car select.
+const TRANS_KEYS := ["RC_TRANS_AUTO", "RC_TRANS_LH", "RC_TRANS_MANUAL"]
+const TRANS_DESC := ["RC_TRANS_AUTO_DESC", "RC_TRANS_LH_DESC", "RC_TRANS_MANUAL_DESC"]
+const TRANS_NAMES := ["auto", "lh", "manual"]
+var _trans_pick := [Sim.Trans.LH, Sim.Trans.LH]   # per player
+var _trans_ui: Control = null
+var _trans_rows: Array = []
+var _trans_hint: Label
 var _p2_car := Sim.DEFAULT_CAR
 var _hues := [-1.0, -1.0]   # each player's car colour (2P)
 var _rival: Node3D = null   # the other player's car
@@ -627,7 +637,7 @@ var _ui_view: TextureRect
 ## over the whole TABLE, under the UI layer (which is a fixed 16:9 shape in
 ## landscape and so can't cover a wider TABLE itself), the same for every menu.
 const MENU_DIM := 0.5
-const DIM_PHASES := ["players", "gfx", "stage", "radio"]
+const DIM_PHASES := ["players", "gfx", "stage", "trans", "radio"]
 var _dim: ColorRect
 var _ui_px := 1.0                # target pixels per base pixel of the UI
 var _puddle_mat: ShaderMaterial
@@ -776,6 +786,7 @@ var _horn_pitch := 1.0            # D-369: this car's horn pitch
 var _horn_pick := -1.0            # D-369: the last pitch used
 var _skid: AudioStreamPlayer
 var _engine_hi: AudioStreamPlayer
+var _voice: AudioStreamPlayer = null   # D-932: the simulated engine, in place of the two loops
 var _wind: AudioStreamPlayer
 var _passers: Array = []    # AudioStreamPlayers for nearby traffic (D-134)
 var _hud: Control
@@ -900,6 +911,9 @@ func start(_players: int) -> void:
 		_set_reverb(false)
 	if Config.cli.has("rc-car"):   # dev: race with car 0 (easy) / 1 / 2 (hard), D-122
 		_chosen_car = clampi(int(str(Config.cli["rc-car"])), 0, Sim.CARS.size() - 1)
+	# D-933: the last transmission chosen (dev: --rc-trans=auto|lh|manual).
+	var box := TRANS_NAMES.find(str(Config.cli.get("rc-trans", Config.get_value("racer", "transmission", "lh"))))
+	_trans_pick = [maxi(box, 0), maxi(box, 0)] if box >= 0 else [Sim.Trans.LH, Sim.Trans.LH]
 	if Config.cli.has("rc-pursuit"):   # dev: a pursuit (D-460); --rc-target=N picks the speeder's car
 		_pursuit = true
 		_target_car = clampi(int(str(Config.cli.get("rc-target", "1"))), 0, Sim.CARS.size() - 1)
@@ -932,11 +946,11 @@ func on_action(action: StringName, pressed: bool) -> void:
 		if _phase == "race" and is_instance_valid(_p2):
 			_p2.on_action(base, pressed)
 			return
-		if (_phase == "select" and _select_p2) or _phase == "radio":
+		if (_phase in ["select", "trans"] and _select_p2) or _phase == "radio":
 			action = base   # player 2 picks their own car; either tunes the radio
 		else:
 			return
-	elif _phase == "select" and _select_p2:
+	elif _phase in ["select", "trans"] and _select_p2:
 		return   # D-811: player 2's car is player 2's choice alone
 	if _two and sim != null:
 		sim._use(_role)
@@ -946,7 +960,7 @@ func on_action(action: StringName, pressed: bool) -> void:
 		if action == &"start" or action == &"launch":
 			_begin_gfx()   # D-476: graphics first, then 1 PLAYER / 2 PLAYERS / PURSUIT
 		return
-	if (_phase == "players" or _phase == "gfx") and CabinetInput.pad_side(action):
+	if (_phase in ["players", "gfx", "trans"]) and CabinetInput.pad_side(action):
 		return   # D-823: these lists run top to bottom: a pad uses up and down
 	if _phase == "players":
 		match action:
@@ -969,6 +983,15 @@ func on_action(action: StringName, pressed: bool) -> void:
 				_move_stage(1)
 			&"launch", &"start":
 				_confirm_stage()
+		return
+	if _phase == "trans":
+		match action:
+			&"flip_l", &"magna_l", &"up":
+				_move_trans(-1)
+			&"flip_r", &"magna_r", &"down":
+				_move_trans(1)
+			&"launch", &"start":
+				_confirm_trans()
 		return
 	if _phase == "radio":
 		match action:
@@ -1006,6 +1029,13 @@ func on_action(action: StringName, pressed: bool) -> void:
 	if _phase == "finale":
 		if _finale_t >= FINALE_SKIP_AT and (action == &"launch" or action == &"start"):
 			_finale_t = FINALE_END_AT
+		return
+	if sim.trans == Sim.Trans.MANUAL:   # D-933: two buttons: up and down
+		if _phase == "race":
+			if action == &"magna_r" or action == &"launch":
+				sim.shift_request = true
+			elif action == &"magna_l":
+				sim.down_request = true
 		return
 	if (action == &"magna_l" or action == &"magna_r") and not sim.manual:
 		# 4-button cabinet detected: shifter + brake from now on (D-189).
@@ -1073,6 +1103,9 @@ func back() -> bool:
 					_begin_players()
 				else:
 					_begin_stage_select()
+		"trans":   # D-933: back to this player's car
+			_trans_ui.queue_free()
+			_begin_select()
 		"radio":
 			_spectrum_on(false)
 			_radio_ui.queue_free()
@@ -1116,6 +1149,14 @@ func _process(delta: float) -> void:
 	elif _phase == "players":
 		sim.time_left = 99.0
 		sim.step(dt, false, false)
+	elif _phase == "trans":
+		sim.time_left = 99.0
+		sim.step(dt, false, false)
+		_menu_tick()
+		if is_instance_valid(_trans_hint):
+			_trans_hint.text = tr("RC_GFX_HINT") % maxi(ceili(SELECT_TIME - _phase_t), 0)
+		if _phase_t >= SELECT_TIME:
+			_confirm_trans()
 	elif _phase == "radio":
 		sim.time_left = 99.0
 		sim.step(dt, false, false)   # the attract demo keeps driving behind the radio
@@ -1232,7 +1273,11 @@ func _read_input() -> Array:
 	sim.player_set(_role, "steer_axis", CabinetInput.steer_or_lean(pl))   # D-931
 	sim.player_set(_role, "gas_axis", r2 if _used_gas or pedal else -1.0)
 	_pad_brake = l2 > 0.3
-	return [l, r, CabinetInput.is_down(CabinetInput.for_player(&"magna_l", _role)) or _pad_brake]
+	var brake := CabinetInput.is_down(CabinetInput.for_player(&"magna_l", _role))
+	if int(sim.player_get(_role, "trans")) == Sim.Trans.MANUAL:
+		# D-933: the left magna save shifts down; a keyboard brakes with the down arrow.
+		brake = pedal and _role == 0 and CabinetInput.is_down(&"down") and int(CabinetInput.press_pad.get(&"down", -1)) < 0
+	return [l, r, brake or _pad_brake]
 
 
 ## D-302, D-304 (director): on the attract and selection screens only the
@@ -1254,7 +1299,7 @@ func _sound_kept(group: String) -> bool:
 ## D-427: the hero car's own one-shots, the only race sounds `--rc-sound-test` keeps.
 const TEST_SFX := ["rc_shift", "rc_backfire", "rc_chirp", "rc_bump", "rc_crash", "rc_nitro", "rc_perfect"]
 const MENU_SFX := ["start", "rc_menu_ok", "select", "move", "error", "rc_shift", "rc_tick"]
-const QUIET_PHASES := ["attract", "players", "gfx", "stage", "select", "radio"]
+const QUIET_PHASES := ["attract", "players", "gfx", "stage", "select", "trans", "radio"]
 
 
 ## D-305 (director): a timed menu (graphics, stage, car, radio) ticks once a
@@ -1370,6 +1415,7 @@ func _new_sim() -> void:
 	sim.manual = (_manual_locked or _seen_magna) and not _touch_play()   # once detected, the next races keep it (D-189)
 	if _two:
 		sim.player_set(1, "manual", _manual_locked)
+	_apply_trans()
 	sim.autopilot = Config.cli.has("rc-autopilot")
 	if _two:
 		sim.player_set(1, "autopilot", Config.cli.has("rc-autopilot"))
@@ -1799,15 +1845,15 @@ func _confirm_car() -> void:
 		_hues[0] = _car_hue(_chosen_car)
 		_showroom.queue_free()
 		_showroom = null
-		_select_p2 = true
-		_begin_select()
+		_world_view.visible = true
+		_set_ui_res.call_deferred()
+		_begin_trans()
 		return
 	if _select_p2:
 		_p2_car = _showroom.selected
 		_hues[1] = _car_hue(_p2_car, 1)
 		if _p2_car == _chosen_car and is_equal_approx(_hues[1], _hues[0]):
 			_hues[1] = Looks.other(_hues[0])   # never two identical cars
-		_select_p2 = false
 	elif _pursuit:
 		_target_car = _showroom.selected   # D-460: the speeder's car
 	else:
@@ -1816,7 +1862,98 @@ func _confirm_car() -> void:
 	_set_ui_res.call_deferred()   # D-254: back to the HUD's layout
 	_showroom = null
 	_world_view.visible = true
+	_begin_trans()   # D-933: then the gearbox, then the music
+
+
+# --- transmission (D-933) -------------------------------------------------------------
+func _begin_trans() -> void:
+	_phase = "trans"
+	_phase_t = 0.0
+	_sfx("rc_menu_ok")
+	_trans_ui = Control.new()
+	_trans_ui.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var col := UI.vstack(28)
+	col.add_child(UI.styled_label(tr("RC_TRANS_TITLE"), TITLE_FONT, 2))
+	if _two:
+		col.add_child(UI.styled_label(tr("RC_CHOOSE_P") % (2 if _select_p2 else 1), TITLE_FONT, 2))
+	var car := _p2_car if _select_p2 else _chosen_car
+	var count: int = Sim.RATIOS_5.size() if car == 0 and not _pursuit else Sim.RATIOS_6.size()
+	_trans_rows.clear()
+	for i in TRANS_KEYS.size():
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		row.add_child(UI.styled_label(tr(TRANS_KEYS[i]), TITLE_FONT, 3))
+		var desc: String = tr(TRANS_DESC[i])
+		if i == Sim.Trans.MANUAL:
+			desc = desc % count
+		row.add_child(UI.styled_label(desc, TITLE_FONT, 1))
+		if i == Sim.Trans.MANUAL:
+			row.add_child(UI.styled_label(tr(_trans_buttons()), TITLE_FONT, 1))
+		col.add_child(row)
+		_trans_rows.append(row)
+	_trans_hint = UI.label("", 36, UI.WHITE)
+	col.add_child(_trans_hint)
+	_trans_ui.add_child(col)
+	_add_ui(_trans_ui)
+	_refresh_trans()
+
+
+## Which buttons shift the sequential box here.
+func _trans_buttons() -> String:
+	if _touch_play():
+		return "RC_TRANS_KEYS_TOUCH"
+	if _pedal(1 if _select_p2 else 0):
+		return "RC_TRANS_KEYS_PAD"
+	return "RC_TRANS_KEYS_CAB" if _four_buttons() else "RC_TRANS_KEYS_TWO"
+
+
+func _move_trans(d: int) -> void:
+	_phase_t = 0.0
+	var who := 1 if _select_p2 else 0
+	_trans_pick[who] = posmod(int(_trans_pick[who]) + d, TRANS_KEYS.size())
+	_sfx("rc_shift")
+	_refresh_trans()
+
+
+func _refresh_trans() -> void:
+	var pick := int(_trans_pick[1 if _select_p2 else 0])
+	for i in _trans_rows.size():
+		(_trans_rows[i] as Control).modulate = Color.WHITE if i == pick else Color(0.55, 0.55, 0.55, 0.7)
+	_dmd.show_text(tr("RC_TRANS_TITLE"), tr(TRANS_KEYS[pick]), Dmd.CYAN, Dmd.YELLOW)
+
+
+func _confirm_trans() -> void:
+	if _phase != "trans":
+		return
+	if is_instance_valid(_trans_ui):
+		_trans_ui.queue_free()
+	# Player 1's choice is remembered (not from scripted test runs).
+	if not _select_p2 and not Config.cli.has("press"):
+		var id: String = TRANS_NAMES[int(_trans_pick[0])]
+		if str(Config.get_value("racer", "transmission", "lh")) != id:
+			Config.set_value("racer", "transmission", id)
+			Config.save()
+	if _two and not _select_p2:   # then player 2's car
+		_select_p2 = true
+		_begin_select()
+		return
+	_select_p2 = false
 	_begin_radio()   # D-301: then the music
+
+
+## The chosen gearboxes onto the race. MANUAL's two buttons take the magna
+## saves, so only a player with pedals keeps their own brake.
+func _apply_trans() -> void:
+	for p in (2 if _two else 1):
+		sim.player_set(p, "trans", int(_trans_pick[p]))
+		if int(_trans_pick[p]) == Sim.Trans.MANUAL:
+			sim.player_set(p, "manual", false)
+	if not _two:
+		sim.time_left = sim.start_time()   # D-936: the gearbox changes the clock
+	if _touch_play():
+		var seq := int(_trans_pick[0]) == Sim.Trans.MANUAL
+		get_tree().call_group("touch_controls", "set_labels", {&"magna_l": tr("TOUCH_DOWN" if seq else "TOUCH_BRAKE"),
+			&"magna_r": tr("TOUCH_UP" if seq else "TOUCH_SHIFT")}, {&"magna_l": "brake", &"magna_r": "shift"})
 
 
 ## DMD while choosing (D-122): the car in its colour, its name, top speed and
@@ -2773,17 +2910,21 @@ func _handle_events() -> void:
 				_shake = 0.25
 			"shift":
 				_sfx("rc_shift")
+				if _voice != null:
+					_voice.shift_cut()
 				# Upshift: a short exhaust flame + backfire; downshift: tyre smoke
 				# + a chirp (D-112).
-				if int(e[1]) == Sim.Gear.HIGH:
+				if bool(e[2]):
 					_shift_flame_t = 0.16
 					_sfx("rc_backfire")
 				else:
 					_shift_smoke_t = 0.5
 					if sim.spin_t <= 0.0:
 						_sfx("rc_chirp")
-				if sim.spin_t <= 0.0:   # a crash's own downshift shows the crash instead
+				if sim.spin_t <= 0.0 and sim.trans != Sim.Trans.MANUAL:   # a crash's own downshift shows the crash instead
 					_dmd_anim("shift", [int(e[1]) == Sim.Gear.HIGH, tr("RC_GEAR"), tr("RC_GEAR_H"), tr("RC_GEAR_L")])
+			"shift_refused":   # D-933: it would over-rev
+				_sfx("error")
 			"near_miss":
 				_bg_flash = 0.4
 				var nm := _sfx("rc_near_miss")
@@ -5402,7 +5543,7 @@ func _pad_feel(delta: float) -> void:
 ## red: too late). Police lights near by, or our own, flash over it, but for
 ## the shift itself.
 static func pad_light(s: Sim, t: float) -> Color:
-	if s.gear == Sim.Gear.LOW and s.rpm >= Sim.PERFECT_FROM:
+	if s.can_upshift() and s.rpm >= Sim.PERFECT_FROM:
 		if s.rpm < Sim.PERFECT_TO:
 			return Color(0.0, 1.0, 0.1)
 		return Color(1.0, 0.0, 0.0) if fmod(t, 0.2) < 0.1 else Color(0.15, 0.0, 0.0)
@@ -5420,7 +5561,7 @@ static func pad_pedals(s: Sim, kick: bool) -> Array:
 	var gas := DualSense.resist(1, 2)
 	if kick:
 		gas = DualSense.shake(0, 8, 28)
-	elif s.gear == Sim.Gear.LOW and s.rpm >= Sim.REDLINE:
+	elif s.can_upshift() and s.rpm >= Sim.REDLINE:
 		gas = DualSense.shake(2, 3, 45)
 	return [DualSense.resist(1, 6), gas]
 
@@ -5821,6 +5962,8 @@ func _tach_of(rpm: float) -> float:
 
 
 func _gear_text(g: int) -> String:
+	if sim.trans == Sim.Trans.MANUAL:
+		return str(g + 1)
 	return tr("RC_GEAR_L") if g == Sim.Gear.LOW else tr("RC_GEAR_H")
 
 
@@ -5900,11 +6043,15 @@ func _update_hud(delta: float) -> void:
 	# Shift lamp (D-197): red while a perfect shift (or, on the grid, a perfect
 	# start) is on: the revs are in the green band, in L.
 	var in_band := sim.rpm >= (Sim.START_FROM if countdown else Sim.PERFECT_FROM) 		and sim.rpm < (Sim.START_TO if countdown else Sim.PERFECT_TO)
-	_tacho.lamp_on = in_band and (countdown or (sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE))
+	_tacho.lamp_on = in_band and (countdown or (sim.can_upshift() and sim.state == Sim.State.RACE))
 	_update_rev_hint(countdown)
-	_gear_lever.set_gear(sim.gear == Sim.Gear.HIGH)
-	var shift_now := sim.gear == Sim.Gear.LOW and sim.rpm >= Sim.REDLINE
-	if _gfx_hd:
+	var seq := sim.trans == Sim.Trans.MANUAL   # D-933
+	_gear_lever.set_sequential(sim.gears() if seq else 0, sim.gear)
+	_gear_lever.set_gear(not seq and sim.gear == Sim.Gear.HIGH)
+	var shift_now := sim.can_upshift() and sim.rpm >= Sim.REDLINE
+	if seq:
+		_gear_lever.modulate.a = 1.0   # the gear has to be readable all the time
+	elif _gfx_hd:
 		_show_gear(shift_now, delta)
 	# Held at the redline in L for SHIFT_NAG s: a big blinking SHIFT in the
 	# middle of the screen, in the timer's font (D-116).
@@ -5924,7 +6071,7 @@ func _update_hud(delta: float) -> void:
 	var need := _shift_big.get_combined_minimum_size() + Vector2(0, SHIFT_RISE)
 	if _shift_slot.custom_minimum_size != need:   # size the slot once the label is laid out
 		_shift_slot.custom_minimum_size = need
-	_nag_lever.modulate.a = 1.0 if nagging else 0.0
+	_nag_lever.modulate.a = 1.0 if nagging and not seq else 0.0
 	if nagging:   # demo loop: sit in L, push up to H, hold; restart at L instantly (D-155)
 		var ph := fmod(_redline_t, 1.2)
 		if ph < 0.5:
@@ -6137,7 +6284,7 @@ func _draw_dmd_dash(p) -> void:
 	p.text(sc, 104 - p.text_width(sc), 17, 1, Dmd.YELLOW)
 	# Gear box
 	var g := _gear_text(sim.gear)
-	var gc := Dmd.YELLOW if sim.gear == Sim.Gear.LOW else Dmd.WHITE
+	var gc := Dmd.YELLOW if sim.gear < sim.top_gear() else Dmd.WHITE
 	p.block(106, 0, 22, 1, gc)
 	p.block(106, 18, 22, 1, gc)
 	p.block(106, 0, 1, 19, gc)
@@ -6150,7 +6297,7 @@ func _draw_dmd_dash(p) -> void:
 	# Tachometer bar: 13 cells, red from 7/8; blinks when it's time to shift.
 	const CELLS := 13
 	var tach := _tach_value()
-	var shift_now := sim.gear == Sim.Gear.LOW and sim.rpm >= Sim.REDLINE
+	var shift_now := sim.can_upshift() and sim.rpm >= Sim.REDLINE
 	for i in CELLS:
 		var f := (i + 0.5) / CELLS
 		var red := f >= 7.0 / 8.0
@@ -6516,6 +6663,14 @@ func _build_audio_loops() -> void:
 	_build_horn()   # D-213: synthesised up front, not at the first honk
 	_engine.play()
 	_skid.play()
+	# D-932: a simulated engine per car where it is built (dev: --rc-engine=N
+	# tries another of its engines, --rc-old-engine keeps the loops).
+	if not Config.cli.has("rc-old-engine"):
+		_voice = EngineVoice.make(int(str(Config.cli.get("rc-engine", -1))))
+	if _voice != null:
+		_voice.bus = "SFX"
+		_voice.volume_db = -80.0
+		add_child(_voice)
 
 
 func _build_horn() -> void:
@@ -6717,7 +6872,7 @@ func _update_audio() -> void:
 	# D-499: H is the cruising gear. At top speed the engine settles on a lower,
 	# steady note with less whine; the limiter only bounces where it tells the
 	# player something (L at the redline, revving on the grid).
-	var strained := sim.gear == Sim.Gear.LOW or sim.state == Sim.State.COUNTDOWN
+	var strained := sim.gear < sim.top_gear() or sim.state == Sim.State.COUNTDOWN
 	var pitch := 0.55 + rpm * (1.5 if strained else ENGINE_H_PITCH) + (0.2 if sim.boosting else 0.0)
 	if strained and rpm > 0.97 and fmod(_phase_t * 18.0, 1.0) < 0.5:
 		pitch -= 0.15   # rev limiter bouncing (D-112)
@@ -6725,6 +6880,13 @@ func _update_audio() -> void:
 	_engine_hi.pitch_scale = pitch
 	_engine.volume_db = -11.0 + sim.throttle * 3.0 - rpm * 3.0 + (3.0 if revving else 0.0) + ENGINE_GAIN_DB - _pass_duck
 	_engine_hi.volume_db = -34.0 + rpm * (22.0 if strained else ENGINE_H_WHINE_DB) + sim.throttle * 2.0 + (2.0 if revving else 0.0) + ENGINE_GAIN_DB - _pass_duck
+	if _voice != null:   # D-932
+		_engine.volume_db = -80.0
+		_engine_hi.volume_db = -80.0
+		var forced := int(str(Config.cli.get("rc-engine", -1)))
+		_voice.drive(forced if forced >= 0 else EngineVoice.engine_for(_chosen_car, _pursuit),
+			rpm, not strained, sim.boosting, sim.throttle, strained and rpm > 0.97)
+		_voice.volume_db = VOICE_DB + (3.0 if revving else 0.0) + ENGINE_GAIN_DB - _pass_duck
 	_update_passers()
 	_update_horn()
 	_wind.volume_db = -46.0 + clampf(sim.v / Sim.MAX_SPEED, 0.0, 1.3) * 28.0 - _pass_duck
@@ -6735,7 +6897,7 @@ func _update_audio() -> void:
 		# brings groups back, to find which one makes a noise.
 		var muted: Array = []
 		if not _sound_kept("engine"):
-			muted += [_engine, _engine_hi]
+			muted += [_engine, _engine_hi, _voice]
 		if not _sound_kept("wind"):
 			muted.append(_wind)
 		if not _sound_kept("traffic"):
@@ -6752,11 +6914,11 @@ func _update_audio() -> void:
 			AudioServer.set_bus_mute(mus, not _sound_kept("music"))
 	# D-235: the attract demo (and the menus over it) is music only.
 	if _phase in QUIET_PHASES:   # D-236: car select too; D-302: every menu
-		for pl in [_engine, _engine_hi, _wind, _skid, _siren, _siren_own, _horn] + _passers:
+		for pl in [_engine, _engine_hi, _voice, _wind, _skid, _siren, _siren_own, _horn] + _passers:
 			if pl != null:
 				(pl as AudioStreamPlayer).volume_db = -80.0
 	# D-283: a loop too quiet to hear is paused, so the mixer skips it.
-	for pl in [_engine, _engine_hi, _wind, _skid, _siren] + _passers:
+	for pl in [_engine, _engine_hi, _voice, _wind, _skid, _siren] + _passers:
 		if pl != null:
 			var quiet: bool = (pl as AudioStreamPlayer).volume_db < -58.0
 			if (pl as AudioStreamPlayer).stream_paused != quiet:
@@ -7228,7 +7390,7 @@ func _begin_tutorial() -> void:
 		sim.track._ensure_spells(0.0)
 		if float(sim.track.spells[0].a) > 3000.0:
 			break
-	sim.manual = _tut_kind != "two"
+	sim.manual = _tut_kind != "two" and (sim.trans != Sim.Trans.MANUAL or _tut_kind == "pedal")
 	sim.pedal = _tut_kind == "pedal"
 	_tut_target = Track.LANES[2]
 	_tut_fade = UI.fill(Color(0, 0, 0, 0))
@@ -7268,16 +7430,18 @@ func _tut_steps() -> Array:
 	var steps := []
 	steps.append({"text": ["TUT_RC_REV", "TUT_RC_REV_2"], "inputs": ["gas" if pedal else "steer"], "time": 3.4,
 		"tick": _tut_rev_tick})
-	var both := _tut_kind == "two" and _tut_dev != "touch"   # D-840: on touch A shifts
-	steps.append({"text": ["TUT_RC_SHIFT_BOTH" if both else "TUT_RC_SHIFT", "TUT_RC_SHIFT_2"],
-		"inputs": [["flip_l", "flip_r"]] if both else [_tut_shift_token()], "time": 3.6,
-		"tick": _tut_shift_tick})
+	var seq := sim.trans == Sim.Trans.MANUAL   # D-933
+	var both := _tut_kind == "two" and _tut_dev != "touch" and not seq   # D-840: on touch A shifts
+	if sim.trans != Sim.Trans.AUTO:
+		steps.append({"text": ["TUT_RC_SHIFT_BOTH" if both else "TUT_RC_SHIFT", "TUT_RC_SHIFT_2"],
+			"inputs": [["flip_l", "flip_r"]] if both else [_tut_shift_token()], "time": 3.6,
+			"tick": _tut_shift_tick})
 	if pedal:
 		steps.append({"text": "TUT_RC_GAS", "inputs": ["gas"], "time": 2.6, "tick": _tut_gas_tick})
 	else:
 		steps.append({"text": ["TUT_RC_AUTO", "TUT_RC_AUTO_BRAKE"] if _tut_kind == "two" else ["TUT_RC_AUTO"],
 			"time": 3.0, "tick": _tut_gas_tick})
-	if _tut_kind != "two":
+	if _tut_kind != "two" and (not seq or brake_tok == "pad_l2"):
 		steps.append({"text": "TUT_RC_BRAKE", "inputs": [brake_tok], "time": 3.2,
 			"tick": _tut_brake_tick.bind(brake_tok)})
 	steps.append({"text": ["TUT_RC_STEER", "TUT_RC_STEER_2"], "inputs": ["steer"], "time": TUT_STEER_T,
@@ -7294,6 +7458,8 @@ func _tut_steps() -> Array:
 
 
 func _tut_shift_token() -> String:
+	if sim.trans == Sim.Trans.MANUAL:
+		return "launch" if _tut_dev == "touch" or _tut_kind == "two" else "magna_r"
 	return "launch" if _tut_kind == "pedal" or _tut_dev == "touch" else "magna_r"
 
 
@@ -7328,6 +7494,8 @@ func _tut_input() -> Array:
 	sim.manual = _tut_kind != "two"
 	sim.steer_axis = 0.0
 	sim.gas_axis = _tut_gas if pedal else -1.0
+	if sim.trans == Sim.Trans.MANUAL and sim.can_upshift() and sim.rpm >= Sim.REDLINE:
+		_tut_shift = true   # D-933: the demo keeps changing up
 	if _tut_shift:
 		if sim.manual:
 			sim.shift_request = true
@@ -7417,7 +7585,7 @@ func _tut_shift_tick(_t: float, delta: float) -> void:
 	if _tut_kind == "pedal":
 		_tut_gas = 1.0
 	_tut_steer()
-	if _tut_kind == "two" and _tut_dev != "touch":
+	if _tut_kind == "two" and _tut_dev != "touch" and sim.trans == Sim.Trans.LH:
 		var both := sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_BOTH_RPM
 		if both:
 			_tut_l = true
@@ -7425,7 +7593,7 @@ func _tut_shift_tick(_t: float, delta: float) -> void:
 		_tut.press("flip_l", both)
 		_tut.press("flip_r", both)
 		return
-	if sim.gear == Sim.Gear.LOW and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_RPM and not _tut_shift:
+	if sim.can_upshift() and sim.state == Sim.State.RACE and sim.rpm >= TUT_SHIFT_RPM and not _tut_shift:
 		_tut_shift = true
 		_tut_lit = 0.35
 	_tut_lit = maxf(0.0, _tut_lit - delta)
@@ -7434,7 +7602,8 @@ func _tut_shift_tick(_t: float, delta: float) -> void:
 
 ## 3: accelerating (the accelerator held; or the automatic throttle).
 func _tut_gas_tick(_t: float, _delta: float) -> void:
-	if sim.gear == Sim.Gear.LOW and (_tut_kind != "two" or _tut_dev == "touch"):
+	if sim.can_upshift() and (_tut_kind != "two" or _tut_dev == "touch" or sim.trans == Sim.Trans.MANUAL) \
+			and (sim.trans != Sim.Trans.MANUAL or sim.rpm >= TUT_SHIFT_RPM):
 		_tut_shift = true   # (in case the shift step missed it)
 	_tut_gas = 1.0
 	_tut_steer()
@@ -7523,7 +7692,7 @@ func _tut_chase_enter() -> void:
 		return
 	_tut_target = float(sim.speeder.x)
 	_tut_jump(float(sim.speeder.s) - 200.0)
-	sim.gear = Sim.Gear.HIGH
+	sim.gear = sim.top_gear()
 	sim.v = maxf(sim.v, 70.0)
 	sim.time_left = 9.0
 

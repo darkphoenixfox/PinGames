@@ -85,6 +85,7 @@ func race_time() -> float:
 	for n in range(1, sim.FINISH_STAGE):
 		var extra := float(spec.bonus)
 		t += maxf(sim.BONUS_FLOOR + extra, sim.CHECKPOINT_BONUS + extra - sim.BONUS_DECAY * n)
+	t *= sim.time_scale()   # D-936
 	return maxf(t, sim.FINISH_STAGE * sim.CHECKPOINT_EVERY / (float(spec.top) * TOP_SHARE))
 
 
